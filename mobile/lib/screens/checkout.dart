@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../app_state.dart';
+import '../config.dart';
 import '../services/api.dart';
 import '../services/premium_web.dart';
 import '../services/status.dart';
@@ -12,6 +14,8 @@ import '../services/upi.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'login_sheet.dart';
+import 'plans.dart' show planDuration, planUnitPrice;
+import 'policies.dart';
 
 /// {type:"buy"} from the plans page → free claim or UPI checkout.
 Future<void> startPurchase(BuildContext context, BuyMessage msg) async {
@@ -41,6 +45,8 @@ Future<void> startPurchase(BuildContext context, BuyMessage msg) async {
 /// Website / ads APK only — the Play Store build never shows a checkout.
 Future<void> upiCheckout(BuildContext context, {required Json plan, required num? shownPriceInr}) async {
   final app = AppScope.read(context);
+  if (!await confirmPlanPurchase(context, plan: plan, priceInr: shownPriceInr ?? plan['price_inr'] as num? ?? 0)) return;
+  if (!context.mounted) return;
   Json order;
   try {
     order = await app.api.createOrder(plan['id'] as String);
@@ -55,9 +61,10 @@ Future<void> upiCheckout(BuildContext context, {required Json plan, required num
 
   final uri = buildUpiUri(upiId: order['upi_id'] as String, payee: order['payee_name'] as String,
       reference: order['reference'] as String, amountInr: amount);
+  final orderId = order['order_id'] as String;
   UpiLaunch res;
   try {
-    res = await app.upi.pay(uri);
+    res = await app.upi.pay(uri, orderId: orderId);
   } on PlatformException catch (e) {
     if (context.mounted) toast(context, e.message ?? 'Could not open UPI');
     return;
@@ -69,12 +76,112 @@ Future<void> upiCheckout(BuildContext context, {required Json plan, required num
     if (!context.mounted) return;
   } else {
     // save locally FIRST, then report (retried on resume/launch until the server answers)
-    await app.queue.add(order['order_id'] as String, res.response ?? (res.cancelled ? 'Status=CANCELLED' : 'Status=NO_RESPONSE'));
+    await app.queue.add(orderId, res.response ?? (res.cancelled ? 'Status=CANCELLED' : 'Status=NO_RESPONSE'));
+    await app.upi.clear(orderId); // the native copy (kept in case Android killed the app) is no longer needed
     await app.flushPayments();
   }
   if (!context.mounted) return;
-  await Navigator.push(context, MaterialPageRoute(builder: (_) => PaymentStatusScreen(orderId: order['order_id'] as String, uri: uri)));
+  await Navigator.push(context, MaterialPageRoute(builder: (_) => PaymentStatusScreen(orderId: orderId, uri: uri)));
 }
+
+/// Before paying: what the plan gives, what will be paid and to whom, the refund promise and the policies.
+/// "Pay ₹x securely" → true.
+Future<bool> confirmPlanPurchase(BuildContext context, {required Json plan, required num priceInr}) async {
+  final app = AppScope.read(context);
+  final perks = [for (final e in (plan['perks'] as List?) ?? const []) '$e'];
+  final ticks = perks.isNotEmpty ? perks.take(3).toList() : const ['2 TB cloud storage', 'Full premium videos', 'Starts as soon as your payment is confirmed'];
+  final price = rupees(priceInr);
+  const small = TextStyle(color: C.muted, fontSize: 12.5, height: 1.45);
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (c) => Dialog(
+      backgroundColor: C.surface,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24), side: const BorderSide(color: C.border)),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 22, 20, 14),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            Container(width: 46, height: 46, decoration: BoxDecoration(color: C.gold.withValues(alpha: .18), borderRadius: BorderRadius.circular(14)),
+                child: const Icon(Icons.workspace_premium, color: C.gold, size: 28)),
+            const SizedBox(width: 12),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${plan['name']}', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: C.text)),
+              Text('${planDuration(plan)} of Premium · ${planUnitPrice(plan)}', style: const TextStyle(color: C.muted, fontSize: 12.5)),
+            ])),
+            const SizedBox(width: 8),
+            Text(price, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: C.primary)),
+          ]),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+            decoration: BoxDecoration(color: C.surface2, borderRadius: BorderRadius.circular(14)),
+            child: Column(children: [
+              for (final t in ticks)
+                Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Row(children: [
+                  const Icon(Icons.check_circle, color: C.primary, size: 18),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(t)),
+                ])),
+            ]),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(color: C.primarySoft, borderRadius: BorderRadius.circular(14)),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Icon(Icons.lock_outline, color: C.primary, size: 18),
+              const SizedBox(width: 10),
+              Expanded(child: Text.rich(TextSpan(text: "You'll pay ", children: [
+                TextSpan(text: '$price to ${Config.appName}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                const TextSpan(text: ' securely in your UPI app (Google Pay, PhonePe, Paytm…).'),
+              ]), style: const TextStyle(color: C.text, height: 1.4))),
+            ]),
+          ),
+          const SizedBox(height: 10),
+          const Text("Money debited but plan not active? Don't pay again. Email us with your order reference and we'll activate "
+              'it or refund within 24 hours. Plans are not refundable once active, except as in the Refund Policy.', style: small),
+          if (app.api.isGuest) ...[
+            const SizedBox(height: 8),
+            const Text("As a guest your plan is saved on this phone's account. Log in later to keep it if you change phones.", style: small),
+          ],
+          const SizedBox(height: 14),
+          GradientButton(label: 'Pay $price securely', icon: Icons.lock_outline, onPressed: () => Navigator.pop(c, true)),
+          const SizedBox(height: 6),
+          const Text('One-time payment · No auto-renewal', textAlign: TextAlign.center, style: small),
+          Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            TextButton(onPressed: () => openPolicy(c, Policy.terms), child: const Text('Terms')),
+            TextButton(onPressed: () => openPolicy(c, Policy.refund), child: const Text('Refund Policy')),
+            TextButton(onPressed: () => emailSupport(subject: 'Question about ${plan['name']}'), child: const Text('Email us')),
+          ]),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Not now')),
+        ]),
+      ),
+    ),
+  );
+  return ok == true;
+}
+
+/// Opens the email app to write to support (subject and text prefilled).
+Future<void> emailSupport({String? subject, String? body}) async {
+  final q = [
+    'subject=${Uri.encodeComponent(subject ?? '${Config.appName} support')}',
+    if (body != null) 'body=${Uri.encodeComponent(body)}',
+  ].join('&');
+  try {
+    await launchUrl(Uri(scheme: 'mailto', path: Config.supportEmail, query: q));
+  } catch (_) {}
+}
+
+/// "Paid but plan not active?" email with the order reference and UTR filled in.
+Future<void> emailPaymentHelp({String? reference, String? utr, num? amountInr}) => emailSupport(
+      subject: 'Paid but plan not active${reference == null ? '' : ' — $reference'}',
+      body: 'Hi ${Config.appName} team,\n\nI paid but my plan is not active.\n\n'
+          'Order reference: ${reference ?? '-'}\n'
+          'UTR / UPI reference: ${utr ?? '(please add the 12-digit UTR from your UPI app)'}\n'
+          '${amountInr == null ? '' : 'Amount: ${rupees(amountInr)}\n'}'
+          '\nThank you.',
+    );
 
 Future<bool> confirmPriceChange(BuildContext context, num amount) async =>
     await showDialog<bool>(context: context, builder: (c) => AlertDialog(
@@ -338,6 +445,12 @@ class PaymentStatusView extends StatelessWidget {
       if (status == 'paid' || status == 'review')
         Padding(padding: const EdgeInsets.only(top: 10),
             child: FilledButton(onPressed: () => Navigator.of(context).popUntil((r) => r.isFirst), child: const Text('Done'))),
+      if (status != 'paid' && status != 'revoked')
+        Padding(padding: const EdgeInsets.only(top: 6), child: TextButton.icon(
+          onPressed: () => emailPaymentHelp(reference: reference, utr: utr, amountInr: amountInr),
+          icon: const Icon(Icons.mail_outline, size: 18),
+          label: const Text('Paid but plan not active? Get help'),
+        )),
     ]);
   }
 

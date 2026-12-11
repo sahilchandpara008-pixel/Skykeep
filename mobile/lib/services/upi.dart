@@ -57,9 +57,35 @@ class UpiLauncher {
   const UpiLauncher();
   static const _ch = MethodChannel('app/upi');
 
-  Future<UpiLaunch> pay(String uri) async {
-    final r = Map<String, dynamic>.from(await _ch.invokeMethod<Map>('pay', {'uri': uri}) ?? const {});
+  /// Opens the UPI app. [orderId] is saved on the phone (native SharedPreferences) before the UPI app opens and
+  /// the UPI app's answer is saved the moment it arrives, so neither is lost if Android kills SkyKeep meanwhile
+  /// (see [interrupted]).
+  Future<UpiLaunch> pay(String uri, {String? orderId}) async {
+    final r = Map<String, dynamic>.from(await _ch.invokeMethod<Map>('pay', {'uri': uri, 'order_id': ?orderId}) ?? const {});
     return UpiLaunch(response: r['response'] as String?, noApp: r['no_app'] == true, cancelled: r['cancelled'] == true);
+  }
+
+  /// A payment Android interrupted: the order whose UPI app was open when SkyKeep was closed ([launched], no
+  /// answer yet) and the saved answers {order id: raw} that never reached Dart. Empty off Android / in tests.
+  Future<({String? launched, Map<String, String> answers})> interrupted() async {
+    try {
+      final r = Map<String, dynamic>.from(await _ch.invokeMethod<Map>('interrupted') ?? const {});
+      final answers = <String, String>{};
+      final raw = r['answers'];
+      if (raw is String && raw.isNotEmpty) {
+        (jsonDecode(raw) as Map).forEach((k, v) => answers['$k'] = v is Map ? '${v['raw'] ?? 'Status=NO_RESPONSE'}' : '$v');
+      }
+      return (launched: r['launched'] as String?, answers: answers);
+    } catch (_) {
+      return (launched: null, answers: const <String, String>{});
+    }
+  }
+
+  /// Forget the saved answer (and the "UPI app open" mark) of [orderId] once Dart has it.
+  Future<void> clear(String orderId) async {
+    try {
+      await _ch.invokeMethod<void>('clear', {'order_id': orderId});
+    } catch (_) {}
   }
 
   /// PNG QR code of the same upi:// URI (generated natively with ZXing). Null if it could not be made.

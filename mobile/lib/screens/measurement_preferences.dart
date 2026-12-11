@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../app_state.dart';
 import '../config.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'policies.dart';
 
 /// Profile › Settings › Measurement preferences: the optional sharing choices from the first-run consent.
 class MeasurementPreferencesScreen extends StatefulWidget {
@@ -56,7 +56,7 @@ class _MeasurementPreferencesScreenState extends State<MeasurementPreferencesScr
           const Text('Turning sharing off stops future events. It cannot recall events Meta has already received.',
               style: TextStyle(color: C.muted, fontSize: 13)),
           TextButton(
-            onPressed: () => launchUrl(Uri.parse('${Config.websiteUrl}/privacy'), mode: LaunchMode.externalApplication),
+            onPressed: () => openPolicy(context, Policy.privacy),
             child: const Text('Read the privacy policy'),
           ),
           const SizedBox(height: 8),

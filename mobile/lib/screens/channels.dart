@@ -8,6 +8,7 @@ import '../services/flixvault.dart';
 import '../services/status.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/report.dart';
 import 'explore.dart';
 import 'home.dart' show HomeShellState;
 import 'login_sheet.dart';
@@ -439,8 +440,13 @@ class _ChannelPageState extends State<ChannelPage> {
         if (ch != null)
           PopupMenuButton<String>(
             tooltip: 'More',
-            onSelected: (_) => _block(),
-            itemBuilder: (_) => const [PopupMenuItem(value: 'block', child: Text('Block channel'))],
+            onSelected: (v) => v == 'report'
+                ? reportContent(context, channelId: widget.channelId, what: ch['name'] as String? ?? 'channel')
+                : _block(),
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'report', child: Text('Report channel')),
+              PopupMenuItem(value: 'block', child: Text('Block channel')),
+            ],
           ),
       ]),
       body: _loading

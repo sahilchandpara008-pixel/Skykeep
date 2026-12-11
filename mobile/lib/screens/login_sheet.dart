@@ -1,9 +1,14 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show AuthChangeEvent, AuthException, AuthState;
 
 import '../app_state.dart';
 import '../config.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'policies.dart';
 
 /// Returns true when the user is a member (logged in) after the sheet closes.
 Future<bool> requireMember(BuildContext context, {String reason = 'Log in to continue', bool signUp = false}) async {
@@ -35,9 +40,10 @@ Future<bool> requireConsent(BuildContext context) async {
             '• No violence, hate, harassment, scams or spam.\n'
             '• Only upload what you own or have rights to.\n'
             '• We review channels and remove content that breaks these rules.\n\n'
-            'Full rules: ${Config.websiteUrl}/terms#community'),
+            'Full rules: Settings › Community Guidelines, or ${Config.websiteUrl}/terms#community'),
       ),
       actions: [
+        TextButton(onPressed: () => openPolicy(c, Policy.community), child: const Text('Read the guidelines')),
         TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
         FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('I agree')),
       ],
@@ -60,8 +66,59 @@ class _LoginSheetState extends State<LoginSheet> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   late bool _signUp = widget.signUp;
-  bool _busy = false;
+  bool _busy = false, _googleBusy = false, _retried = false, _closed = false;
   String? _error, _info;
+  StreamSubscription<AuthState>? _auth;
+
+  @override
+  void initState() {
+    super.initState();
+    // Google login finishes in the browser and comes back through the login-callback link: close the sheet as
+    // soon as a real (non-guest) session arrives.
+    try {
+      _auth = AppScope.read(context).api.authChanges.listen((s) {
+        final u = s.session?.user;
+        final event = s.event == AuthChangeEvent.signedIn || s.event == AuthChangeEvent.userUpdated || s.event == AuthChangeEvent.tokenRefreshed;
+        if (u != null && !u.isAnonymous && _googleBusy && event) _closeOnce();
+      }, onError: _googleError);
+    } catch (_) {/* no auth client (tests) */}
+  }
+
+  @override
+  void dispose() {
+    _auth?.cancel();
+    super.dispose();
+  }
+
+  void _closeOnce() {
+    if (_closed || !mounted) return;
+    _closed = true;
+    Navigator.pop(context);
+  }
+
+  Future<void> _google({bool linkGuest = true}) async {
+    setState(() { _googleBusy = true; _error = null; _info = null; });
+    try {
+      await AppScope.read(context).api.signInWithGoogle(linkGuest: linkGuest);
+    } catch (e) {
+      if (mounted) setState(() { _googleBusy = false; _error = friendlyError(e); });
+    }
+  }
+
+  /// The browser came back with an error. When this Google account already has a SkyKeep account, adding it to
+  /// the guest account fails: log in to that account instead (once).
+  void _googleError(Object e) {
+    if (_closed || !mounted || !_googleBusy) return;
+    final text = (e is AuthException ? '${e.code} ${e.statusCode} ${e.message}' : '$e').toLowerCase();
+    final existing = ['already linked', 'identity_already_exists', 'already been registered', 'already registered', 'email_exists']
+        .any(text.contains);
+    if (existing && !_retried) {
+      _retried = true;
+      unawaited(_google(linkGuest: false));
+      return;
+    }
+    setState(() { _googleBusy = false; _error = "Google login didn't finish. Please try again."; });
+  }
 
   Future<void> _run(Future<void> Function() f, {String? info, bool close = false}) async {
     setState(() { _busy = true; _error = null; _info = null; });
@@ -79,13 +136,11 @@ class _LoginSheetState extends State<LoginSheet> {
 
   bool _show = false;
 
-  void _close() {
-    if (mounted) Navigator.pop(context);
-  }
+  void _close() => _closeOnce();
 
   @override
   Widget build(BuildContext context) {
-    final app = AppScope.read(context);
+    final app = AppScope.of(context);
     final api = app.api;
     final valid = _email.text.contains('@') && (_password.text.length >= 8);
     return Padding(
@@ -101,6 +156,25 @@ class _LoginSheetState extends State<LoginSheet> {
           const SizedBox(height: 4),
           Text(widget.reason, textAlign: TextAlign.center, style: const TextStyle(color: C.muted)),
           const SizedBox(height: 16),
+          if (app.googleLogin) ...[
+            OutlinedButton.icon(
+              key: const Key('google-login'),
+              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+              onPressed: _googleBusy || _busy ? null : () { _retried = false; _google(); },
+              icon: const GoogleLogo(size: 20),
+              label: Text(_googleBusy ? 'Opening Google…' : 'Continue with Google'),
+            ),
+            const SizedBox(height: 6),
+            const Text('Your plan, files and channels from this phone stay with your account.', textAlign: TextAlign.center,
+                style: TextStyle(color: C.muted, fontSize: 12)),
+            const SizedBox(height: 12),
+            const Row(children: [
+              Expanded(child: Divider()),
+              Padding(padding: EdgeInsets.symmetric(horizontal: 10), child: Text('or with email', style: TextStyle(color: C.muted, fontSize: 12))),
+              Expanded(child: Divider()),
+            ]),
+            const SizedBox(height: 12),
+          ],
           PillTabs(labels: const ['Log in', 'Create account'], index: _signUp ? 1 : 0,
               onChanged: (i) => setState(() { _signUp = i == 1; _error = null; _info = null; })),
           const SizedBox(height: 16),
@@ -163,4 +237,34 @@ Future<void> showSetPassword(BuildContext context) async {
       ],
     ),
   );
+}
+
+/// The multi-colour Google "G" (Google's sign-in button mark), drawn so no image file is needed.
+class GoogleLogo extends StatelessWidget {
+  const GoogleLogo({super.key, this.size = 24});
+  final double size;
+  @override
+  Widget build(BuildContext context) => CustomPaint(size: Size.square(size), painter: _GooglePainter());
+}
+
+class _GooglePainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width;
+    final stroke = s * 0.2;
+    final rect = Rect.fromLTWH(stroke / 2, stroke / 2, s - stroke, s - stroke);
+    Paint p(Color c) => Paint()
+      ..color = c
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke;
+    const deg = math.pi / 180;
+    canvas.drawArc(rect, -40 * deg, -100 * deg, false, p(const Color(0xFFEA4335)));
+    canvas.drawArc(rect, -140 * deg, -80 * deg, false, p(const Color(0xFFFBBC05)));
+    canvas.drawArc(rect, 140 * deg, -95 * deg, false, p(const Color(0xFF34A853)));
+    canvas.drawArc(rect, 45 * deg, -45 * deg, false, p(const Color(0xFF4285F4)));
+    canvas.drawRect(Rect.fromLTWH(s / 2, s / 2 - stroke / 2, s / 2 - stroke / 4, stroke), Paint()..color = const Color(0xFF4285F4));
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

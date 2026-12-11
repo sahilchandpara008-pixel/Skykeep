@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io' show Platform;
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -18,6 +20,10 @@ import 'api.dart';
 /// * Registers this phone's token with SkyKeep's server (register_push_token), again when the token or the
 ///   signed-in account changes. Who gets a message is decided on the server (everyone / ads / organic / Premium …).
 /// * A tapped message opens what it points to: a video, a channel, Premium or an https link (push_opened counts it).
+/// * While the app is open Android shows nothing by itself, so the app shows the message in the notification bar
+///   itself, with its picture (MainActivity.kt / PushNotify.kt); a tap on it opens the same way.
+/// * Android's notification setting (allowed / denied) is reported per install (record_notif_status) after the
+///   first-run question and whenever it changes in the phone's settings.
 /// * Firebase options come from Config (like Puffle; no google-services.json). Without an app id
 ///   for this package (the Play build for now), push is off. It never blocks or breaks the app.
 class Push {
@@ -25,6 +31,9 @@ class Push {
   static final messengerKey = GlobalKey<ScaffoldMessengerState>();
   static Api? _api;
   static bool _ready = false, _tried = false, _listening = false;
+  static const _native = MethodChannel('app/notify');
+  static const _perm = MethodChannel('app/perm');
+  static AppLifecycleListener? _lifecycle;
 
   static bool get _supported => !kIsWeb && Platform.isAndroid;
 
@@ -53,12 +62,39 @@ class Push {
   /// App start: remembers the API and opens the message that launched the app, if any.
   static Future<void> start(Api api) async {
     _api = api;
+    if (_supported) {
+      unawaited(reportPermission());
+      _lifecycle ??= AppLifecycleListener(onResume: () => unawaited(reportPermission())); // changed in Settings
+    }
     if (!await _init()) return;
     try {
       final msg = await FirebaseMessaging.instance.getInitialMessage();
-      if (msg != null) _open(msg.data);
+      if (msg != null) {
+        _open(msg.data);
+      } else {
+        _openJson(await _native.invokeMethod<String>('initialTap')); // a notification the app showed itself
+      }
     } catch (_) {}
     await register();
+  }
+
+  static const askedKey = 'notif_asked';
+  static const _sentKey = 'notif_sent';
+
+  /// Sends allowed / denied for this install when it changed (only after the first-run question was asked).
+  /// [status] is the answer to that question; otherwise the phone's current setting is read. Never throws.
+  static Future<void> reportPermission({String? status}) async {
+    final api = _api;
+    if (api == null || !_supported) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(askedKey) != true) return;
+      final s = status ?? await _perm.invokeMethod<String>('status');
+      final id = prefs.getString('install_id');
+      if (id == null || (s != 'allowed' && s != 'denied') || prefs.getString(_sentKey) == s) return;
+      await api.recordNotifStatus(id, s!);
+      await prefs.setString(_sentKey, s);
+    } catch (_) {/* server not updated yet / offline: tried again on the next start or resume */}
   }
 
   /// After the first-run consent, at start and after login: sends the token when it (or the account) changed.
@@ -73,6 +109,9 @@ class Push {
         m.onTokenRefresh.listen((t) => _send(t, force: true));
         FirebaseMessaging.onMessageOpenedApp.listen((msg) => _open(msg.data));
         FirebaseMessaging.onMessage.listen(_foreground);
+        _native.setMethodCallHandler((call) async {
+          if (call.method == 'tapped') _openJson(call.arguments as String?);
+        });
       }
       // ignore: deprecated_member_use
       final token = await m.getToken();
@@ -93,11 +132,21 @@ class Push {
     } catch (_) {}
   }
 
-  // While the app is open Android shows nothing by itself: show a bar instead.
-  static void _foreground(RemoteMessage msg) {
+  // While the app is open Android shows nothing by itself: show it in the notification bar (with its picture).
+  // Fallback when that fails: a bar at the bottom of the app.
+  static Future<void> _foreground(RemoteMessage msg) async {
     final n = msg.notification;
     final title = n?.title ?? '';
     if (title.isEmpty) return;
+    try {
+      final shown = await _native.invokeMethod<bool>('show', {
+        'title': title,
+        'body': n?.body ?? '',
+        'image': n?.android?.imageUrl,
+        'data': jsonEncode(msg.data),
+      });
+      if (shown == true) return;
+    } catch (_) {}
     messengerKey.currentState?.showSnackBar(SnackBar(
       content: Text(n?.body?.isNotEmpty == true ? '$title\n${n!.body}' : title, maxLines: 3, overflow: TextOverflow.ellipsis),
       duration: const Duration(seconds: 6),
@@ -105,6 +154,14 @@ class Push {
           ? SnackBarAction(label: 'Open', onPressed: () => _open(msg.data))
           : null,
     ));
+  }
+
+  static void _openJson(String? json) {
+    if (json == null || json.isEmpty) return;
+    try {
+      final d = jsonDecode(json);
+      if (d is Map) _open(Map<String, dynamic>.from(d));
+    } catch (_) {}
   }
 
   static void _open(Map<String, dynamic> d) {

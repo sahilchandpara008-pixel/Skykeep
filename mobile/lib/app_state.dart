@@ -45,6 +45,7 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     await refresh();
     unawaited(flushPayments());
+    unawaited(checkGoogleLogin());
     unawaited(syncPlay());
     if (realtime) _channel = api.subscribeMode(() => refresh());
     _poll = Timer.periodic(const Duration(seconds: 60), (_) => refresh());
@@ -113,6 +114,38 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
   /// Changes when the server would show this user different videos (login, ads / organic, Premium).
   String get accessKey => '${status.loaded}|${status.userId}|${status.source}|${status.isGuest}|${status.hasAdsAccess}'
       '|${status.canPlayPremium}|${status.accessStatus}|${api.isGuest}';
+
+  /// Google login is offered when the build says so or the server's auth settings have Google turned on.
+  bool googleLogin = Config.googleLogin;
+
+  Future<void> checkGoogleLogin() async {
+    if (googleLogin) return;
+    if (await api.googleEnabled()) {
+      googleLogin = true;
+      notifyListeners();
+    }
+  }
+
+  /// A UPI payment Android interrupted (SkyKeep was killed or closed while the UPI app was open): the UPI app's
+  /// saved answers move into the retrying queue, and the order is returned once so its status screen reopens.
+  Future<String?> takeInterruptedPayment() async {
+    final r = await upi.interrupted();
+    for (final e in r.answers.entries) {
+      await queue.add(e.key, e.value);
+      await upi.clear(e.key);
+    }
+    final launched = r.launched;
+    if (launched != null) await upi.clear(launched);
+    if (r.answers.isNotEmpty) unawaited(flushPayments());
+    return launched ?? (r.answers.isEmpty ? null : r.answers.keys.last);
+  }
+
+  /// A UPI app is open for an order, or its answer has not reached the server yet.
+  Future<bool> hasUnfinishedPayment() async {
+    if (queue.items.isNotEmpty) return true;
+    final r = await upi.interrupted();
+    return r.launched != null || r.answers.isNotEmpty;
+  }
 
   Future<Map<String, String>> flushPayments() async {
     final r = await queue.flush(api.reportResult);

@@ -7,24 +7,33 @@ import '../services/api.dart';
 import '../services/flixvault.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../services/play_queue.dart';
 import '../widgets/pro_player.dart';
+import '../widgets/report.dart';
 import 'channels.dart' show ChannelIcon, ChannelPage, confirmBlock;
 import 'explore.dart';
 import 'login_sheet.dart';
 import 'premium.dart';
 
-const reportReasons = ['Sexual/nude', 'Violence', 'Hate/harassment', 'Copyright', 'Spam/scam', 'Other'];
-
 /// Share text for a video: SkyKeep's website (Flixvault videos have no public page of their own).
 String shareText(Json? post) => '${post?['title'] ?? Config.appName} · Watch on ${Config.appName}: ${Config.websiteUrl}';
 
+/// "2h 19m", "45m", "50s".
+String longDuration(int s) {
+  final h = s ~/ 3600, m = (s % 3600) ~/ 60;
+  if (h > 0) return m > 0 ? '${h}h ${m}m' : '${h}h';
+  if (m > 0) return '${m}m';
+  return '${s}s';
+}
+
 /// One Flixvault video. Premium users get the full video, free users the preview (the server decides
-/// with every play link); organic guests log in first.
+/// with every play link); organic guests log in first. A post with several videos shows a part picker.
 class PostScreen extends StatefulWidget {
   const PostScreen({super.key, required this.postId, this.queue = const [], this.autoPlay = false});
   final String postId;
 
-  /// Posts in the order they were listed: powers the player's previous / next buttons.
+  /// Posts in the order they were listed: the player's previous / next buttons go through them first, then
+  /// continue in this channel and on into the next channels (see PlayQueue).
   final List<String> queue;
 
   /// Opened with the player's previous / next buttons: keep playing.
@@ -36,7 +45,9 @@ class PostScreen extends StatefulWidget {
 class _PostScreenState extends State<PostScreen> {
   Json? _post;
   List<Json> _more = const [];
-  bool _loading = true;
+  bool _loading = true, _finding = false;
+  int _part = 0;
+  bool _partPicked = false;
 
   @override
   void initState() {
@@ -73,15 +84,6 @@ class _PostScreenState extends State<PostScreen> {
 
   int get _at => widget.queue.indexOf(widget.postId);
 
-  // The next / previous buttons play through the list the post was opened from; when it runs out,
-  // "next" continues into the suggested videos so the user can keep watching.
-  String? get _nextId {
-    if (_at >= 0 && _at < widget.queue.length - 1) return widget.queue[_at + 1];
-    return _more.isNotEmpty ? _more.first['id'] as String? : null;
-  }
-
-  String? get _prevId => _at > 0 ? widget.queue[_at - 1] : null;
-
   void _open(String id, List<String> queue) => Navigator.pushReplacement(
     context,
     MaterialPageRoute(
@@ -89,44 +91,23 @@ class _PostScreenState extends State<PostScreen> {
     ),
   );
 
-  void _next() {
-    final id = _nextId;
-    if (id == null) return;
-    if (_at >= 0 && _at < widget.queue.length - 1) {
-      _open(id, widget.queue);
-    } else {
-      _open(id, [for (final p in _more) p['id'] as String]); // keep playing through the suggestions
-    }
-  }
-
-  void _previous() {
-    final id = _prevId;
-    if (id != null) _open(id, widget.queue);
-  }
-
-  Future<void> _report() async {
-    if (!await requireMember(context, reason: 'Log in to report')) return;
-    if (!mounted) return;
-    final reason = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: C.surface,
-      builder: (c) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            const ListTile(title: Text('Why are you reporting this?')),
-            for (final r in reportReasons) ListTile(title: Text(r), onTap: () => Navigator.pop(c, r)),
-          ],
-        ),
-      ),
-    );
-    if (reason == null || !mounted) return;
+  /// Next (dir 1) / previous (dir -1): the list this post was opened from, then this channel and the next
+  /// channels, skipping blocked channels and videos this viewer can't play.
+  Future<void> _go(int dir) async {
+    final i = _at + dir;
+    if (_at >= 0 && i >= 0 && i < widget.queue.length) return _open(widget.queue[i], widget.queue);
+    final p = _post;
+    if (p == null || _finding) return;
+    final app = AppScope.read(context);
+    setState(() => _finding = true);
+    Json? found;
     try {
-      await AppScope.read(context).api.fvReport(widget.postId, reason);
-      if (mounted) toast(context, 'Thanks — our team will review it.');
-    } catch (e) {
-      if (mounted) toast(context, friendlyError(e));
-    }
+      found = await PlayQueue.neighbor(app.api, p, dir, (x) => playableInQueue(x, app.status, guest: app.api.isGuest));
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() => _finding = false);
+    if (found == null) return toast(context, dir > 0 ? 'No more videos' : 'No earlier videos');
+    _open(found['id'] as String, const []);
   }
 
   Future<void> _block() async {
@@ -150,7 +131,9 @@ class _PostScreenState extends State<PostScreen> {
   @override
   Widget build(BuildContext context) {
     final p = _post;
-    final items = [...((p?['post_items'] as List?) ?? const [])];
+    final items = [for (final it in ((p?['post_items'] as List?) ?? const [])) Json.from(it as Map)];
+    if (_part >= items.length) _part = 0;
+    final item = items.isEmpty ? null : items[_part];
     final ch = p?['channels'] as Map?;
     final channelId = p?['channel_id'] as String?;
     return Scaffold(
@@ -165,7 +148,7 @@ class _PostScreenState extends State<PostScreen> {
           PopupMenuButton<String>(
             tooltip: 'More',
             enabled: p != null,
-            onSelected: (v) => v == 'report' ? _report() : _block(),
+            onSelected: (v) => v == 'report' ? reportContent(context, postId: widget.postId, what: 'video') : _block(),
             itemBuilder: (_) => const [
               PopupMenuItem(value: 'report', child: Text('Report')),
               PopupMenuItem(value: 'block', child: Text('Block channel')),
@@ -180,20 +163,31 @@ class _PostScreenState extends State<PostScreen> {
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                for (final it in items)
+                if (item != null)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 16),
                     child: MediaItem(
-                      autoPlay: widget.autoPlay,
-                      key: ValueKey(it['id']),
-                      item: Json.from(it as Map),
+                      autoPlay: widget.autoPlay || _partPicked,
+                      key: ValueKey(item['id']),
+                      item: item,
                       title: p['title'] as String?,
-                      onNext: _nextId != null ? _next : null,
-                      onPrevious: _prevId != null ? _previous : null,
+                      onNext: _finding ? null : () => _go(1),
+                      onPrevious: _finding ? null : () => _go(-1),
+                    ),
+                  )
+                else
+                  const EmptyState(icon: Icons.hourglass_empty, title: 'No video yet'),
+                Text(p['title'] as String? ?? '', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                if (item != null) Padding(padding: const EdgeInsets.only(top: 6), child: PostInfoLine(item: item)),
+                if (items.length > 1)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 14),
+                    child: PartsStrip(
+                      items: items,
+                      selected: _part,
+                      onSelect: (i) => setState(() { _part = i; _partPicked = true; }),
                     ),
                   ),
-                if (items.isEmpty) const EmptyState(icon: Icons.hourglass_empty, title: 'No video yet'),
-                Text(p['title'] as String? ?? '', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
                 if ((p['description'] as String?)?.trim().isNotEmpty == true)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
@@ -221,6 +215,82 @@ class _PostScreenState extends State<PostScreen> {
             ),
     );
   }
+}
+
+/// "Premium · 2h 19m · HD" under the title (for the selected part).
+class PostInfoLine extends StatelessWidget {
+  const PostInfoLine({super.key, required this.item});
+  final Json item;
+  @override
+  Widget build(BuildContext context) {
+    final seconds = item['duration_s'] as int?;
+    final video = item['kind'] != 'image' && !((item['mime'] as String?) ?? '').startsWith('image/');
+    const dot = Text('·', style: TextStyle(color: C.muted));
+    return Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+      if (item['is_premium'] == true) ...[const PremiumBadge(), if ((seconds ?? 0) > 0 || video) dot],
+      if (seconds != null && seconds > 0) ...[
+        Text(longDuration(seconds), style: const TextStyle(color: C.muted, fontSize: 13.5)),
+        if (video) dot,
+      ],
+      if (video)
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+          decoration: BoxDecoration(border: Border.all(color: C.muted), borderRadius: BorderRadius.circular(4)),
+          child: const Text('HD', style: TextStyle(color: C.muted, fontSize: 10.5, fontWeight: FontWeight.w700)),
+        ),
+    ]);
+  }
+}
+
+/// "In this post (3)": one thumbnail per part; the selected one is outlined.
+class PartsStrip extends StatelessWidget {
+  const PartsStrip({super.key, required this.items, required this.selected, required this.onSelect});
+  final List<Json> items;
+  final int selected;
+  final ValueChanged<int> onSelect;
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('In this post (${items.length})', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 78,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: items.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            itemBuilder: (_, i) {
+              final on = i == selected;
+              final it = items[i];
+              return Semantics(
+                button: true,
+                selected: on,
+                label: 'Part ${i + 1}',
+                child: InkWell(
+                  key: Key('part-$i'),
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => onSelect(i),
+                  child: Container(
+                    width: 124,
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: on ? C.primary : C.border, width: on ? 2 : 1),
+                    ),
+                    child: Stack(fit: StackFit.expand, children: [
+                      MediaThumb(keyName: it['thumbnail_key'] as String?, seconds: it['duration_s'] as int?),
+                      Positioned(left: 6, bottom: 4, child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(color: C.navy.withValues(alpha: .8), borderRadius: BorderRadius.circular(6)),
+                        child: Text('Part ${i + 1}', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
+                      )),
+                    ]),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ]);
 }
 
 /// "More to watch": more videos from this channel, then popular videos from other channels.

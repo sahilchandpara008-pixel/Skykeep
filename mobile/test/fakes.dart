@@ -58,10 +58,19 @@ class FakeApi extends Api {
   @override
   Future<void> ensureGuest() async {}
   @override
-  Future<Json> myStatus() async => status;
+  Future<bool> googleEnabled() async => false;
+  String? savedName;
   @override
-  Future<Json> planOffers() async =>
-      {'free_plan_ids': freePlanIds, 'payments_available': status['payments_available'], 'plans_visible': status['plans_visible']};
+  Future<void> updateDisplayName(String name) async {
+    savedName = name;
+    status = {...status, 'display_name': name};
+  }
+  @override
+  Future<Json> myStatus() async => status;
+  String? recommendedPlanId;
+  @override
+  Future<Json> planOffers() async => {'free_plan_ids': freePlanIds, 'payments_available': status['payments_available'],
+      'plans_visible': status['plans_visible'], 'recommended_plan_id': ?recommendedPlanId};
   @override
   Future<List<Json>> activePlans() async => plansList;
   Json? pendingOrderValue;
@@ -80,7 +89,7 @@ class FakeApi extends Api {
   @override
   Future<Json?> orderStatus(String orderId) async => {'status': orderStatusValue, 'reference': 'SK20261109ABCDEF12'};
   @override
-  Future<Json> claimFreePlan(String planId) async => {'plan_name': 'Monthly', 'ends_at': '2026-12-09T00:00:00Z'};
+  Future<Json> claimFreePlan(String planId) async => {'plan_name': 'Monthly', 'ends_at': '2027-12-09T00:00:00Z'};
   @override
   Future<String> requestFullAccess() async => 'pending';
   @override
@@ -150,7 +159,8 @@ class FakeApi extends Api {
   @override
   Future<List<Json>> fvBlockedChannels() async => [for (final id in blocked) {'id': id, 'name': 'Blocked $id', 'icon_url': null}];
   @override
-  Future<void> fvReport(String postId, String reason) async => reports.add([postId, reason]);
+  Future<void> fvReport(String? postId, String reason, {String? channelId, String? details}) async =>
+      reports.add([postId ?? 'channel:$channelId', reason, if (details != null && details.isNotEmpty) details]);
 
   // ---------- creator upload ----------
   final uploads = <Map<String, Object?>>[];
@@ -191,13 +201,26 @@ class FakeUpi extends UpiLauncher {
   UpiLaunch result;
   String? lastUri;
   @override
-  Future<UpiLaunch> pay(String uri) async {
+  Future<UpiLaunch> pay(String uri, {String? orderId}) async {
     lastUri = uri;
     return result;
   }
 
   @override
   Future<List<int>?> qr(String uri, {int size = 600}) async => null;
+
+  /// What MainActivity.kt kept after Android killed the app (UPI app open / its answer).
+  String? launched;
+  Map<String, String> answers = {};
+  final cleared = <String>[];
+  @override
+  Future<({String? launched, Map<String, String> answers})> interrupted() async => (launched: launched, answers: {...answers});
+  @override
+  Future<void> clear(String orderId) async {
+    cleared.add(orderId);
+    answers.remove(orderId);
+    if (launched == orderId) launched = null;
+  }
 }
 
 Future<AppController> makeController(FakeApi api, {UpiLauncher? upi, PlayIntegrity? play, Thumbs? thumbs}) async {
