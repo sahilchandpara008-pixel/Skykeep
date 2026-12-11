@@ -88,7 +88,7 @@ export default async function Admins() {
               <p className="help">Owners see every page, including payments and users.</p></div>
             <fieldset><legend className="label">Channel access (content admins only)</legend>
               <div className="max-h-48 space-y-1 overflow-y-auto rounded-lg border border-line p-2">{(channels ?? []).map((c) => (
-                <label key={c.id} className="flex items-center gap-2 text-sm"><input type="checkbox" name="channels" value={c.id} /> {c.name}</label>))}
+                <label key={c.id} className="flex items-center gap-2 text-sm max-md:min-h-10"><input type="checkbox" name="channels" value={c.id} /> {c.name}</label>))}
                 {!channels?.length && <p className="text-xs text-muted">No channels yet.</p>}</div></fieldset>
             <div className="border-t border-line pt-4"><Submit className="btn-primary w-full" confirm="Send this admin invite?">Send invite</Submit></div>
           </form>

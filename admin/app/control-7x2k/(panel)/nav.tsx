@@ -68,7 +68,7 @@ export function Sidebar({ groups, brand, footer }: { groups: NavGroup[]; brand: 
         </button>
       </div>
       <div id="admin-menu" className={`${open ? 'block' : 'hidden'} max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-line pt-3 md:block md:max-h-none md:flex-1 md:border-t-0 md:pt-4`}>
-        <Nav groups={groups} path={path} />
+        <Nav groups={groups} path={path} onNavigate={() => setOpen(false)} />
         <div className="md:hidden">{footer}</div>
       </div>
       <div className="hidden md:block">{footer}</div>
@@ -76,7 +76,7 @@ export function Sidebar({ groups, brand, footer }: { groups: NavGroup[]; brand: 
   );
 }
 
-function Nav({ groups, path }: { groups: NavGroup[]; path: string }) {
+function Nav({ groups, path, onNavigate }: { groups: NavGroup[]; path: string; onNavigate: () => void }) {
   return (
     <nav aria-label="Main navigation" className="px-3 pb-3 md:pb-0">
       {groups.map((g) => (
@@ -85,7 +85,7 @@ function Nav({ groups, path }: { groups: NavGroup[]; path: string }) {
           {g.items.map((i) => {
             const active = isActive(path, i.href);
             return (
-              <Link key={i.href} href={i.href} aria-current={active ? 'page' : undefined}
+              <Link key={i.href} href={i.href} aria-current={active ? 'page' : undefined} onClick={onNavigate}
                 className={`relative mb-0.5 flex min-h-10 shrink-0 items-center gap-3 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${active ? 'bg-accent/10 font-semibold text-accent' : 'text-slate-700 hover:bg-slate-100 hover:text-ink'}`}>
                 <NavIcon href={i.href} />
                 {i.label}

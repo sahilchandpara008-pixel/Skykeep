@@ -167,7 +167,7 @@ export default async function Users({ searchParams }: { searchParams: Promise<SP
       ) : statsRes.error && <Note>{isMissing(statsRes.error) ? `User summary: ${MISSING_NOTE}` : `Could not load the summary: ${statsRes.error.message}`}</Note>}
 
 
-      <section id="access" className="mb-6 scroll-mt-4 overflow-hidden rounded-2xl border border-line bg-white shadow-sm" aria-label="Full access requests">
+      <section id="access" className="mb-6 scroll-mt-4 overflow-hidden max-md:scroll-mt-20 rounded-2xl border border-line bg-white shadow-sm" aria-label="Full access requests">
         <div className="p-5">
           <CardHeader className=""
             title={<>Full access requests{accessTab === 'pending' && accessRows.length > 0 && <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-semibold text-white">{accessRows.length}</span>}</>}

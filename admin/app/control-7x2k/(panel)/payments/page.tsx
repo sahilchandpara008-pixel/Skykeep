@@ -147,7 +147,7 @@ export default async function Payments({ searchParams }: { searchParams: Promise
     );
   };
   const orderDetails = (o: Order, phone = false) => (
-    <details className={phone ? 'text-xs' : 'mt-1 text-xs'}><summary className={`cursor-pointer font-medium text-accent${phone ? ' py-1 text-sm' : ''}`}>Details</summary>
+    <details className={phone ? 'text-xs' : 'mt-1 text-xs'}><summary className={`cursor-pointer font-medium text-accent${phone ? ' py-2.5 text-sm' : ''}`}>Details</summary>
       {o.raw_response && <pre className={`${phone ? '' : 'max-w-xs '}whitespace-pre-wrap break-all`}>{o.raw_response}</pre>}{o.admin_note && <p>Note: {o.admin_note}</p>}
       <ul className="mt-1 space-y-0.5">{eventsFor(o.id).map((e, i) => (
         <li key={i}>{dateTime(e.created_at)}: {e.old_status ?? 'new'} → <b>{e.new_status}</b>{e.note ? ` (${e.note})` : ''}</li>))}</ul></details>
@@ -157,7 +157,7 @@ export default async function Payments({ searchParams }: { searchParams: Promise
     <>
       {header}
       <details className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-        <summary className="font-semibold">How payments are verified</summary>
+        <summary className="font-semibold max-md:-my-3 max-md:py-3">How payments are verified</summary>
         <ol className="mt-2 list-decimal space-y-1 pl-5">
           {ps?.activation_mode === 'instant' ? (<>
             <li>The buyer pays in their UPI app. When the app answers <b>SUCCESS</b> for that exact order (right reference, a new transaction id/UTR),

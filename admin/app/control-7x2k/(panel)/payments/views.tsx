@@ -206,7 +206,7 @@ export async function BuyersView({ sb, sp, fallback }: { sb: SupabaseClient; sp:
                       <p>First purchase: {date(b.first_purchase_at)}</p><p>Last purchase: {date(b.last_purchase_at)}</p>
                     </div>
                     <details className="mt-2" open={b.purchases > 1}>
-                      <summary className="cursor-pointer text-sm font-medium text-accent">Purchase history ({b.history?.length ?? 0})</summary>
+                      <summary className="cursor-pointer text-sm font-medium text-accent max-md:py-2.5">Purchase history ({b.history?.length ?? 0})</summary>
                       <ol className="mt-2 space-y-1 border-l-2 border-line pl-4">
                         {(b.history ?? []).map((h, i) => (
                           <li key={h.reference} className="text-sm"><b>#{i + 1}</b> · {date(h.at)} · <b>{h.plan}</b> · {paise(h.amount_paise)}
