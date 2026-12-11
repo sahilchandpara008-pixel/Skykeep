@@ -21,10 +21,12 @@ class Config {
       defaultValue: playStore ? 'com.skykeep.play' : 'com.skykeep.app');
   static String get authCallback => '$androidAppId://login-callback';
 
-  /// Meta (Facebook) app id + client token for the Meta SDK. Public build values (not secrets), passed by CI with
-  /// --dart-define=META_APP_ID=... --dart-define=META_CLIENT_TOKEN=... Empty: the Meta SDK never starts.
-  static const metaAppId = String.fromEnvironment('META_APP_ID');
-  static const metaClientToken = String.fromEnvironment('META_CLIENT_TOKEN');
+  /// SkyKeep's Meta (Facebook) app id + client token for the Meta SDK. Public client values, not secrets (they ship
+  /// inside every APK). A --dart-define=META_APP_ID / META_CLIENT_TOKEN overrides them; an empty define keeps these.
+  static const _metaAppIdDefine = String.fromEnvironment('META_APP_ID');
+  static const _metaClientTokenDefine = String.fromEnvironment('META_CLIENT_TOKEN');
+  static const metaAppId = _metaAppIdDefine == '' ? '29252587534409726' : _metaAppIdDefine;
+  static const metaClientToken = _metaClientTokenDefine == '' ? 'f8940eac9e50246345ea4167a10a25ec' : _metaClientTokenDefine;
 
   /// SkyKeep's own Firebase project (skykeep-a345c) for push notifications. Public client values, not secrets.
   static const firebaseApiKey = 'AIzaSyBFloSqXBySoPJ4u8CprmUXqbrFmmXQQ_k';

@@ -11,6 +11,8 @@ export type QueuedEvent = {
 export type InstallIds = { fb_anon_id?: string | null; ad_id?: string | null; raw_referrer?: string | null; referrer_status?: string | null; source?: string | null };
 
 export const APP_PACKAGE = 'com.skykeep.app';
+// website/ads APK and the Google Play build
+export const APP_PACKAGES = ['com.skykeep.app', 'com.skykeep.play'];
 
 export async function hash(value: string) {
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
@@ -41,7 +43,7 @@ export async function buildEvent(e: QueuedEvent, email?: string | null, now = Da
   const event: Record<string, unknown> = { event_name: e.event_name, event_id: e.event_id, event_time: time, action_source: e.action_source, user_data: user };
   if (e.action_source === 'app') {
     const data = e.app_data; const ext = data?.extinfo;
-    if (!data || !Array.isArray(ext) || ext.length !== 16 || ext[0] !== 'a2' || ext[1] !== APP_PACKAGE || !ext[4] || ext.some((x) => typeof x !== 'string')) {
+    if (!data || !Array.isArray(ext) || ext.length !== 16 || ext[0] !== 'a2' || !APP_PACKAGES.includes(String(ext[1])) || !ext[4] || ext.some((x) => typeof x !== 'string')) {
       throw new Error('Valid Android app_data is required');
     }
     const app: Record<string, unknown> = { advertiser_tracking_enabled: 1, application_tracking_enabled: 1, extinfo: ext };
