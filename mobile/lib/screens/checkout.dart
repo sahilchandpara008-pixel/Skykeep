@@ -91,70 +91,90 @@ Future<bool> confirmPlanPurchase(BuildContext context, {required Json plan, requ
   final perks = [for (final e in (plan['perks'] as List?) ?? const []) '$e'];
   final ticks = perks.isNotEmpty ? perks.take(3).toList() : const ['2 TB cloud storage', 'Full premium videos', 'Starts as soon as your payment is confirmed'];
   final price = rupees(priceInr);
-  const small = TextStyle(color: C.muted, fontSize: 12.5, height: 1.45);
+  const small = TextStyle(fontSize: 12.5, height: 1.5, color: C.muted);
+  const fine = TextStyle(fontSize: 11.5, color: C.muted);
   final ok = await showDialog<bool>(
     context: context,
-    builder: (c) => Dialog(
-      backgroundColor: C.surface,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24), side: const BorderSide(color: C.border)),
+    builder: (c) => PopupCard(
+      radius: 26,
+      inset: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 22, 20, 14),
+        padding: const EdgeInsets.fromLTRB(20, 22, 20, 16),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(children: [
-            Container(width: 46, height: 46, decoration: BoxDecoration(color: C.gold.withValues(alpha: .18), borderRadius: BorderRadius.circular(14)),
-                child: const Icon(Icons.workspace_premium, color: C.gold, size: 28)),
-            const SizedBox(width: 12),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${plan['name']}', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: C.text)),
-              Text('${planDuration(plan)} of Premium · ${planUnitPrice(plan)}', style: const TextStyle(color: C.muted, fontSize: 12.5)),
-            ])),
-            const SizedBox(width: 8),
-            Text(price, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: C.primary)),
-          ]),
-          const SizedBox(height: 14),
+          PopupHeader(
+            badge: const IconBadge(icon: Icons.workspace_premium_rounded, size: 46, radius: 14),
+            title: '${plan['name']}',
+            titleSize: 20,
+            subtitle: '${planDuration(plan)} of Premium · ${planUnitPrice(plan)}',
+            trailing: Text(price, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: C.primary)),
+          ),
+          const SizedBox(height: 16),
           Container(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-            decoration: BoxDecoration(color: C.surface2, borderRadius: BorderRadius.circular(14)),
-            child: Column(children: [
-              for (final t in ticks)
-                Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Row(children: [
-                  const Icon(Icons.check_circle, color: C.primary, size: 18),
-                  const SizedBox(width: 10),
-                  Expanded(child: Text(t)),
-                ])),
-            ]),
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+            decoration: BoxDecoration(color: C.background, borderRadius: BorderRadius.circular(14), border: Border.all(color: C.border)),
+            child: Column(children: [for (final t in ticks) TickRow(t)]),
           ),
           const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(color: C.primarySoft, borderRadius: BorderRadius.circular(14)),
+            decoration: BoxDecoration(color: C.success.withValues(alpha: .08), borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: C.success.withValues(alpha: .35))),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Icon(Icons.lock_outline, color: C.primary, size: 18),
+              const Icon(Icons.lock_rounded, color: C.successText, size: 18),
               const SizedBox(width: 10),
               Expanded(child: Text.rich(TextSpan(text: "You'll pay ", children: [
                 TextSpan(text: '$price to ${Config.appName}', style: const TextStyle(fontWeight: FontWeight.w700)),
                 const TextSpan(text: ' securely in your UPI app (Google Pay, PhonePe, Paytm…).'),
-              ]), style: const TextStyle(color: C.text, height: 1.4))),
+              ]), style: const TextStyle(fontSize: 13.5, height: 1.45, color: C.text))),
             ]),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           const Text("Money debited but plan not active? Don't pay again. Email us with your order reference and we'll activate "
               'it or refund within 24 hours. Plans are not refundable once active, except as in the Refund Policy.', style: small),
           if (app.api.isGuest) ...[
-            const SizedBox(height: 8),
-            const Text("As a guest your plan is saved on this phone's account. Log in later to keep it if you change phones.", style: small),
+            const SizedBox(height: 12),
+            Material(
+              color: C.background,
+              borderRadius: BorderRadius.circular(14),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () => requireMember(c, reason: 'Keep your plan if you change phones', signUp: true),
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: C.border)),
+                  child: const Row(children: [
+                    Icon(Icons.shield_outlined, color: C.primary, size: 22),
+                    SizedBox(width: 10),
+                    Expanded(child: Text.rich(TextSpan(
+                      text: 'Save your plan to your account\n',
+                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: C.text),
+                      children: [
+                        TextSpan(text: "As a guest your plan is saved on this phone's account. ",
+                            style: TextStyle(fontWeight: FontWeight.w400, fontSize: 12.5, color: C.muted)),
+                        TextSpan(text: 'Log in', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5, color: C.primary)),
+                      ],
+                    ))),
+                  ]),
+                ),
+              ),
+            ),
           ],
-          const SizedBox(height: 14),
-          GradientButton(label: 'Pay $price securely', icon: Icons.lock_outline, onPressed: () => Navigator.pop(c, true)),
+          const SizedBox(height: 16),
+          PopupPrimaryButton(label: 'Pay $price securely', onPressed: () => Navigator.pop(c, true)),
+          const SizedBox(height: 8),
+          const Text('One-time payment · No auto-renewal', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: C.muted)),
           const SizedBox(height: 6),
-          const Text('One-time payment · No auto-renewal', textAlign: TextAlign.center, style: small),
           Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            TextButton(onPressed: () => openPolicy(c, Policy.terms), child: const Text('Terms')),
-            TextButton(onPressed: () => openPolicy(c, Policy.refund), child: const Text('Refund Policy')),
-            TextButton(onPressed: () => emailSupport(subject: 'Question about ${plan['name']}'), child: const Text('Email us')),
+            const Text('By paying you accept the ', style: fine),
+            MiniLink('Terms', () => openPolicy(c, Policy.terms), fontSize: 11.5),
+            const Text(' & ', style: fine),
+            MiniLink('Refund Policy', () => openPolicy(c, Policy.refund), fontSize: 11.5),
           ]),
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Not now')),
+          Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            const Text('Need help? ', style: fine),
+            MiniLink('Email us', () => emailSupport(subject: 'Question about ${plan['name']}'), fontSize: 11.5),
+          ]),
+          TextButton(style: TextButton.styleFrom(foregroundColor: C.muted), onPressed: () => Navigator.pop(c, false), child: const Text('Not now')),
         ]),
       ),
     ),

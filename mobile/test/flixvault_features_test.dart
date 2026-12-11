@@ -119,7 +119,7 @@ void main() {
     await t.tap(find.text('Report channel'));
     await t.pumpAndSettle();
     expect(find.text('Report Flix'), findsOneWidget);
-    await t.tap(find.text('Copyright'));
+    await t.tap(find.text('Copyright — this is my content'));
     await t.pump();
     await t.enterText(find.byType(TextField), 'My film');
     await t.tap(find.text('Send report'));
@@ -148,11 +148,12 @@ void main() {
   });
 
   testWidgets('18+ consent has an Exit button and the Community Guidelines', (t) async {
-    await pumpApp(t, FakeApi(), ConsentScreen(onAgree: (_) {}));
+    await pumpApp(t, FakeApi(), Scaffold(body: ConsentDialog(onAgree: (_) {})));
+    expect(find.text('Disclaimer'), findsOneWidget);
     expect(find.textContaining('at least 18 years old'), findsOneWidget);
     expect(find.text("I don't agree — Exit"), findsOneWidget);
-    await t.ensureVisible(find.text('Community Guidelines'));
-    await t.tap(find.text('Community Guidelines'));
+    await t.ensureVisible(find.text('Guidelines'));
+    await t.tap(find.text('Guidelines'));
     await t.pumpAndSettle();
     expect(find.byType(PolicyScreen), findsOneWidget);
     expect(find.text('Report content'), findsOneWidget);
