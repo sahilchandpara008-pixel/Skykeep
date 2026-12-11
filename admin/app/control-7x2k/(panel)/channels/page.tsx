@@ -86,7 +86,7 @@ export default async function Channels({ searchParams }: { searchParams: Promise
   return (
     <>
       <PageHeader title="Channels" subtitle="Channels hold posts. Users can ask for their own channel; you approve or reject it here."
-        action={<Link href={`${BASE}/new`} className="btn-primary">New channel</Link>} />
+        action={<Link href={`${BASE}/new`} className="btn-primary">+ New channel</Link>} />
 
       {owner && (
         <SegmentTabs items={[
@@ -124,18 +124,18 @@ export default async function Channels({ searchParams }: { searchParams: Promise
       <Count n={rows.length} one={view === 'requests' ? 'request' : 'channel'}> · {rangeLabel(from, to)}</Count>
 
       {view === 'requests' ? (
-        !rows.length ? <Empty icon="✓">No channel requests here.</Empty> : (
+        !rows.length ? <Empty icon="✓" title="No channel requests here">When app users ask for their own channel, the request shows up here.</Empty> : (
           <div className="space-y-3">
             {rows.map((c) => {
               const cr = c.created_by ? creators.get(c.created_by) : undefined;
               const pending = c.review_status === 'pending';
               return (
                 <form key={c.id} action={reviewChannel}
-                  className={`flex flex-wrap items-center gap-4 rounded-xl border p-4 ${pending ? 'border-amber-200 bg-amber-50/60' : 'border-line bg-white'}`}>
+                  className={`flex flex-wrap items-center gap-4 rounded-2xl border p-4 shadow-sm sm:p-5 ${pending ? 'border-amber-200 bg-amber-50/60' : 'border-line bg-white'}`}>
                   <input type="hidden" name="id" value={c.id} /><input type="hidden" name="back" value={back} />
                   <Icon src={icons.get(c.id)} size="lg" />
-                  <div className="min-w-[200px] flex-1">
-                    <p className="font-medium">{pending ? c.name : <Link href={`${BASE}/${c.id}`} className="hover:text-accent">{c.name}</Link>}</p>
+                  <div className="min-w-0 flex-1 basis-60">
+                    <p className="font-semibold text-ink">{pending ? c.name : <Link href={`${BASE}/${c.id}`} className="hover:text-accent">{c.name}</Link>}</p>
                     {c.description && <p className="line-clamp-3 text-sm text-slate-600">{c.description}</p>}
                     <p className="mt-1 text-xs text-muted">by {cr?.email ?? 'unknown creator'} · {cr?.source === 'ads' ? 'ads user' : 'organic user'} · requested {dateTime(c.created_at)}</p>
                   </div>
@@ -154,7 +154,7 @@ export default async function Channels({ searchParams }: { searchParams: Promise
             })}
           </div>
         )
-      ) : !rows.length ? <Empty>No channels match. Change the filters or create a channel.</Empty> : (
+      ) : !rows.length ? <Empty icon="▦" title="No channels match" action={<Link href={`${BASE}/new`} className="btn-primary">+ New channel</Link>}>Change the filters, or create a channel.</Empty> : (
         <Table className="min-w-[760px]">
           <thead><tr><th>Channel</th><th>Created by</th><th>Audience</th><th>Status</th><th className="text-right">Members</th><th>Created</th></tr></thead>
           <tbody>
@@ -166,7 +166,7 @@ export default async function Channels({ searchParams }: { searchParams: Promise
                     <span>{c.name}{c.category && <span className="block text-xs font-normal text-muted">{c.category}</span>}</span>
                   </Link>
                 </td>
-                <td className="text-xs text-muted">{c.created_by ? 'App user' : 'Admin panel'}</td>
+                <td className="whitespace-nowrap text-xs text-muted">{c.created_by ? 'App user' : 'Admin panel'}</td>
                 <td><AudienceBadge audience={c.audience} /></td>
                 <td>{c.review_status === 'rejected' ? <Badge tone="red">Rejected</Badge> : c.hidden ? <Badge tone="red">Hidden</Badge> : <StatusBadge status={c.status} />}</td>
                 <td className="text-right tabular-nums">{count(c.members_count)}</td>

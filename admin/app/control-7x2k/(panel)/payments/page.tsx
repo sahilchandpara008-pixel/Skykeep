@@ -5,7 +5,7 @@ import { count, dateTime, paise, rupees } from '@/lib/format';
 import { dayEnd, dayStart, isDate } from '@/lib/dates';
 import { isMissing } from '@/lib/rpc';
 import { DateFields, DatePresets, Note, Pager, pageParams, urlWith } from '@/components/report';
-import { Badge, Card, Empty, FilterBar, FilterField, PageHeader, SectionTitle, SegmentTabs, Stat, Table, type Tone } from '@/components/admin';
+import { Badge, Card, CardHeader, Empty, FilterBar, FilterField, PageHeader, SectionTitle, SegmentTabs, Stat, Table, sentence, type Tone } from '@/components/admin';
 import { clearUpi, orderAction, savePaymentMode, saveUpi } from './actions';
 import { BASE, BuyersView, FunnelView, PlansView, type SP } from './views';
 
@@ -164,27 +164,27 @@ export default async function Payments({ searchParams }: { searchParams: Promise
       {fallbackNote && <Note>Filters and pages apply to the latest 300 orders in this tab until the database update is deployed.</Note>}
       {loadError && <Note>Could not load orders: {loadError}</Note>}
       {totals && (
-        <div className="mb-4 grid grid-cols-3 gap-3">
+        <div className="mb-4 flex flex-wrap divide-x divide-line overflow-hidden rounded-xl border border-line bg-white shadow-sm" aria-label="Totals for these filters">
           {[['Orders', count(totals.orders)], ['Successful', count(totals.successful)], ['Received', paise(totals.received_paise)]].map(([l, v]) => (
-            <div key={l} className="rounded-xl border border-line bg-white px-4 py-3 shadow-sm"><p className="text-xs font-medium text-muted">{l}</p>
-              <p className="mt-0.5 text-xl font-semibold tabular-nums text-ink">{v}</p></div>))}
+            <div key={l} className="min-w-0 flex-1 px-4 py-3"><p className="text-xs font-medium text-muted">{l}</p>
+              <p className="mt-0.5 text-lg font-semibold tabular-nums text-ink sm:text-xl">{v}</p></div>))}
         </div>
       )}
-      {!list.length ? <Empty>No orders.</Empty> : (
+      {!list.length ? <Empty icon="₹" title="No orders here">{f === 'review' ? 'Nothing is waiting to be checked. New payments with a UTR or a UPI answer show up here.' : 'Change the filter or the dates.'}</Empty> : (
         <>
           {pager}
           <Table className="min-w-[980px]">
-            <thead><tr><th>Order</th><th>User</th><th>Plan · amount</th><th>Status</th><th>UTR / proof</th><th>Action</th></tr></thead>
+            <thead><tr><th>Order</th><th>User</th><th className="text-right">Amount · plan</th><th>Status</th><th>UTR / proof</th><th>Action</th></tr></thead>
             <tbody>
               {list.map((o) => (
                 <tr key={o.id} className={['review', 'submitted'].includes(o.status) ? 'bg-amber-50/60' : ''}>
                   <td><p className="font-mono text-xs font-semibold">{o.reference}</p>
                     <p className="mt-0.5 whitespace-nowrap text-[11px] text-muted">{dateTime(o.created_at)}</p>
                     {o.upi_id_used && <p className="text-[11px] text-muted">to {o.upi_id_used}</p>}</td>
-                  <td><p className="text-sm">{o.email ?? 'deleted user'}</p>
+                  <td><p className="text-sm text-ink">{o.email ?? 'Deleted user'}</p>
                     {!!o.user_purchases && o.user_purchases > 1 && <Link href={urlWith(BASE, { view: 'buyers', q: o.email ?? undefined })} className="mt-1 inline-block"><Badge tone="purple">Repeat · {o.user_purchases} purchases</Badge></Link>}</td>
-                  <td><p className="whitespace-nowrap font-semibold tabular-nums">{paise(o.amount_paise)}</p><p className="text-xs text-muted">{o.plan_name}</p></td>
-                  <td><div className="flex flex-wrap gap-1"><Badge tone={STATUS_TONE[o.status] ?? 'gray'}>{o.status}</Badge>{o.bank_verified && <Badge tone="green">bank ✓</Badge>}</div>
+                  <td className="text-right"><p className="whitespace-nowrap font-semibold tabular-nums text-ink">{paise(o.amount_paise)}</p><p className="text-xs text-muted">{o.plan_name}</p></td>
+                  <td><div className="flex flex-wrap gap-1"><Badge tone={STATUS_TONE[o.status] ?? 'gray'}>{sentence(o.status)}</Badge>{o.bank_verified && <Badge tone="green">Bank ✓</Badge>}</div>
                     <details className="mt-1 text-xs"><summary className="cursor-pointer font-medium text-accent">Details</summary>
                       {o.raw_response && <pre className="max-w-xs whitespace-pre-wrap break-all">{o.raw_response}</pre>}{o.admin_note && <p>Note: {o.admin_note}</p>}
                       <ul className="mt-1 space-y-0.5">{eventsFor(o.id).map((e, i) => (
@@ -221,14 +221,11 @@ export default async function Payments({ searchParams }: { searchParams: Promise
         </>
       )}
 
-      <SectionTitle className="mb-4 mt-10">Settings</SectionTitle>
+      <SectionTitle className="mb-4 mt-10" description="Where payments go, how plans turn on, and automatic checks from your bank's SMS.">Settings</SectionTitle>
       <div className="mb-6 grid gap-5 lg:grid-cols-2">
         <Card>
-          <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-semibold">UPI settings</h2>
-            <Badge tone={live ? 'green' : 'red'}>{live ? 'Payments live' : 'Payments off'}</Badge>
-          </div>
-          <p className="mb-3 text-xs text-muted">Current: <b className="text-ink">{ps?.upi_id || 'no UPI ID'}</b> · {ps?.payee_name ?? 'no payee name'}</p>
+          <CardHeader title="UPI settings" action={<Badge tone={live ? 'green' : 'red'}>{live ? 'Payments live' : 'Payments off'}</Badge>}
+            description={<>Paid to <b className="text-ink">{ps?.upi_id || 'no UPI ID'}</b> · {ps?.payee_name ?? 'no payee name'}</>} />
           <form action={saveUpi} className="grid gap-3 sm:grid-cols-2">
             <div><label className="label" htmlFor="upi">UPI ID (name@bank)</label>
               <input id="upi" name="upi_id" className="input" required pattern="[A-Za-z0-9._\-]{2,255}@[A-Za-z][A-Za-z0-9]{1,63}" defaultValue={ps?.upi_id ?? ''} /></div>
@@ -236,11 +233,13 @@ export default async function Payments({ searchParams }: { searchParams: Promise
               <input id="payee" name="payee_name" className="input" required maxLength={100} defaultValue={ps?.payee_name ?? ''} /></div>
             <div className="sm:col-span-2"><Submit confirm="New payments will go to the UPI ID you entered. Pending orders for the old UPI ID will be cancelled. Continue?">Save UPI</Submit></div>
           </form>
-          <form action={clearUpi} className="mt-3"><Submit className="btn-danger" confirm="Clear the UPI ID? Payments will turn OFF in the app immediately.">Clear UPI ID</Submit></form>
+          <form action={clearUpi} className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
+            <p className="text-xs text-muted">Clearing the UPI ID turns payments off in every app.</p>
+            <Submit className="btn-ghost text-red-700" confirm="Clear the UPI ID? Payments will turn OFF in the app immediately.">Clear UPI ID</Submit></form>
         </Card>
         <Card>
-          <h2 className="mb-1 font-semibold">Payments and activation</h2>
-          <p className="mb-3 text-xs text-muted">Turn payments off to hide buying in every app. Instant activation turns the plan on as soon as the UPI app says SUCCESS (check those in your bank the same day).</p>
+          <CardHeader title="Payments and activation"
+            description="Turn payments off to hide buying in every app. Instant activation turns the plan on as soon as the UPI app says SUCCESS (check those in your bank the same day)." />
           <form action={savePaymentMode} className="space-y-3 text-sm">
             <label className="flex items-center gap-2"><input type="checkbox" name="enabled" defaultChecked={ps?.enabled} /> Payments enabled</label>
             <label className="flex items-center gap-2"><input type="checkbox" name="instant" defaultChecked={ps?.activation_mode === 'instant'} /> Activate instantly when the UPI app says SUCCESS</label>
@@ -250,25 +249,21 @@ export default async function Payments({ searchParams }: { searchParams: Promise
       </div>
 
       <Card className="mb-6">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-semibold">Bank SMS auto-verify</h2>
-          <Badge tone={credits?.length ? 'green' : 'gray'}>{credits?.length ? `Last SMS ${dateTime(credits[0].received_at)}` : 'No bank SMS received yet'}</Badge>
-        </div>
-        <p className="mb-2 text-sm text-muted">
-          When your bank texts a UPI credit, an SMS-forwarder app on that phone sends it here. A plan turns on automatically only when the
-          bank&apos;s amount and UTR match an order (or the amount matches exactly one open order). Anything unclear stays under <b>To verify</b>.
-        </p>
+        <CardHeader title="Bank SMS auto-verify" className="mb-3"
+          action={<Badge tone={credits?.length ? 'green' : 'gray'}>{credits?.length ? `Last SMS ${dateTime(credits[0].received_at)}` : 'No bank SMS received yet'}</Badge>}
+          description={<>When your bank texts a UPI credit, an SMS-forwarder app on that phone sends it here. A plan turns on automatically only when the
+            bank&apos;s amount and UTR match an order (or the amount matches exactly one open order). Anything unclear stays under <b className="text-ink">To verify</b>.</>} />
         <p className="mb-3 break-all rounded-lg bg-bg p-2 font-mono text-xs">{smsUrl}?key=YOUR_BANK_SMS_KEY</p>
-        {!credits?.length ? <Empty>Nothing yet. Set it up with docs/payments.md › Automatic verification.</Empty> : (
+        {!credits?.length ? <Empty icon="✉" title="No bank SMS yet">Set it up with docs/payments.md › Automatic verification.</Empty> : (
           <Table>
-            <thead><tr><th>Received</th><th>Amount</th><th>UTR</th><th>Matched order</th><th>Result</th></tr></thead>
+            <thead><tr><th>Received</th><th className="text-right">Amount</th><th>UTR</th><th>Matched order</th><th>Result</th></tr></thead>
             <tbody>
               {credits.map((c: { id: number; received_at: string; amount_paise: number; utr: string | null; reference: string | null; order_status: string | null; note: string | null }) => (
                 <tr key={c.id}>
                   <td className="whitespace-nowrap text-xs">{dateTime(c.received_at)}</td>
-                  <td className="whitespace-nowrap">{paise(c.amount_paise)}</td>
+                  <td className="whitespace-nowrap text-right tabular-nums">{paise(c.amount_paise)}</td>
                   <td className="font-mono text-xs">{c.utr ?? '—'}</td>
-                  <td className="font-mono text-xs">{c.reference ?? '—'}{c.order_status && <span className="ml-1"><Badge tone={STATUS_TONE[c.order_status] ?? 'gray'}>{c.order_status}</Badge></span>}</td>
+                  <td className="font-mono text-xs">{c.reference ?? '—'}{c.order_status && <span className="ml-1"><Badge tone={STATUS_TONE[c.order_status] ?? 'gray'}>{sentence(c.order_status)}</Badge></span>}</td>
                   <td className="text-xs">{c.note}</td>
                 </tr>))}
             </tbody>
@@ -278,24 +273,24 @@ export default async function Payments({ searchParams }: { searchParams: Promise
 
       <div className="grid gap-5 lg:grid-cols-2">
         <section>
-          <SectionTitle>Sales per plan</SectionTitle>
+          <SectionTitle description="All time">Sales per plan</SectionTitle>
           <Table><thead><tr><th>Plan</th><th className="text-right">Paid orders</th><th className="text-right">Revenue</th></tr></thead>
             <tbody>{(sales?.per_plan ?? []).map((r: { name: string; orders: number; revenue: number }) => (
               <tr key={r.name}><td>{r.name}</td><td className="text-right tabular-nums">{count(r.orders)}</td><td className="text-right tabular-nums">{rupees(r.revenue)}</td></tr>))}
               {!sales?.per_plan?.length && <tr><td colSpan={3} className="text-muted">None yet.</td></tr>}</tbody></Table>
         </section>
         <section>
-          <SectionTitle>Repeat buyers</SectionTitle>
+          <SectionTitle description="People who paid more than once">Repeat buyers</SectionTitle>
           <Table><thead><tr><th>User</th><th className="text-right">Orders</th><th className="text-right">Total</th></tr></thead>
             <tbody>{(sales?.repeat_buyers ?? []).map((r: { email: string; orders: number; total: number }) => (
-              <tr key={r.email}><td className="text-xs">{r.email}</td><td className="text-right tabular-nums">{r.orders}</td><td className="text-right tabular-nums">{rupees(r.total)}</td></tr>))}
+              <tr key={r.email}><td className="break-all text-xs">{r.email}</td><td className="text-right tabular-nums">{r.orders}</td><td className="text-right tabular-nums">{rupees(r.total)}</td></tr>))}
               {!sales?.repeat_buyers?.length && <tr><td colSpan={3} className="text-muted">None yet.</td></tr>}</tbody></Table>
         </section>
       </div>
 
       <section className="mt-6">
-        <SectionTitle>Change history</SectionTitle>
-        {!audit?.length ? <Empty>No changes yet.</Empty> : (
+        <SectionTitle description="Changes to payment and plan settings, newest first.">Change history</SectionTitle>
+        {!audit?.length ? <Empty icon="↺">No changes yet.</Empty> : (
           <Table><thead><tr><th>When</th><th>What</th><th>Field</th><th>Old → New</th></tr></thead>
             <tbody>{audit.map((a) => (
               <tr key={a.id}><td className="whitespace-nowrap text-xs">{dateTime(a.changed_at)}</td><td className="text-xs">{a.table_name} {a.row_ref && a.row_ref !== 'true' ? `(${a.row_ref})` : ''}</td>

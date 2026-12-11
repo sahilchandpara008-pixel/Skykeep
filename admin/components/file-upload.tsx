@@ -25,7 +25,7 @@ export function FileUpload({ name, bucket, folder, accept, initial, label, fixed
   return (
     <div>
       <label className="label">{label}</label>
-      <input type="file" accept={accept} onChange={pick} className="text-sm" aria-label={label} />
+      <input type="file" accept={accept} onChange={pick} className="file-input" aria-label={label} />
       {pct !== null && <div className="mt-1 h-2 rounded bg-slate-200"><div className="h-2 rounded bg-accent" style={{ width: `${pct}%` }} /></div>}
       {path && <p className="mt-1 truncate text-xs text-muted">Stored: {path}</p>}
       {err && <p role="alert" className="error-alert text-xs text-red-700">{err}</p>}

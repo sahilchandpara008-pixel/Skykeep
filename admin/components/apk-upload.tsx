@@ -27,7 +27,7 @@ export function ApkUpload({ defaultValue }: { defaultValue?: string | null }) {
   return (
     <div className="grid gap-2">
       <label className="label" htmlFor="apk-file">Ads APK for the download page (optional)</label>
-      <input id="apk-file" type="file" accept=".apk,application/vnd.android.package-archive" onChange={(e) => onFile(e.target.files?.[0])} className="text-sm" />
+      <input id="apk-file" type="file" accept=".apk,application/vnd.android.package-archive" onChange={(e) => onFile(e.target.files?.[0])} className="file-input" />
       {pct !== null && <div className="h-2 rounded bg-slate-200"><div className="h-2 rounded bg-accent" style={{ width: `${pct}%` }} /></div>}
       <input name="apk_url" value={url} onChange={(e) => setUrl(e.target.value)} className="input" aria-label="APK link" placeholder="…or paste a download link (https://…)" />
       {status && <p className="text-xs text-muted">{status}</p>}

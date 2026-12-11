@@ -4,7 +4,7 @@ import { Submit } from '@/components/ui';
 import { count, dateTime } from '@/lib/format';
 import { APP_NAME } from '@/lib/site';
 import { isMissing, MISSING_NOTE } from '@/lib/rpc';
-import { AudienceBadge, Badge, FilterBar, FilterField, PageHeader, SegmentTabs, Stat } from '@/components/admin';
+import { AudienceBadge, Badge, Empty, FilterBar, FilterField, PageHeader, SegmentTabs, Stat, Table } from '@/components/admin';
 import { Note } from '@/components/report';
 
 const BASE = '/control-7x2k/flixvault';
@@ -73,7 +73,6 @@ function HideForm({ type, id, hidden, back }: { type: 'channel' | 'post'; id: st
 
 const audienceBadge = (a: string) => <AudienceBadge audience={a} />;
 const hiddenBadge = <Badge tone="red" className="mt-1">Hidden in {APP_NAME}</Badge>;
-const wrap = 'min-w-0 max-w-full overflow-x-auto rounded-xl border border-line bg-white shadow-sm';
 
 export default async function Flixvault({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string }> }) {
   await requireAdmin();
@@ -95,7 +94,7 @@ export default async function Flixvault({ searchParams }: { searchParams: Promis
     problem ??= error?.message ?? null;
     const byId = new Map(((stats ?? []) as { channel_id: string; follows: number; blocks: number; reports: number }[]).map((s) => [s.channel_id, s]));
     body = (
-      <div className={wrap}><table className="table min-w-[900px]">
+      <Table className="min-w-[900px]">
         <thead><tr><th>Channel</th><th>Category</th><th>Audience</th><th className="text-right">Flixvault followers</th><th className="text-right">Followers shown in {APP_NAME}</th><th className="text-right">{APP_NAME} follows</th><th className="text-right">Blocked by</th><th className="text-right">Reports</th><th /></tr></thead>
         <tbody>
           {(rows ?? []).map((c) => {
@@ -103,7 +102,7 @@ export default async function Flixvault({ searchParams }: { searchParams: Promis
             return (
               <tr key={c.id}>
                 <td>
-                  <div className="flex items-center gap-2 font-medium">
+                  <div className="flex items-center gap-2 font-medium text-ink">
                     {c.icon_url
                       // eslint-disable-next-line @next/next/no-img-element
                       ? <img src={c.icon_url} alt="" className="h-8 w-8 shrink-0 rounded-lg object-cover" />
@@ -113,19 +112,19 @@ export default async function Flixvault({ searchParams }: { searchParams: Promis
                   {c.hidden && hiddenBadge}
                 </td>
                 <td>{c.category ?? '—'}</td><td>{audienceBadge(c.audience)}</td>
-                <td className="text-right">{count(c.members_count)}</td>
-                <td className="text-right"><FollowersForm id={c.id} shown={Number(c.members_count ?? 0) + Number(c.followers_offset ?? 0)} back={back} />
+                <td className="text-right tabular-nums">{count(c.members_count)}</td>
+                <td className="text-right tabular-nums"><FollowersForm id={c.id} shown={Number(c.members_count ?? 0) + Number(c.followers_offset ?? 0)} back={back} />
                   {!!c.followers_offset && <span className="text-xs text-muted">{c.followers_offset > 0 ? '+' : ''}{count(c.followers_offset)} added</span>}</td>
-                <td className="text-right">{count(s?.follows)}</td>
-                <td className="text-right">{count(s?.blocks)}</td>
-                <td className="text-right">{s?.reports ? <Badge tone="amber">{s.reports}</Badge> : 0}</td>
+                <td className="text-right tabular-nums">{count(s?.follows)}</td>
+                <td className="text-right tabular-nums">{count(s?.blocks)}</td>
+                <td className="text-right tabular-nums">{s?.reports ? <Badge tone="amber">{s.reports}</Badge> : 0}</td>
                 <td><HideForm type="channel" id={c.id} hidden={c.hidden} back={back} /></td>
               </tr>
             );
           })}
-          {!rows?.length && <tr><td colSpan={9} className="text-muted">No Flixvault channels copied yet.</td></tr>}
+          {!rows?.length && <tr><td colSpan={9}><Empty plain icon="▦" title={term ? 'No channels match' : 'No Flixvault channels copied yet'}>{term ? 'Try another name.' : 'They appear here after the next copy (every 10 minutes).'}</Empty></td></tr>}
         </tbody>
-      </table></div>
+      </Table>
     );
   } else if (tab === 'posts') {
     let q = sb.from('flixvault_posts').select('id,title,audience,published_at,view_count,hidden,flixvault_channels(name),flixvault_items(thumb_url,is_premium,position)')
@@ -134,7 +133,7 @@ export default async function Flixvault({ searchParams }: { searchParams: Promis
     const { data: rows, error } = await q;
     problem ??= error?.message ?? null;
     body = (
-      <div className={wrap}><table className="table min-w-[760px]">
+      <Table className="min-w-[760px]">
         <thead><tr><th /><th>Title</th><th>Channel</th><th>Audience</th><th>Premium</th><th className="text-right">Flixvault views</th><th>Published</th><th /></tr></thead>
         <tbody>
           {(rows ?? []).map((p) => {
@@ -148,18 +147,18 @@ export default async function Flixvault({ searchParams }: { searchParams: Promis
                     {thumb ? <img src={thumb} alt="" className="h-full w-full object-cover" /> : 'No image'}
                   </div>
                 </td>
-                <td><span className="font-medium">{p.title}</span>{p.hidden && <div>{hiddenBadge}</div>}</td>
+                <td><span className="font-medium text-ink">{p.title}</span>{p.hidden && <div>{hiddenBadge}</div>}</td>
                 <td>{nameOf(p.flixvault_channels as Named)}</td><td>{audienceBadge(p.audience)}</td>
                 <td>{items.some((i) => i.is_premium) ? <Badge tone="amber">Premium</Badge> : <span className="text-muted">Free</span>}</td>
-                <td className="text-right">{count(p.view_count)}</td>
+                <td className="text-right tabular-nums">{count(p.view_count)}</td>
                 <td className="whitespace-nowrap text-xs text-muted">{dateTime(p.published_at)}</td>
                 <td><HideForm type="post" id={p.id} hidden={p.hidden} back={back} /></td>
               </tr>
             );
           })}
-          {!rows?.length && <tr><td colSpan={8} className="text-muted">No Flixvault posts match.</td></tr>}
+          {!rows?.length && <tr><td colSpan={8}><Empty plain icon="▶" title="No Flixvault posts match">{term ? 'Try another title.' : 'They appear here after the next copy (every 10 minutes).'}</Empty></td></tr>}
         </tbody>
-      </table></div>
+      </Table>
     );
   } else {
     // A report is about a post, or (newer apps) about a whole channel, with optional details text.
@@ -181,7 +180,7 @@ export default async function Flixvault({ searchParams }: { searchParams: Promis
     body = (
       <>
         <p className="mb-3 text-sm text-muted"><b className="text-ink">{count(rows.length)}</b> reports · {count(rows.length - channelReports)} about videos · {count(channelReports)} about whole channels</p>
-        <div className={wrap}><table className="table min-w-[820px]">
+        <Table className="min-w-[820px]">
           <thead><tr><th>Reported</th><th>Channel</th><th>Reason</th><th>Details</th><th>When</th><th /></tr></thead>
           <tbody>
             {rows.map((r) => {
@@ -203,25 +202,25 @@ export default async function Flixvault({ searchParams }: { searchParams: Promis
                 </tr>
               );
             })}
-            {!rows.length && <tr><td colSpan={6} className="text-muted">No reports from {APP_NAME} users.</td></tr>}
+            {!rows.length && <tr><td colSpan={6}><Empty plain icon="✓" title="No reports">Nobody using {APP_NAME} has reported a Flixvault video or channel.</Empty></td></tr>}
           </tbody>
-        </table></div>
+        </Table>
       </>
     );
   }
 
   return (
     <>
-      <PageHeader title="Flixvault content" subtitle={`Channels and videos copied from Flixvault every 10 minutes, with the same ads/organic rules. Hiding here only hides it in ${APP_NAME}.`} />
+      <PageHeader title="Flixvault content" subtitle={`Channels and videos copied from Flixvault every 10 minutes, with the same ads and organic rules. Hiding something here only hides it in ${APP_NAME}.`} />
       {problem && <Note>Could not load Flixvault data: {problem}</Note>}
-      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="mb-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Channels copied" value={count(sync?.channels)} icon="▦" tone="accent" />
         <Stat label="Posts copied" value={count(sync?.posts)} icon="▶" tone="purple" />
         <Stat label="Last copy" value={sync?.last_ok ? dateTime(sync.last_ok) : 'Not yet'} icon="⟳" tone="green" small />
         <Stat label="Reports (7 days)" value={count(sync?.reports_7d)} icon="⚑" tone="amber" href={`${BASE}?tab=reports`} />
       </div>
       {sync?.error && <Note>Last copy attempt had a problem: {sync.error}. {APP_NAME} keeps showing the previous copy.</Note>}
-      {sync && <p className="mb-4 text-xs text-muted">Hidden: {count(sync.hidden_channels)} channels · {count(sync.hidden_posts)} posts · {count(sync.follows)} follows in {APP_NAME} · last attempt {dateTime(sync.last_run)}</p>}
+      {sync && <p className="mb-5 text-xs text-muted">Hidden in {APP_NAME}: <b className="text-ink">{count(sync.hidden_channels)}</b> channels · <b className="text-ink">{count(sync.hidden_posts)}</b> posts · <b className="text-ink">{count(sync.follows)}</b> follows in {APP_NAME} · last attempt {dateTime(sync.last_run)}</p>}
       <SegmentTabs label="Sections" items={TABS.map(([k, l]) => ({ href: `${BASE}?tab=${k}`, label: l, active: k === tab, count: k === 'reports' ? sync?.reports_7d : undefined }))} />
       {tab !== 'reports' && (
         <FilterBar reset={`${BASE}?tab=${tab}`} apply="Search">

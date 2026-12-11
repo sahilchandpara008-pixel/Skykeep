@@ -4,7 +4,7 @@ import { count, date, paise, rupees } from '@/lib/format';
 import { dayEnd, dayStart, isDate, rangeLabel } from '@/lib/dates';
 import { isMissing, MISSING_NOTE } from '@/lib/rpc';
 import { DateFields, DatePresets, Note } from '@/components/report';
-import { Card, Empty, Notice, PageHeader, SectionTitle, SourceBadge, Stat, Table } from '@/components/admin';
+import { Attention, Card, CardHeader, Empty, PageHeader, SectionTitle, SourceBadge, Stat, Table } from '@/components/admin';
 
 const BASE = '/control-7x2k';
 type Day = { day: string; installs_ads: number; installs_organic: number; purchases: number; revenue_paise: number | null };
@@ -62,10 +62,7 @@ function RateCard({ title, href, groups, base, good, bad, rest, labels, baseLabe
 }) {
   return (
     <Card>
-      <div className="mb-3 flex items-baseline justify-between gap-2">
-        <h2 className="text-sm font-semibold text-ink">{title}</h2>
-        {href && <Link href={href} className="text-xs font-medium text-accent hover:underline">Details →</Link>}
-      </div>
+      <CardHeader title={title} action={href && <Link href={href} className="text-sm font-medium text-accent hover:underline">Details →</Link>} />
       <div className="space-y-3">
         {(['all', 'ads', 'organic'] as const).map((k) => {
           const g = groups[k] ?? {};
@@ -127,11 +124,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const adsShare = installs > 0 ? (n(a?.installs_ads) / installs) * 100 : 0;
 
   const alerts = [
-    { n: s.channel_requests, text: 'channel requests waiting', href: owner ? '/control-7x2k/channels?view=requests' : '/control-7x2k/channels' },
+    { n: s.channel_requests, text: 'Channel requests waiting for review', href: owner ? '/control-7x2k/channels?view=requests' : '/control-7x2k/channels' },
     ...(owner ? [
-      { n: s.organic_waiting, text: 'organic buyers waiting for full access', href: '/control-7x2k/users#access' },
-      { n: s.verify_today, text: 'payments activated today — verify against bank', href: '/control-7x2k/payments?f=verify_today' },
-      { n: s.review_orders, text: 'payments in review', href: '/control-7x2k/payments?f=review' },
+      { n: s.organic_waiting, text: 'Organic buyers waiting for full access', href: '/control-7x2k/users#access' },
+      { n: s.verify_today, text: 'Payments activated today: check them against your bank', href: '/control-7x2k/payments?f=verify_today' },
+      { n: s.review_orders, text: 'Payments waiting for your review', href: '/control-7x2k/payments?f=review' },
     ] : []),
   ].filter((x) => x.n > 0);
 
@@ -147,14 +144,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     <>
       <PageHeader title="Dashboard" subtitle="Installs, users, subscriptions and content for the dates you pick."
         action={<Link href="/control-7x2k/posts/new" className="btn-primary">+ New post</Link>} />
-      {alerts.length > 0 && (
-        <div className="mb-5 space-y-2">
-          {alerts.map((x) => <Notice key={x.href} href={x.href} count={x.n}>{x.text}</Notice>)}
-        </div>
-      )}
+      <Attention items={alerts} />
 
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-        <div>
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-3 rounded-xl border border-line bg-white p-3 shadow-sm">
+        <div className="min-w-0">
           <DatePresets from={from} to={to} href={dashUrl} />
           <p className="mt-2 text-xs text-muted">Showing <b className="text-ink">{label}</b> · India time</p>
         </div>
@@ -168,19 +161,19 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
       {a && (
         <div className="grid gap-4 lg:grid-cols-3">
-          <Card>
-            <div className="flex items-baseline justify-between"><h2 className="text-sm font-semibold text-ink">Installs</h2><span className="text-2xl font-semibold tabular-nums tracking-tight">{count(installs)}</span></div>
+          <Card className="flex flex-col">
+            <div className="flex items-baseline justify-between"><h2 className="text-base font-semibold text-ink">Installs</h2><span className="text-2xl font-bold tabular-nums tracking-tight sm:text-3xl">{count(installs)}</span></div>
             <div className="mt-4 flex h-2.5 overflow-hidden rounded-full bg-accent" role="img" aria-label={`${Math.round(adsShare)}% of installs came from ads`}>
               <div className="h-full bg-accent-2" style={{ width: `${adsShare}%` }} />
             </div>
-            <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
+            <dl className="mb-4 mt-3 grid grid-cols-2 gap-2 text-sm">
               <div><dt className="flex items-center gap-1.5 text-xs text-muted"><span className="h-2 w-2 rounded-full bg-accent-2" /> From ads</dt>
                 <dd className="font-semibold tabular-nums">{count(a.installs_ads)} <span className="text-xs font-normal text-muted">{pct(a.installs_ads, installs)}</span></dd></div>
               <div><dt className="flex items-center gap-1.5 text-xs text-muted"><span className="h-2 w-2 rounded-full bg-accent" /> Organic</dt>
                 <dd className="font-semibold tabular-nums">{count(a.installs_organic)} <span className="text-xs font-normal text-muted">{pct(a.installs_organic, installs)}</span></dd></div>
             </dl>
             {a.installs_ads_content != null && (
-              <p className="mt-3 border-t border-line pt-2 text-xs text-muted">{count(a.installs_ads_content)} ads installs get ads content · {count(a.installs_ads_geo)} blocked (Gujarat / Maharashtra)</p>
+              <p className="mt-auto border-t border-line pt-3 text-xs leading-5 text-muted">{count(a.installs_ads_content)} ads installs get ads content · {count(a.installs_ads_geo)} blocked (Gujarat / Maharashtra)</p>
             )}
           </Card>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:col-span-2">
@@ -211,14 +204,14 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
       {a && (
         <Card className="mt-6">
-          <SectionTitle className="mb-3" action={<span className="text-xs text-muted">{from || to ? label : 'Last 30 days'} · up to 120 days shown</span>}>Installs per day</SectionTitle>
-          {days.length ? <DailyChart days={days} money={owner} /> : <Empty>No days in this range.</Empty>}
+          <CardHeader title="Installs per day" description={`${from || to ? label : 'Last 30 days'} · up to 120 days shown`} />
+          {days.length ? <DailyChart days={days} money={owner} /> : <Empty plain icon="▥">No installs in this range.</Empty>}
         </Card>
       )}
 
       <section className="mt-8">
-        <SectionTitle action={<span className="text-xs text-muted">{newReport ? label : 'All time'}</span>}>Installs by source and campaign</SectionTitle>
-        {!report.length ? <Empty>No installs {newReport ? 'in this range' : 'yet'}.</Empty> : (
+        <SectionTitle description={`Where installs came from · ${newReport ? label : 'all time'}`}>Installs by source and campaign</SectionTitle>
+        {!report.length ? <Empty icon="▥" title={`No installs ${newReport ? 'in this range' : 'yet'}`}>Pick a longer date range, or check back after the app is installed.</Empty> : (
           <Table>
             <thead><tr><th>Source</th><th>Campaign</th><th className="text-right">Installs</th>
               {newReport && <><th className="text-right">Logged in</th><th className="text-right">Buyers</th></>}</tr></thead>
@@ -236,7 +229,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       </section>
 
       <section className="mt-8">
-        <SectionTitle>All time</SectionTitle>
+        <SectionTitle description="Totals since the app started, whatever dates are picked above.">All time</SectionTitle>
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
           {tiles.map(([l, v]) => <Stat key={l} label={l} value={v} />)}
         </div>

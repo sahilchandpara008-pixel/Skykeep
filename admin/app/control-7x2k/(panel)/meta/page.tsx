@@ -5,7 +5,7 @@ import { count, dateTime } from '@/lib/format';
 import { ADS_APK_URL, APK_URL, APP_NAME, SITE_URL } from '@/lib/site';
 import { ApkUpload } from '@/components/apk-upload';
 import { MISSING_NOTE } from '@/lib/rpc';
-import { Badge, Card, Empty, PageHeader, SectionTitle, StatusBadge, Table } from '@/components/admin';
+import { Badge, Card, CardHeader, Empty, PageHeader, SectionTitle, StatusBadge, Table } from '@/components/admin';
 
 const BACK = '/control-7x2k/meta';
 
@@ -96,10 +96,8 @@ export default async function Meta() {
       <PageHeader title="Meta Pixel" subtitle="One place for the website Pixel and the server-side app events (Conversions API). Changing the IDs or token here needs no app update." />
 
       <Card className="mb-6">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-semibold">Connect your Pixel</h2>
-          <Badge tone={healthy ? 'green' : m?.last_error ? 'red' : 'amber'}>{healthy ? 'Connected · sending' : m?.last_error ? 'Error' : 'Not sending yet'}</Badge>
-        </div>
+        <CardHeader title="Connect your Pixel" description="Copy these from Meta Events Manager › your dataset › Settings."
+          action={<Badge tone={healthy ? 'green' : m?.last_error ? 'red' : 'amber'}>{healthy ? 'Connected · sending' : m?.last_error ? 'Error' : 'Not sending yet'}</Badge>} />
         <div className="grid gap-6 lg:grid-cols-3">
           <form action={save} className="space-y-4 lg:col-span-2">
             <div className="grid gap-4 sm:grid-cols-2">
@@ -107,13 +105,14 @@ export default async function Meta() {
               {hasAppId && <div><label className="label" htmlFor="app">Meta App ID</label><input id="app" name="app_id" className="input" inputMode="numeric" pattern="[0-9]{5,20}" defaultValue={m?.app_id ?? ''} /></div>}
               <div className="sm:col-span-2"><label className="label" htmlFor="tok">Conversions API token {masked && <span className="text-muted">(saved: {masked})</span>}</label>
                 <input id="tok" name="capi_token" type="password" autoComplete="off" className="input" placeholder={masked ? 'Leave empty to keep the saved token' : 'Paste the token from Events Manager'} /></div>
-              <div><label className="label" htmlFor="tc">Test event code (remove it when you finish testing)</label><input id="tc" name="test_code" className="input" defaultValue={m?.test_code ?? ''} placeholder="TEST12345" /></div>
-              <label className="flex items-center gap-2 self-end pb-2 text-sm"><input type="checkbox" name="enabled" defaultChecked={m?.enabled} /> Send events</label>
+              <div><label className="label" htmlFor="tc">Test event code</label><input id="tc" name="test_code" className="input" defaultValue={m?.test_code ?? ''} placeholder="TEST12345" />
+                <p className="help">Remove it when you finish testing.</p></div>
+              <label className="flex items-center gap-2 self-start text-sm sm:pt-7"><input type="checkbox" name="enabled" defaultChecked={m?.enabled} /> Send events</label>
             </div>
             <p className="text-xs text-muted">Last success: {dateTime(m?.last_success_at)}{m?.last_error && <> · Last error: <span className="text-red-700">{m.last_error}</span></>}</p>
-            <Submit>Save</Submit>
+            <div className="border-t border-line pt-4"><Submit>Save</Submit></div>
           </form>
-          <div className="rounded-xl border border-line bg-bg p-4">
+          <div className="self-start rounded-xl border border-line bg-bg p-4">
             <h3 className="mb-2 text-sm font-semibold">Setup checklist</h3>
             <ul className="space-y-1.5 text-sm">
               {steps.map(([ok, label]) => (
@@ -137,8 +136,7 @@ export default async function Meta() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
-          <h2 className="mb-1 font-semibold">Download page and testing</h2>
-          <p className="mb-4 text-sm text-muted">Title and text on /get and /d, and an Ads APK uploaded here instead of the automatic build. Leave empty to use the defaults.</p>
+          <CardHeader title="Download page and testing" description="Title and text on /get and /d, and an Ads APK uploaded here instead of the automatic build. Leave empty to use the defaults." />
           {!hasDownload ? <p className="mb-4 text-sm text-amber-800">{MISSING_NOTE}</p> : (
             <form action={saveDownload} className="mb-4 grid gap-4">
               <ApkUpload defaultValue={m?.apk_url} />
@@ -154,7 +152,7 @@ export default async function Meta() {
             <form action={flush}><Submit className="btn-ghost">Send waiting events now</Submit></form>
           </div>
           <div className="mt-4 space-y-1 border-t border-line pt-4">
-            <p className="text-sm font-medium">APK files</p>
+            <p className="text-sm font-semibold text-ink">APK files</p>
             <p className="text-xs text-muted">Every build on main publishes the newest APKs automatically. /get gives ad visitors the Ads APK and others the normal APK; /d always gives the Ads APK.</p>
             <p className="break-all text-xs">Ads APK: <a className="text-accent underline" href={m?.apk_url || ADS_APK_URL}>{m?.apk_url || ADS_APK_URL}</a>{m?.apk_url && <span className="text-muted"> (uploaded here)</span>}</p>
             <p className="break-all text-xs">Normal APK: <a className="text-accent underline" href={APK_URL}>{APK_URL}</a></p>
@@ -163,20 +161,21 @@ export default async function Meta() {
 
         <div className="grid content-start gap-6">
           <Card>
-            <h2 className="mb-3 font-semibold">Event health (last 30 days)</h2>
+            <CardHeader title="Event health" description="Last 30 days" className="mb-3" />
             <div className="grid grid-cols-2 gap-3 text-sm">
-              <div><p className="text-2xl font-bold tabular-nums">{count(by('queued'))}</p><p className="text-muted">Waiting to send</p></div>
-              <div><p className="text-2xl font-bold tabular-nums">{count(by('sent'))}</p><p className="text-muted">Sent</p></div>
-              <div><p className={`text-2xl font-bold tabular-nums ${by('failed') ? 'text-red-700' : ''}`}>{count(by('failed'))}</p><p className="text-muted">Failed</p></div>
-              <div><p className="text-2xl font-bold tabular-nums">{count(by('skipped'))}</p><p className="text-muted">Skipped</p></div>
+              {([['queued', 'Waiting to send'], ['sent', 'Sent'], ['failed', 'Failed'], ['skipped', 'Skipped']] as const).map(([k, l]) => (
+                <div key={k} className="rounded-xl border border-line bg-bg px-4 py-3">
+                  <p className="text-xs font-medium text-muted">{l}</p>
+                  <p className={`mt-1 text-2xl font-bold tabular-nums ${k === 'failed' && by(k) ? 'text-red-700' : 'text-ink'}`}>{count(by(k))}</p>
+                </div>))}
             </div>
             <p className="mt-3 text-xs text-muted">Last sent: {lastSent ? dateTime(lastSent) : 'Never'}</p>
           </Card>
           <Card>
-            <h2 className="mb-3 font-semibold">Events sent automatically</h2>
+            <CardHeader title="Events sent automatically" className="mb-3" />
             <ul className="space-y-2 text-sm">
               {Object.entries(LABEL).map(([name, text]) => (
-                <li key={name} className="flex gap-3"><code className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold">{name}</code><span className="text-slate-600">{text}</span></li>
+                <li key={name} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5"><code className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-ink">{name}</code><span className="text-slate-600">{text}</span></li>
               ))}
             </ul>
           </Card>
@@ -184,14 +183,14 @@ export default async function Meta() {
       </div>
 
       <section className="mt-8">
-        <SectionTitle className="mb-3">Event status (last 30 days)</SectionTitle>
-        {!names.length ? <Empty>No events yet. They appear once sending is on and someone uses the app or the website.</Empty> : (
-          <Table className="min-w-[640px]">
-            <thead><tr><th>Event</th><th>What it means</th>{STATUSES.map((s) => <th key={s} className="text-right">{s}</th>)}</tr></thead>
+        <SectionTitle className="mb-3" description="Last 30 days, per event">Event status</SectionTitle>
+        {!names.length ? <Empty icon="◎" title="No events yet">They appear once sending is on and someone uses the app or the website.</Empty> : (
+          <Table className="sm:min-w-[640px]">
+            <thead><tr><th>Event</th><th className="hidden sm:table-cell">What it means</th>{STATUSES.map((s) => <th key={s} className="text-right">{s === 'queued' ? 'Waiting' : s}</th>)}</tr></thead>
             <tbody>
               {names.map((n) => (
                 <tr key={n}>
-                  <td className="font-medium">{n}</td><td className="text-muted">{LABEL[n] ?? n}</td>
+                  <td className="font-medium text-ink">{n}</td><td className="hidden text-muted sm:table-cell">{LABEL[n] ?? n}</td>
                   {STATUSES.map((s) => {
                     const c = events.filter((e) => e.event_name === n && e.status === s).length;
                     return <td key={s} className={`text-right tabular-nums ${s === 'failed' && c ? 'text-red-700' : ''}`}>{count(c)}</td>;
@@ -205,7 +204,7 @@ export default async function Meta() {
 
       {problems.length > 0 && (
         <section className="mt-8">
-          <SectionTitle className="mb-3">Latest problems</SectionTitle>
+          <SectionTitle className="mb-3" description="The last 10 events Meta did not accept">Latest problems</SectionTitle>
           <Table className="min-w-[560px]">
             <thead><tr><th>Time</th><th>Event</th><th>Status</th><th>Problem</th></tr></thead>
             <tbody>{problems.map((e, i) => (

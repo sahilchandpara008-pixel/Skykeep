@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Submit } from '@/components/ui';
 import { supabaseBrowser, uploadWithProgress } from '@/lib/supabase/client';
 import { AUDIENCES } from './audiences';
+import { PhonePreview } from './auto-client';
 
 type Option = { id: string; name: string };
 
@@ -54,27 +55,32 @@ export function PushComposer({ action, posts, channels, myPhones }: {
   }
 
   return (
-    <form action={action} className="min-w-0 space-y-4 rounded-2xl border border-line bg-white p-5 shadow-sm">
-      <h2 className="font-semibold">Send a message</h2>
-      <div><label className="label" htmlFor="p-title">Title · {title.length} / 80</label>
+    <form action={action} className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
+     <div className="min-w-0 space-y-4 rounded-2xl border border-line bg-white p-5 shadow-sm">
+      <div>
+        <h2 className="text-base font-semibold text-ink">Send a message</h2>
+        <p className="mt-1 text-sm text-muted">Write it, pick who gets it, then send a test to your phone before sending to everyone.</p>
+      </div>
+      <div><label className="label flex justify-between gap-2" htmlFor="p-title"><span>Title</span><span className="tabular-nums">{title.length} / 80</span></label>
         <input id="p-title" name="title" className="input" maxLength={80} required placeholder="New videos are waiting" value={title} onChange={(e) => setTitle(e.target.value)} /></div>
-      <div><label className="label" htmlFor="p-body">Message (optional)</label><textarea id="p-body" name="body" className="input" maxLength={240} rows={2} /></div>
+      <div><label className="label" htmlFor="p-body">Message (optional)</label><textarea id="p-body" name="body" className="input" maxLength={240} rows={2} placeholder="12 new clips today in your channels" /></div>
 
       <div>
-        <label className="label" htmlFor="p-img-file">Picture (optional · wide 2:1 works best · JPG or PNG up to 1 MB)</label>
+        <label className="label" htmlFor="p-img-file">Picture (optional)</label>
         <div className="flex flex-wrap items-center gap-3">
           {image
             // eslint-disable-next-line @next/next/no-img-element
             ? <img src={image} alt="" className="h-16 w-32 shrink-0 rounded-lg object-cover" />
             : <div className="grid h-16 w-32 shrink-0 place-items-center rounded-lg border border-dashed border-line text-xs text-muted">No picture</div>}
           <div className="min-w-0 flex-1 space-y-1">
-            <input id="p-img-file" type="file" accept="image/jpeg,image/png" onChange={(e) => onFile(e.target.files?.[0])} className="text-sm" />
+            <input id="p-img-file" type="file" accept="image/jpeg,image/png" onChange={(e) => onFile(e.target.files?.[0])} className="file-input" />
             {pct !== null && <div className="h-2 rounded bg-slate-200"><div className="h-2 rounded bg-accent" style={{ width: `${pct}%` }} /></div>}
             <input name="image" className="input" aria-label="Picture link" placeholder="…or paste an https:// image link" value={image} onChange={(e) => setImage(e.target.value)} />
             {image && <button type="button" className="btn-ghost" onClick={() => setImage('')}>Remove picture</button>}
             {imgErr && <p className="text-xs text-red-700">{imgErr}</p>}
           </div>
         </div>
+        <p className="help">Wide (2:1) pictures work best. JPG or PNG, up to 1 MB.</p>
       </div>
 
       <div>
@@ -121,13 +127,19 @@ export function PushComposer({ action, posts, channels, myPhones }: {
       )}
       {tap === 'url' && <div><label className="label" htmlFor="p-url">Web link</label><input id="p-url" name="url" type="url" className="input" placeholder="https://…" required /></div>}
 
-      <div><label className="label" htmlFor="p-when">Schedule (India time, optional — leave empty to send now)</label><input id="p-when" type="datetime-local" name="when" className="input" /></div>
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <span className="text-xs text-muted">{myPhones === null ? 'The test goes to the phones logged in as you.'
+      <div><label className="label" htmlFor="p-when">Schedule (optional)</label><input id="p-when" type="datetime-local" name="when" className="input sm:w-64" />
+        <p className="help">India time. Leave empty to send now.</p></div>
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">
+        <span className="mr-auto text-xs text-muted">{myPhones === null ? 'The test goes to the phones logged in as you.'
           : myPhones > 0 ? `The test goes to your ${myPhones} phone${myPhones === 1 ? '' : 's'}.` : 'Open the app on your phone (logged in as you) to receive tests.'}</span>
         <Submit name="mode" value="test" className="btn-ghost">Send test to my phone</Submit>
         <Submit name="mode" value="send" confirm="Send this notification?">{reach ? `Send to ${reach.toLocaleString('en-IN')} phones` : 'Send'}</Submit>
       </div>
+     </div>
+      <aside className="min-w-0 space-y-2 lg:sticky lg:top-4">
+        <PhonePreview title={title} body="" titleName="title" bodyName="body" label="Preview on a phone" />
+        <p className="text-xs text-muted">This is how the message looks on a lock screen. The picture shows when the message is opened.</p>
+      </aside>
     </form>
   );
 }

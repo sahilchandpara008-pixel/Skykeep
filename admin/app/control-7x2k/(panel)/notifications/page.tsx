@@ -182,7 +182,7 @@ export default async function Notifications({ searchParams }: { searchParams: Pr
         { href: k === 'send' ? BACK : `${BACK}?tab=${k}`, label: l, active: k === tab }))} />
 
       {tab === 'send' && (
-        <div className="max-w-3xl">
+        <div className="max-w-5xl">
           <PushComposer action={sendPush} myPhones={o?.my_phones ?? null}
             posts={(posts ?? []).map((p) => ({ id: p.id as string, name: p.title as string }))}
             channels={(chans ?? []).map((c) => ({ id: c.id as string, name: c.name as string }))} />
@@ -205,19 +205,19 @@ export default async function Notifications({ searchParams }: { searchParams: Pr
             <Stat label="Messages below" value={count(real.length)} icon="✉" tone="blue" hint="not counting tests" />
             <Stat label="Tap rate" value={tapRate(openedTotal, sentTotal)} icon="👆" tone="purple" hint="of the messages below" />
           </div>
-          {!o?.messages?.length ? <Empty icon="🔔">No messages yet. Write one in “New message”.</Empty> : (
+          {!o?.messages?.length ? <Empty icon="🔔" title="No messages yet">Write one in “New message”. Sent and scheduled messages show up here.</Empty> : (
         <Table className="min-w-[760px]">
           <thead><tr><th>Message</th><th>To</th><th>Status</th><th className="text-right">Phones</th><th className="text-right">Delivered</th><th className="text-right">Tapped</th><th>When</th><th /></tr></thead>
           <tbody>
             {(o?.messages ?? []).map((m) => (
               <tr key={m.id}>
-                <td><div className="font-medium">{m.title}</div>{m.body && <div className="text-xs text-muted">{m.body}</div>}
+                <td className="max-w-sm"><div className="font-medium text-ink">{m.title}</div>{m.body && <div className="text-xs text-muted">{m.body}</div>}
                   {m.auto && <Badge tone="accent" className="mt-1">Automatic</Badge>}</td>
-                <td>{AUD[m.audience] ?? m.audience}</td>
+                <td className="whitespace-nowrap">{AUD[m.audience] ?? m.audience}</td>
                 <td><StatusBadge status={m.status} /></td>
-                <td className="text-right">{count(m.recipients)}</td>
-                <td className="text-right">{count(m.sent)}{m.failed ? <span className="text-xs text-red-700"> · {m.failed} failed</span> : null}</td>
-                <td className="whitespace-nowrap text-right">{count(m.opened)}{m.sent > 0 && <span className="text-xs text-muted"> ({tapRate(m.opened, m.sent)})</span>}</td>
+                <td className="text-right tabular-nums">{count(m.recipients)}</td>
+                <td className="whitespace-nowrap text-right tabular-nums">{count(m.sent)}{m.failed ? <span className="text-xs text-red-700"> · {m.failed} failed</span> : null}</td>
+                <td className="whitespace-nowrap text-right tabular-nums">{count(m.opened)}{m.sent > 0 && <span className="text-xs text-muted"> ({tapRate(m.opened, m.sent)})</span>}</td>
                 <td className="whitespace-nowrap text-xs text-muted">{dateTime(m.status === 'queued' ? m.scheduled_at : m.created_at)}</td>
                 <td>{m.status === 'queued' && (
                   <form action={cancelPush}><input type="hidden" name="id" value={m.id} /><Submit className="btn-danger" confirm="Cancel this notification?">Cancel</Submit></form>

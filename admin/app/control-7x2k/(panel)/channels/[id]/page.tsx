@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { requireAdmin, supabaseServer } from '@/lib/supabase/server';
 import { Submit } from '@/components/ui';
-import { AudienceBadge, BackLink, Badge, Card, DangerZone, PageHeader, StatusBadge } from '@/components/admin';
+import { AudienceBadge, BackLink, Badge, Card, CardHeader, DangerZone, PageHeader, StatusBadge } from '@/components/admin';
 import { count, dateTime } from '@/lib/format';
 import { deleteChannel, saveChannel, toggleHidden } from '../actions';
 import { ChannelForm, type ChannelValues } from '../form';
@@ -32,15 +32,15 @@ export default async function ChannelPage({ params }: { params: Promise<{ id: st
           <Link href={`/control-7x2k/posts/new?channel=${id}`} className="btn-primary">New post</Link>
         </>} />
 
-      <div className="grid gap-6 xl:grid-cols-3">
-        <Card className="xl:col-span-2">
-          <h2 className="mb-4 font-semibold">Channel details</h2>
+      <div className="grid items-start gap-6 xl:grid-cols-3">
+        <Card className="min-w-0 xl:col-span-2">
+          <CardHeader title="Channel details" description="Changes show in the app as soon as you save." />
           <ChannelForm action={saveChannel} values={c as ChannelValues} submitLabel="Save channel" />
         </Card>
 
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           <Card>
-            <h2 className="mb-3 font-semibold">In the app</h2>
+            <CardHeader title="In the app" className="mb-3" />
             <div className="mb-4 flex flex-wrap gap-2">
               <AudienceBadge audience={c.audience} />
               <StatusBadge status={c.status} />

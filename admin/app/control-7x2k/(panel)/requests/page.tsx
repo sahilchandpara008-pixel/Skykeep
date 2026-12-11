@@ -3,7 +3,7 @@ import { run, str } from '@/lib/action';
 import { Submit } from '@/components/ui';
 import { dateTime } from '@/lib/format';
 import { dayEnd, dayStart, isDate, rangeLabel } from '@/lib/dates';
-import { Badge, Card, Count, Empty, FilterBar, FilterField, PageHeader, SegmentTabs } from '@/components/admin';
+import { Badge, Count, Empty, FilterBar, FilterField, InfoNote, PageHeader, SegmentTabs, sentence } from '@/components/admin';
 import { isMissing } from '@/lib/rpc';
 import { DateFields, DatePresets, Note, urlWith } from '@/components/report';
 
@@ -70,6 +70,10 @@ export default async function Requests({ searchParams }: { searchParams: Promise
   return (
     <>
       <PageHeader title="Requests" subtitle="Account deletion requests and content reports from the website and the app." />
+      <InfoNote>
+        <b className="text-ink">Delete account:</b> press <b className="text-ink">Delete account</b> (removes the account and its files; payment records are kept for tax), then reply to the user by email.{' '}
+        <b className="text-ink">Reports:</b> check the content, then press <b className="text-ink">Hide content</b> or close the request with a note.
+      </InfoNote>
       <SegmentTabs items={STATUSES.map(([k, l]) => ({ href: urlWith(BASE, { ...keep, status: k }), label: l, active: k === status }))} />
       <DatePresets className="mb-3" from={from} to={to} href={(a, b) => urlWith(BASE, { ...keep, from: a, to: b })} />
       <FilterBar reset={BASE}>
@@ -83,11 +87,7 @@ export default async function Requests({ searchParams }: { searchParams: Promise
       </FilterBar>
       <Count n={list.length} one="request">{` · ${rangeLabel(from, to)}`}</Count>
       {error && <Note>Could not load requests: {error.message}</Note>}
-      <Card className="mb-4 text-sm text-slate-600">
-        <b>Delete account:</b> press <b>Delete account</b> (removes the account and its files; payment records are kept for tax), then reply to the user by email.{' '}
-        <b>Reports:</b> check the content, press <b>Hide content</b> or close the request with a note.
-      </Card>
-      {!list.length ? <Empty icon="✓">No requests match.</Empty> : (
+      {!list.length ? <Empty icon="✓" title={status === 'open' ? 'Nothing waiting' : 'No requests match'}>{status === 'open' ? 'There are no open deletion requests or reports.' : 'Change the filters or the dates.'}</Empty> : (
         <div className="space-y-3">
           {list.map((r) => (
             <form key={r.id} action={act} className="min-w-0 rounded-2xl border border-line bg-white p-5 shadow-sm">
@@ -98,25 +98,25 @@ export default async function Requests({ searchParams }: { searchParams: Promise
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
                     {kindBadge(r.kind)}
-                    {r.status !== 'open' && <Badge>{r.status}</Badge>}
-                    {r.target_type && <span className="text-xs text-muted">{r.target_type} {r.target_id?.slice(0, 8)}</span>}
+                    {r.status !== 'open' && <Badge tone={r.status === 'closed' ? 'green' : 'gray'}>{sentence(r.status)}</Badge>}
+                    {r.target_type && <span className="text-xs text-muted">{sentence(r.target_type)} · <span className="font-mono">{r.target_id?.slice(0, 8)}</span></span>}
                   </div>
-                  <p className="mt-2 font-semibold">{r.reason ?? (r.kind === 'deletion' ? 'Deletion request' : 'Report')}</p>
-                  <p className="text-xs text-muted">{r.email ?? (r.user_id ? `user ${r.user_id.slice(0, 8)}` : 'anonymous')}</p>
+                  <p className="mt-2 font-semibold text-ink">{r.reason ?? (r.kind === 'deletion' ? 'Deletion request' : 'Report')}</p>
+                  <p className="text-xs text-muted">{r.email ?? (r.user_id ? `User ${r.user_id.slice(0, 8)}` : 'Anonymous')}</p>
                 </div>
-                <p className="text-xs text-muted">{dateTime(r.created_at)}</p>
+                <p className="whitespace-nowrap text-xs text-muted">{dateTime(r.created_at)}</p>
               </div>
-              {r.details && <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">{r.details}</p>}
+              {r.details && <p className="mt-3 whitespace-pre-wrap break-words rounded-lg bg-bg px-3 py-2 text-sm text-slate-700">{r.details}</p>}
               {r.note && <p className="mt-2 text-xs text-muted">Note: {r.note}{r.closed_at ? ` · closed ${dateTime(r.closed_at)}` : ''}</p>}
               {r.kind === 'deletion' && !r.user_id && r.status === 'open' && <p className="mt-2 text-xs text-muted">Web request by email — find the user in Users, then delete from the app account or reply to {r.email}.</p>}
               {r.status === 'open' ? (
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <input name="note" className="input max-w-xs" maxLength={500} placeholder="Note (optional)" aria-label="Close note" />
+                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
+                  <input name="note" className="input min-w-0 flex-1 basis-56 sm:max-w-xs" maxLength={500} placeholder="Note (optional)" aria-label="Close note" />
                   {r.kind === 'deletion' && r.user_id && <Submit name="op" value="delete_account" className="btn-danger" confirm="Permanently delete this account and its files? Payment records are kept for tax. This cannot be undone.">Delete account</Submit>}
                   {r.target_id && <Submit name="op" value="hide" className="btn-danger" confirm="Hide this content from the app?">Hide content</Submit>}
                   <Submit name="op" value="close" className="btn-success">Mark done</Submit>
                 </div>
-              ) : <div className="mt-3"><Submit name="op" value="reopen" className="btn-ghost">Reopen</Submit></div>}
+              ) : <div className="mt-4 border-t border-line pt-4"><Submit name="op" value="reopen" className="btn-ghost">Reopen</Submit></div>}
             </form>
           ))}
         </div>

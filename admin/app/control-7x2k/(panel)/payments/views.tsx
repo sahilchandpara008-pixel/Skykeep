@@ -4,7 +4,7 @@ import { count, date, paise } from '@/lib/format';
 import { dayEnd, dayStart } from '@/lib/dates';
 import { isMissing, MISSING_NOTE } from '@/lib/rpc';
 import { DateFields, DatePresets, Note, Pager, pageParams, Tile, urlWith } from '@/components/report';
-import { Badge, Card, Empty, FilterBar, FilterField, SegmentTabs, SourceBadge, Table } from '@/components/admin';
+import { Badge, Card, CardHeader, Empty, FilterBar, FilterField, InfoNote, SegmentTabs, SourceBadge, Table } from '@/components/admin';
 
 type SupabaseClient = Awaited<ReturnType<typeof supabaseServer>>;
 
@@ -39,13 +39,13 @@ export async function FunnelView({ sb, sp }: { sb: SupabaseClient; sp: SP }) {
     <>
       <Range sp={sp} view="funnel" />
       {error && <Note>{isMissing(error) ? `Payment success report: ${MISSING_NOTE}` : `Could not load the report: ${error.message}`}</Note>}
-      <p className="mb-3 text-sm text-muted">People who installed the app in this period, and what happened when they tried to buy a plan (at any time after installing). Your own test payments are left out.</p>
+      <InfoNote>People who installed the app in this period, and what happened when they tried to buy a plan (at any time after installing). Your own test payments are left out.</InfoNote>
       <div className="space-y-4">
         {rows.map(([label, g]) => {
           const x = g ?? { installs: 0, tried: 0, paid: 0, not_paid: 0, waiting: 0 };
           return (
             <Card key={label}>
-              <h2 className="mb-3 font-semibold">{label}</h2>
+              <CardHeader title={label} className="mb-3" />
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
                 <Tile label="Downloaded" value={count(x.installs)} />
                 <Tile label="Tried to pay" value={count(x.tried)} hint={`${pc(x.tried, x.installs)} of downloads`} />
@@ -64,8 +64,7 @@ export async function FunnelView({ sb, sp }: { sb: SupabaseClient; sp: SP }) {
           );
         })}
         <Card>
-          <h2 className="mb-1 font-semibold">Payment attempts in this period</h2>
-          <p className="mb-3 text-sm text-muted">Every order started in this period (one person can try more than once).</p>
+          <CardHeader title="Payment attempts in this period" className="mb-3" description="Every order started in this period (one person can try more than once)." />
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
             <Tile label="Started" value={count(o.total)} />
             <Tile label="Successful" value={count(o.approved ?? o.paid)} hint={pc(o.approved ?? o.paid ?? 0, o.total ?? 0)} />
@@ -77,11 +76,11 @@ export async function FunnelView({ sb, sp }: { sb: SupabaseClient; sp: SP }) {
             <>
               <h3 className="mb-2 mt-4 text-sm font-semibold">Why payments did not go through</h3>
               <ul className="space-y-1 text-sm">
-                {f.reasons.map((r) => <li key={r.reason} className="flex justify-between gap-3"><span className="text-muted">{r.reason}</span><b>{count(r.n)}</b></li>)}
+                {f.reasons.map((r) => <li key={r.reason} className="flex justify-between gap-3 border-b border-line pb-1 last:border-0"><span className="text-muted">{r.reason}</span><b className="tabular-nums">{count(r.n)}</b></li>)}
               </ul>
             </>
           )}
-          <Link href={urlWith(BASE, {}, { f: 'failed', from: sp.from, to: sp.to })} className="mt-3 inline-block text-sm text-accent underline">See the orders that did not go through</Link>
+          <Link href={urlWith(BASE, {}, { f: 'failed', from: sp.from, to: sp.to })} className="mt-4 inline-block text-sm font-medium text-accent hover:underline">See the orders that did not go through →</Link>
         </Card>
       </div>
     </>
@@ -120,15 +119,15 @@ export async function PlansView({ sb, sp, fallback }: { sb: SupabaseClient; sp: 
                 {rows.map((r) => (
                   <tr key={r.plan_id}>
                     <td><span className="font-medium">{r.plan_name}</span>{!r.active && <span className="ml-1"><Badge>Inactive</Badge></span>}</td>
-                    <td className="text-right">{paise(r.price_inr * 100)}</td>
-                    <td className="text-right font-semibold">{count(r.purchases)}</td><td className="text-right">{count(r.buyers)}</td>
-                    <td className="text-right">{count(r.repeat_buyers)}</td><td className="text-right font-semibold">{paise(r.revenue_paise)}</td>
-                    <td className="text-right">{count(r.pending)}</td><td className="text-right">{count(r.failed)}</td>
+                    <td className="text-right tabular-nums">{paise(r.price_inr * 100)}</td>
+                    <td className="text-right font-semibold tabular-nums">{count(r.purchases)}</td><td className="text-right tabular-nums">{count(r.buyers)}</td>
+                    <td className="text-right tabular-nums">{count(r.repeat_buyers)}</td><td className="whitespace-nowrap text-right font-semibold tabular-nums">{paise(r.revenue_paise)}</td>
+                    <td className="text-right tabular-nums">{count(r.pending)}</td><td className="text-right tabular-nums">{count(r.failed)}</td>
                     <td className="whitespace-nowrap text-xs">{date(r.last_purchase_at)}</td>
-                    <td><Link className="text-sm text-accent underline" href={urlWith(BASE, {}, { f: 'paid', plan: r.plan_id, from: sp.from, to: sp.to })}>View orders</Link></td>
+                    <td><Link className="whitespace-nowrap text-sm font-medium text-accent hover:underline" href={urlWith(BASE, {}, { f: 'paid', plan: r.plan_id, from: sp.from, to: sp.to })}>View orders</Link></td>
                   </tr>
                 ))}
-                {!rows.length && <tr><td colSpan={10} className="text-muted">No plans.</td></tr>}
+                {!rows.length && <tr><td colSpan={10} className="text-muted">No plans yet. Add them on the Plans page.</td></tr>}
               </tbody>
           </Table>
         </>
@@ -172,21 +171,21 @@ export async function BuyersView({ sb, sp, fallback }: { sb: SupabaseClient; sp:
       ) : (
         <>
           <p className="mb-2 text-sm text-muted">{count(all.length)} customer{all.length === 1 ? '' : 's'} · {count(all.filter((b) => b.purchases > 1).length)} bought more than once</p>
-          {!list.length ? <Empty>No customers match.</Empty> : (
+          {!list.length ? <Empty icon="♙" title="No customers match">Change the search, or pick another group above.</Empty> : (
             <>
               {pager}
               <div className="space-y-3">
                 {list.map((b) => (
                   <Card key={b.user_id}>
                     <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <p className="font-semibold">{b.display_name ?? '—'} {b.purchases > 1
+                      <div className="min-w-0">
+                        <p className="flex flex-wrap items-center gap-2 font-semibold text-ink">{b.display_name ?? '—'} {b.purchases > 1
                           ? <Badge tone="purple">Repeat buyer · {b.purchases} purchases</Badge> : <Badge>1 purchase</Badge>}</p>
-                        <p className="text-sm text-muted">{b.email ?? 'Guest'}</p>
+                        <p className="mb-1 break-all text-sm text-muted">{b.email ?? 'Guest'}</p>
                         <SourceBadge source={b.source} />
                       </div>
                       <div className="text-right text-sm">
-                        <p className="text-lg font-semibold">{paise(b.total_paise)}</p>
+                        <p className="text-lg font-semibold tabular-nums text-ink">{paise(b.total_paise)}</p>
                         <p className="text-xs text-muted">total paid</p>
                         <p className="mt-1 text-xs">{b.current_plan ? <>Active: <b>{b.current_plan}</b> until {date(b.plan_ends_at)}</> : <span className="text-muted">No active plan</span>}</p>
                       </div>

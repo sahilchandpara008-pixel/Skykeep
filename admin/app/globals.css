@@ -14,21 +14,27 @@
 
 body { background: var(--color-bg); color: var(--color-ink); }
 
-.card { @apply rounded-xl border border-line bg-white p-4 shadow-sm; }
-@utility btn { @apply inline-flex items-center justify-center gap-1 rounded-lg px-3 py-1.5 text-sm font-medium transition disabled:opacity-50; }
-.btn-primary { @apply btn bg-accent text-white hover:brightness-110; }
-.btn-ghost { @apply btn border border-line bg-white hover:bg-slate-50; }
-.btn-danger { @apply btn bg-red-600 text-white hover:bg-red-700; }
-.btn-success { @apply btn bg-emerald-600 text-white hover:bg-emerald-700; }
-.input { @apply w-full rounded-lg border border-line bg-white px-3 py-1.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20; }
-.label { @apply mb-1 block text-xs font-medium text-muted; }
-.table { @apply w-full text-left text-sm; }
-.table th { @apply whitespace-nowrap border-b border-line bg-bg px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted; }
-.table td { @apply border-b border-line px-4 py-3 align-middle; }
-.table tbody tr:last-child td { @apply border-b-0; }
-.badge { @apply inline-block rounded-full px-2 py-0.5 text-xs font-medium; }
-.h1 { @apply mb-4 text-xl font-semibold; }
-.h2 { @apply mb-3 text-base font-semibold; }
+@utility btn { @apply inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition disabled:opacity-50; }
+
+/* Component classes sit in the components layer so a width or spacing utility on the same element (input w-40) wins. */
+@layer components {
+  .card { @apply rounded-xl border border-line bg-white p-4 shadow-sm; }
+  .btn-primary { @apply btn bg-accent text-white hover:brightness-110; }
+  .btn-ghost { @apply btn border border-line bg-white hover:bg-slate-50; }
+  .btn-danger { @apply btn bg-red-600 text-white hover:bg-red-700; }
+  .btn-success { @apply btn bg-emerald-600 text-white hover:bg-emerald-700; }
+  .input { @apply w-full rounded-lg border border-line bg-white px-3 py-1.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20; }
+  .label { @apply mb-1 block text-xs font-medium text-muted; }
+  .table { @apply w-full text-left text-sm; }
+  .table th { @apply whitespace-nowrap border-b border-line bg-bg px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted; }
+  .table td { @apply border-b border-line px-4 py-3 align-middle; }
+  .table tbody tr:last-child td { @apply border-b-0; }
+  .badge { @apply inline-block rounded-full px-2 py-0.5 text-xs font-medium; }
+  .help { @apply mt-1 text-xs leading-5 text-muted; }
+  .file-input { @apply block w-full min-w-0 max-w-full cursor-pointer text-sm text-muted file:mr-3 file:cursor-pointer file:rounded-lg file:border file:border-solid file:border-line file:bg-white file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-ink hover:file:bg-slate-50; }
+  .h1 { @apply mb-4 text-xl font-semibold; }
+  .h2 { @apply mb-3 text-base font-semibold; }
+}
 
 .gradient { background-image: linear-gradient(135deg, var(--color-accent), var(--color-accent-2)); }
 

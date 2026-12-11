@@ -3,7 +3,7 @@
 type Plan = { id: string; code: string; name: string; price_inr: number; duration_days: number; duration_hours: number | null; perks: string[];
   badge: string | null; position: number; active: boolean; free_eligible: boolean; recommended?: boolean };
 
-const GRID = 'lg:grid-cols-[minmax(0,1fr)_6.5rem_10rem_4.5rem_7rem_5.5rem]';
+const GRID = 'lg:grid-cols-[minmax(0,1fr)_6.5rem_11rem_4.5rem_7rem_5.5rem]';
 const cellLabel = 'mb-1 block text-xs font-medium text-muted lg:sr-only';
 
 /** Column titles above the plan rows (wide screens). */
@@ -50,8 +50,8 @@ export function PlanCard({ plan, action, freeOn, stats, durationHint, best }: {
         <label className="block">
           <span className={cellLabel}>Duration</span>
           <span className="flex gap-1">
-            <input name="duration" type="number" min={1} max={8784} className="input tabular-nums" defaultValue={plan.duration_hours ?? plan.duration_days} required aria-label="Duration" />
-            <select name="duration_unit" aria-label="Duration unit" className="input w-20" defaultValue={plan.duration_hours ? 'hours' : 'days'}>
+            <input name="duration" type="number" min={1} max={8784} className="input min-w-0 tabular-nums" defaultValue={plan.duration_hours ?? plan.duration_days} required aria-label="Duration" />
+            <select name="duration_unit" aria-label="Duration unit" className="input w-[5.5rem] shrink-0 px-2" defaultValue={plan.duration_hours ? 'hours' : 'days'}>
               <option value="days">days</option><option value="hours">hours</option></select>
           </span>
         </label>

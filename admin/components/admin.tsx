@@ -21,11 +21,59 @@ export function Card({ children, className = '', id }: { children: ReactNode; cl
 }
 
 /** A heading inside a card or a page section, with an optional link or note on the right. */
-export function SectionTitle({ children, action, className = 'mb-4' }: { children: ReactNode; action?: ReactNode; className?: string }) {
+export function SectionTitle({ children, action, description, className = 'mb-4' }: {
+  children: ReactNode; action?: ReactNode; description?: ReactNode; className?: string;
+}) {
   return (
-    <div className={`flex flex-wrap items-center justify-between gap-2 ${className}`}>
-      <h2 className="text-base font-semibold text-ink">{children}</h2>
+    <div className={`flex flex-wrap items-end justify-between gap-x-4 gap-y-2 ${className}`}>
+      <div className="min-w-0">
+        <h2 className="text-lg font-semibold text-ink">{children}</h2>
+        {description && <p className="mt-0.5 text-sm text-muted">{description}</p>}
+      </div>
       {action}
+    </div>
+  );
+}
+
+/** Title row at the top of a card: name, one line about it, and a badge or link on the right. */
+export function CardHeader({ title, description, action, className = 'mb-4' }: {
+  title: ReactNode; description?: ReactNode; action?: ReactNode; className?: string;
+}) {
+  return (
+    <div className={`flex flex-wrap items-start justify-between gap-x-4 gap-y-2 ${className}`}>
+      <div className="min-w-0 flex-1 basis-60">
+        <h2 className="flex flex-wrap items-center gap-2 text-base font-semibold text-ink">{title}</h2>
+        {description && <p className="mt-1 text-sm leading-6 text-muted">{description}</p>}
+      </div>
+      {action && <div className="flex shrink-0 flex-wrap items-center gap-2">{action}</div>}
+    </div>
+  );
+}
+
+/** A form field: label above, the control, then a line of help text. */
+export function Field({ label, htmlFor, help, children, className = '' }: {
+  label: ReactNode; htmlFor?: string; help?: ReactNode; children: ReactNode; className?: string;
+}) {
+  return (
+    <div className={`min-w-0 ${className}`}>
+      <label className="label" htmlFor={htmlFor}>{label}</label>
+      {children}
+      {help && <p className="help">{help}</p>}
+    </div>
+  );
+}
+
+/** Buttons at the end of a form, separated by a thin line. */
+export function FormActions({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return <div className={`flex flex-wrap items-center gap-2 border-t border-line pt-4 ${className}`}>{children}</div>;
+}
+
+/** Grey info strip (how a page works). */
+export function InfoNote({ children, className = 'mb-4' }: { children: ReactNode; className?: string }) {
+  return (
+    <div className={`flex gap-3 rounded-xl border border-line bg-white px-4 py-3 text-sm leading-6 text-slate-600 shadow-sm ${className}`}>
+      <span aria-hidden="true" className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-accent/10 text-xs font-bold text-accent">i</span>
+      <div className="min-w-0">{children}</div>
     </div>
   );
 }
@@ -57,6 +105,8 @@ export function SourceBadge({ source }: { source: string | null | undefined }) {
 }
 
 /** Any status word as a coloured badge (published, paid, failed, queued, …). */
+export const sentence = (v: string) => { const t = v.replaceAll('_', ' '); return t ? t[0].toUpperCase() + t.slice(1) : t; };
+
 export function StatusBadge({ status }: { status: string | null | undefined }) {
   const s = status || 'draft';
   const tone: Tone = ['published', 'sent', 'success', 'paid', 'approved', 'active', 'closed'].includes(s) ? 'green'
@@ -75,12 +125,39 @@ export function Table({ children, className = '' }: { children: ReactNode; class
   );
 }
 
-export function Empty({ children, icon = '○' }: { children: ReactNode; icon?: string }) {
+export function Empty({ children, icon = '○', title, action, plain }: {
+  children?: ReactNode; icon?: string; title?: ReactNode; action?: ReactNode; plain?: boolean;
+}) {
   return (
-    <div className="flex flex-col items-center rounded-xl border border-line bg-white px-6 py-10 text-center shadow-sm">
+    <div className={`flex flex-col items-center px-6 py-10 text-center ${plain ? '' : 'rounded-xl border border-dashed border-line bg-white'}`}>
       <span aria-hidden="true" className="mb-3 grid h-11 w-11 place-items-center rounded-full bg-accent/10 text-lg text-accent">{icon}</span>
-      <div className="max-w-sm text-sm leading-6 text-muted">{children}</div>
+      {title && <p className="mb-1 font-semibold text-ink">{title}</p>}
+      {children && <div className="max-w-sm text-sm leading-6 text-muted">{children}</div>}
+      {action && <div className="mt-4">{action}</div>}
     </div>
+  );
+}
+
+/** "Needs your attention" list: one row per waiting item, each a link to where it is handled. */
+export function Attention({ items, title = 'Needs your attention' }: { items: { n: number; text: ReactNode; href: string }[]; title?: string }) {
+  if (!items.length) return null;
+  return (
+    <section className="mb-6 overflow-hidden rounded-2xl border border-amber-200 bg-white shadow-sm" aria-label={title}>
+      <h2 className="flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-5 py-2.5 text-sm font-semibold text-amber-900">
+        <span aria-hidden="true">⚑</span>{title}
+      </h2>
+      <ul className="divide-y divide-line">
+        {items.map((x) => (
+          <li key={x.href}>
+            <Link href={x.href} className="flex items-center gap-3 px-5 py-3 text-sm transition-colors hover:bg-slate-50">
+              <span className="grid h-7 min-w-7 shrink-0 place-items-center rounded-full bg-red-600 px-2 text-xs font-bold tabular-nums text-white">{x.n}</span>
+              <span className="min-w-0 flex-1 font-medium text-ink">{x.text}</span>
+              <span className="shrink-0 text-sm font-medium text-accent">Review →</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -120,11 +197,11 @@ export function Stat({ label, value, hint, href, icon, tone = 'accent', small }:
         <p className="text-xs font-medium text-muted">{label}</p>
         {icon && <span aria-hidden="true" className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg text-sm ${statTones[tone]}`}>{icon}</span>}
       </div>
-      <p className={`mt-2 font-bold tabular-nums tracking-tight text-ink ${small ? 'text-base' : 'text-2xl sm:text-3xl'}`}>{value}</p>
+      <p className={`mt-2 break-words font-bold tabular-nums tracking-tight text-ink ${small ? 'text-base' : 'text-2xl sm:text-3xl'}`}>{value}</p>
       {hint && <p className="mt-1 text-xs text-muted">{hint}</p>}
     </>
   );
-  const cls = 'block min-w-0 rounded-2xl border border-line bg-white p-5 shadow-sm';
+  const cls = 'block min-w-0 rounded-2xl border border-line bg-white p-4 shadow-sm sm:p-5';
   return href
     ? <Link href={href} className={`${cls} transition-colors hover:border-accent/40 hover:bg-accent/5`}>{body}</Link>
     : <div className={cls}>{body}</div>;
@@ -175,7 +252,7 @@ export function Count({ n, one, many, children }: { n: number; one: string; many
 export function DangerZone({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="mt-6 min-w-0 rounded-2xl border border-red-200 bg-white p-5 shadow-sm">
-      <h2 className="font-semibold text-red-700">{title}</h2>
+      <h2 className="mb-1 font-semibold text-red-700">{title}</h2>
       {children}
     </section>
   );

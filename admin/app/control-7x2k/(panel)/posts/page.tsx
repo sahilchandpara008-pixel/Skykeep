@@ -45,7 +45,7 @@ export default async function Posts({ searchParams }: { searchParams: Promise<SP
   return (
     <>
       <PageHeader title="Posts" subtitle="Everything posted to your channels. Published posts appear in the app."
-        action={channels.length ? <Link href={newHref} className="btn-primary">New post</Link> : <Link href="/control-7x2k/channels/new" className="btn-primary">Create a channel first</Link>} />
+        action={channels.length ? <Link href={newHref} className="btn-primary">+ New post</Link> : <Link href="/control-7x2k/channels/new" className="btn-primary">Create a channel first</Link>} />
 
       <DatePresets className="mb-3" from={from} to={to} href={(f, t) => urlWith(BASE, keep, { from: f, to: t })} />
       <FilterBar reset={BASE}>
@@ -66,7 +66,7 @@ export default async function Posts({ searchParams }: { searchParams: Promise<SP
 
       <Count n={posts?.length ?? 0} one="post">{` · ${rangeLabel(from, to)}`}{(posts?.length ?? 0) >= 300 ? ' · newest 300 shown' : ''}</Count>
 
-      {!posts?.length ? <Empty>No posts match. {channels.length ? 'Create a post to get started.' : 'Create a channel first.'}</Empty> : (
+      {!posts?.length ? <Empty icon="▶" title="No posts match" action={channels.length ? <Link href={newHref} className="btn-primary">+ New post</Link> : <Link href="/control-7x2k/channels/new" className="btn-primary">Create a channel</Link>}>{channels.length ? 'Change the filters, or create a post.' : 'Posts live inside channels, so create a channel first.'}</Empty> : (
         <Table className="min-w-[760px]">
           <thead><tr><th>Post</th><th>Channel</th><th>Audience</th><th>Status</th><th className="text-right">Media</th><th>Created</th></tr></thead>
           <tbody>
@@ -74,7 +74,7 @@ export default async function Posts({ searchParams }: { searchParams: Promise<SP
               <tr key={p.id} className={`hover:bg-slate-50 ${p.hidden ? 'opacity-60' : ''}`}>
                 <td><Link href={`${BASE}/${p.id}`} className="font-medium text-ink hover:text-accent">{p.title}</Link>
                   {p.hidden && <span className="ml-2"><Badge tone="red">Hidden</Badge></span>}</td>
-                <td>{name.get(p.channel_id) ?? '—'}</td>
+                <td className="whitespace-nowrap">{name.get(p.channel_id) ?? '—'}</td>
                 <td><AudienceBadge audience={p.audience} /></td>
                 <td><StatusBadge status={p.status} />{p.status === 'scheduled' && <span className="mt-1 block text-xs text-muted">{dateTime(p.publish_at)}</span>}</td>
                 <td className="text-right tabular-nums">{count((p.post_items as unknown as { count: number }[])?.[0]?.count ?? 0)}</td>
