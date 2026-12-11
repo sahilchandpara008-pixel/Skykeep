@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { datePresets, isDate } from '@/lib/dates';
 import { Stat } from './admin';
+import { ScrollRow } from './scroll-row';
 
 /** Amber note (missing backend, partial data). Never an error alert. */
 export function Note({ children }: { children: React.ReactNode }) {
@@ -18,17 +19,17 @@ export function DatePresets({ from, to, href, className = '' }: {
 }) {
   const none = !isDate(from) && !isDate(to);
   return (
-    <div className={`flex flex-wrap gap-1.5 ${className}`} role="group" aria-label="Quick date ranges">
+    <ScrollRow className={`no-scrollbar flex gap-1.5 overflow-x-auto max-md:p-px md:flex-wrap md:overflow-visible ${className}`} role="group" aria-label="Quick date ranges">
       {datePresets().map((p) => {
         const active = p.key === 'all' ? none : p.from === from && p.to === to;
         return (
           <Link key={p.key} href={href(p.from, p.to)} aria-current={active ? 'true' : undefined}
-            className={`rounded-full px-3 py-1 text-xs font-medium ring-1 transition-colors ${active ? 'bg-accent font-semibold text-white ring-accent' : 'bg-white text-slate-700 ring-line hover:bg-slate-50 hover:ring-slate-300'}`}>
+            className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium ring-1 transition-colors max-md:inline-flex max-md:min-h-10 max-md:items-center ${active ? 'bg-accent font-semibold text-white ring-accent' : 'bg-white text-slate-700 ring-line hover:bg-slate-50 hover:ring-slate-300'}`}>
             {p.label}
           </Link>
         );
       })}
-    </div>
+    </ScrollRow>
   );
 }
 
@@ -60,7 +61,7 @@ export function Pager({ total, size, page, href }: {
 }) {
   const pages = Math.max(1, Math.ceil(total / size));
   const first = total === 0 ? 0 : (page - 1) * size + 1;
-  const btn = 'inline-flex min-h-9 items-center rounded-lg px-3 text-sm font-medium ring-1 ring-line transition-colors';
+  const btn = 'inline-flex min-h-9 items-center rounded-lg px-3 text-sm font-medium ring-1 ring-line transition-colors max-md:min-h-10';
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
       <div className="flex flex-wrap items-center gap-2">
@@ -68,7 +69,7 @@ export function Pager({ total, size, page, href }: {
         <span className="inline-flex gap-1 rounded-xl border border-line bg-white p-1">
           {PAGE_SIZES.map((n) => (
             <Link key={n} href={href({ per: String(n), page: '1' })} aria-current={n === size ? 'true' : undefined}
-              className={`rounded-lg px-2.5 py-1 text-xs font-medium tabular-nums ${n === size ? 'bg-accent font-semibold text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{n}</Link>
+              className={`rounded-lg px-2.5 py-1 text-xs font-medium tabular-nums max-md:inline-flex max-md:min-h-10 max-md:min-w-10 max-md:items-center max-md:justify-center ${n === size ? 'bg-accent font-semibold text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{n}</Link>
           ))}
         </span>
         <span className="text-xs tabular-nums text-muted">Showing {first}–{Math.min(total, page * size)} of {total}</span>

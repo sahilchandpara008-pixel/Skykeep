@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { requireAdmin, supabaseServer } from '@/lib/supabase/server';
 import { Flash } from '@/components/ui';
-import { Breadcrumb, Nav, type NavGroup } from './nav';
+import { Breadcrumb, Sidebar, type NavGroup } from './nav';
 import { SHORT_CODE, APP_NAME } from '@/lib/site';
 
 export const metadata: Metadata = { robots: { index: false, follow: false } };
@@ -52,27 +52,24 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   const roleName = owner ? 'Owner' : 'Content admin';
 
   return (
-    <div className="min-h-screen">
-      <aside className="border-b border-line bg-white md:fixed md:inset-y-0 md:left-0 md:z-20 md:flex md:w-60 md:flex-col md:border-b-0 md:border-r">
-        <div className="flex items-center justify-between gap-3 px-4 py-3 md:border-b md:border-line md:px-5 md:py-5">
+    <div className="admin-ui min-h-screen">
+      <Sidebar groups={groups}
+        brand={(
           <span className="flex items-center gap-3 font-semibold tracking-tight">
             <span className="grid h-9 w-9 place-items-center rounded-xl bg-accent text-sm font-bold text-white">{SHORT_CODE}</span>
             <span className="text-lg leading-tight">{APP_NAME}
               <span className="block text-[10px] font-medium uppercase tracking-[.2em] text-muted">Admin</span></span>
           </span>
-          <form action={`${B}/logout`} method="post" className="md:hidden"><button className="btn-ghost text-xs">Log out</button></form>
-        </div>
-        <div className="md:flex-1 md:overflow-y-auto md:pt-4">
-          <Nav groups={groups} />
-        </div>
-        <div className="hidden items-center gap-3 border-t border-line px-4 py-3 md:flex">
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-xs font-medium text-ink" title={me.email}>{me.email}</p>
-            <p className="text-[11px] text-muted">{roleName}</p>
+        )}
+        footer={(
+          <div className="flex items-center gap-3 border-t border-line px-4 py-3">
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs font-medium text-ink" title={me.email}>{me.email}</p>
+              <p className="text-[11px] text-muted">{roleName}</p>
+            </div>
+            <form action={`${B}/logout`} method="post"><button className="btn-ghost text-xs">Log out</button></form>
           </div>
-          <form action={`${B}/logout`} method="post"><button className="btn-ghost text-xs">Log out</button></form>
-        </div>
-      </aside>
+        )} />
 
       <div className="md:pl-60">
         <div className="flex items-center justify-between gap-4 border-b border-line bg-white px-4 py-3 text-xs text-muted md:px-6">

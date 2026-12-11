@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { requireAdmin, supabaseServer } from '@/lib/supabase/server';
 import { Submit } from '@/components/ui';
-import { AudienceBadge, Badge, Count, Empty, FilterBar, FilterField, PageHeader, SegmentTabs, StatusBadge, Table } from '@/components/admin';
+import { AudienceBadge, Badge, Count, Empty, FilterBar, FilterField, PageHeader, RowCard, RowField, SegmentTabs, StatusBadge, Table } from '@/components/admin';
 import { DateFields, DatePresets, urlWith } from '@/components/report';
 import { count, dateTime } from '@/lib/format';
 import { dayEnd, dayStart, isDate, rangeLabel } from '@/lib/dates';
@@ -140,11 +140,11 @@ export default async function Channels({ searchParams }: { searchParams: Promise
                     <p className="mt-1 text-xs text-muted">by {cr?.email ?? 'unknown creator'} · {cr?.source === 'ads' ? 'ads user' : 'organic user'} · requested {dateTime(c.created_at)}</p>
                   </div>
                   {pending ? (
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2 max-md:w-full">
                       <label className="sr-only" htmlFor={`aud-${c.id}`}>Audience for {c.name}</label>
-                      <select id={`aud-${c.id}`} name="audience" className="input w-auto" defaultValue="all">{AUDIENCES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-                      <Submit name="decision" value="approve" className="btn-success">Approve</Submit>
-                      <Submit name="decision" value="reject" className="btn-danger" confirm={`Reject “${c.name}”?`}>Reject</Submit>
+                      <select id={`aud-${c.id}`} name="audience" className="input w-auto max-md:w-full" defaultValue="all">{AUDIENCES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+                      <Submit name="decision" value="approve" className="btn-success max-md:flex-1">Approve</Submit>
+                      <Submit name="decision" value="reject" className="btn-danger max-md:flex-1" confirm={`Reject “${c.name}”?`}>Reject</Submit>
                     </div>
                   ) : c.review_status === 'approved'
                     ? <div className="flex items-center gap-2"><Badge tone="green">Approved</Badge><AudienceBadge audience={c.audience} /></div>
@@ -155,7 +155,18 @@ export default async function Channels({ searchParams }: { searchParams: Promise
           </div>
         )
       ) : !rows.length ? <Empty icon="▦" title="No channels match" action={<Link href={`${BASE}/new`} className="btn-primary">+ New channel</Link>}>Change the filters, or create a channel.</Empty> : (
-        <Table className="min-w-[760px]">
+        <Table className="min-w-[760px]" cards={rows.map((c) => (
+          <Link key={c.id} href={`${BASE}/${c.id}`} className={`block ${c.hidden ? 'opacity-60' : ''}`}>
+            <RowCard title={<span className="flex items-center gap-3"><Icon src={icons.get(c.id)} size="sm" /><span className="min-w-0">{c.name}
+              {c.category && <span className="block text-xs font-normal text-muted">{c.category}</span>}</span></span>}
+              aside={c.review_status === 'rejected' ? <Badge tone="red">Rejected</Badge> : c.hidden ? <Badge tone="red">Hidden</Badge> : <StatusBadge status={c.status} />}
+              badges={<AudienceBadge audience={c.audience} />}>
+              <RowField label="Members"><span className="tabular-nums">{count(c.members_count)}</span></RowField>
+              <RowField label="Created by"><span className="text-xs">{c.created_by ? 'App user' : 'Admin panel'}</span></RowField>
+              <RowField label="Created"><span className="text-xs">{dateTime(c.created_at)}</span></RowField>
+            </RowCard>
+          </Link>
+        ))}>
           <thead><tr><th>Channel</th><th>Created by</th><th>Audience</th><th>Status</th><th className="text-right">Members</th><th>Created</th></tr></thead>
           <tbody>
             {rows.map((c) => (

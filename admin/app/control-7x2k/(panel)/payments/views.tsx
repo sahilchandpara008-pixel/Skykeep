@@ -4,7 +4,7 @@ import { count, date, paise } from '@/lib/format';
 import { dayEnd, dayStart } from '@/lib/dates';
 import { isMissing, MISSING_NOTE } from '@/lib/rpc';
 import { DateFields, DatePresets, Note, Pager, pageParams, Tile, urlWith } from '@/components/report';
-import { Badge, Card, CardHeader, Empty, FilterBar, FilterField, InfoNote, SegmentTabs, SourceBadge, Table } from '@/components/admin';
+import { Badge, Card, CardHeader, Empty, FilterBar, FilterField, InfoNote, RowCard, RowField, SegmentTabs, SourceBadge, Table } from '@/components/admin';
 
 type SupabaseClient = Awaited<ReturnType<typeof supabaseServer>>;
 
@@ -112,7 +112,19 @@ export async function PlansView({ sb, sp, fallback }: { sb: SupabaseClient; sp: 
             <Tile label="Revenue" value={paise(total.revenue)} />
             <Tile label="Best-selling plan" value={best?.purchases ? best.plan_name : '—'} />
           </div>
-          <Table className="min-w-[860px]">
+          <Table className="min-w-[860px]" cards={rows.length ? rows.map((r) => (
+            <RowCard key={r.plan_id} title={<>{r.plan_name} <span className="font-normal text-muted">· {paise(r.price_inr * 100)}</span></>}
+              badges={!r.active ? <Badge>Inactive</Badge> : undefined}
+              aside={<><p className="font-semibold tabular-nums text-ink">{paise(r.revenue_paise)}</p><p className="text-xs text-muted">revenue</p></>}
+              actions={<Link className="btn-ghost w-full" href={urlWith(BASE, {}, { f: 'paid', plan: r.plan_id, from: sp.from, to: sp.to })}>View orders</Link>}>
+              <RowField label="Purchases"><b className="tabular-nums">{count(r.purchases)}</b></RowField>
+              <RowField label="Buyers"><span className="tabular-nums">{count(r.buyers)}</span></RowField>
+              <RowField label="Bought it again"><span className="tabular-nums">{count(r.repeat_buyers)}</span></RowField>
+              <RowField label="Pending"><span className="tabular-nums">{count(r.pending)}</span></RowField>
+              <RowField label="Failed / cancelled"><span className="tabular-nums">{count(r.failed)}</span></RowField>
+              <RowField label="Last purchase"><span className="text-xs">{date(r.last_purchase_at)}</span></RowField>
+            </RowCard>
+          )) : <Empty icon="★">No plans yet. Add them on the Plans page.</Empty>}>
               <thead><tr><th>Plan</th><th className="text-right">Price</th><th className="text-right">Purchases</th><th className="text-right">Buyers</th><th className="text-right">Bought it again</th>
                 <th className="text-right">Revenue</th><th className="text-right">Pending</th><th className="text-right">Failed / cancelled</th><th>Last purchase</th><th /></tr></thead>
               <tbody>
@@ -184,7 +196,7 @@ export async function BuyersView({ sb, sp, fallback }: { sb: SupabaseClient; sp:
                         <p className="mb-1 break-all text-sm text-muted">{b.email ?? 'Guest'}</p>
                         <SourceBadge source={b.source} />
                       </div>
-                      <div className="text-right text-sm">
+                      <div className="text-right text-sm max-md:w-full max-md:text-left">
                         <p className="text-lg font-semibold tabular-nums text-ink">{paise(b.total_paise)}</p>
                         <p className="text-xs text-muted">total paid</p>
                         <p className="mt-1 text-xs">{b.current_plan ? <>Active: <b>{b.current_plan}</b> until {date(b.plan_ends_at)}</> : <span className="text-muted">No active plan</span>}</p>

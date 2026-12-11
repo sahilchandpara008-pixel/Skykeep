@@ -39,7 +39,7 @@ export default function Reset() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center px-4 py-10">
+    <main className="admin-ui flex min-h-screen items-center justify-center px-4 py-10">
       <div className="w-full max-w-sm">
       <div className="mb-7 text-center">
         <span className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-2xl bg-accent text-lg font-bold text-white">{SHORT_CODE}</span>

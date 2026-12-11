@@ -67,12 +67,12 @@ export function PushComposer({ action, posts, channels, myPhones }: {
 
       <div>
         <label className="label" htmlFor="p-img-file">Picture (optional)</label>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3 max-md:flex-col max-md:items-stretch">
           {image
             // eslint-disable-next-line @next/next/no-img-element
-            ? <img src={image} alt="" className="h-16 w-32 shrink-0 rounded-lg object-cover" />
-            : <div className="grid h-16 w-32 shrink-0 place-items-center rounded-lg border border-dashed border-line text-xs text-muted">No picture</div>}
-          <div className="min-w-0 flex-1 space-y-1">
+            ? <img src={image} alt="" className="h-16 w-32 shrink-0 rounded-lg object-cover max-md:h-auto max-md:w-full max-md:aspect-[2/1]" />
+            : <div className="grid h-16 w-32 shrink-0 place-items-center rounded-lg border border-dashed border-line text-xs text-muted max-md:w-full">No picture</div>}
+          <div className="min-w-0 flex-1 space-y-1 max-md:space-y-2">
             <input id="p-img-file" type="file" accept="image/jpeg,image/png" onChange={(e) => onFile(e.target.files?.[0])} className="file-input" />
             {pct !== null && <div className="h-2 rounded bg-slate-200"><div className="h-2 rounded bg-accent" style={{ width: `${pct}%` }} /></div>}
             <input name="image" className="input" aria-label="Picture link" placeholder="…or paste an https:// image link" value={image} onChange={(e) => setImage(e.target.value)} />
@@ -130,10 +130,10 @@ export function PushComposer({ action, posts, channels, myPhones }: {
       <div><label className="label" htmlFor="p-when">Schedule (optional)</label><input id="p-when" type="datetime-local" name="when" className="input sm:w-64" />
         <p className="help">India time. Leave empty to send now.</p></div>
       <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">
-        <span className="mr-auto text-xs text-muted">{myPhones === null ? 'The test goes to the phones logged in as you.'
+        <span className="mr-auto text-xs text-muted max-md:w-full">{myPhones === null ? 'The test goes to the phones logged in as you.'
           : myPhones > 0 ? `The test goes to your ${myPhones} phone${myPhones === 1 ? '' : 's'}.` : 'Open the app on your phone (logged in as you) to receive tests.'}</span>
-        <Submit name="mode" value="test" className="btn-ghost">Send test to my phone</Submit>
-        <Submit name="mode" value="send" confirm="Send this notification?">{reach ? `Send to ${reach.toLocaleString('en-IN')} phones` : 'Send'}</Submit>
+        <Submit name="mode" value="test" className="btn-ghost max-md:w-full">Send test to my phone</Submit>
+        <Submit name="mode" value="send" className="btn-primary max-md:w-full" confirm="Send this notification?">{reach ? `Send to ${reach.toLocaleString('en-IN')} phones` : 'Send'}</Submit>
       </div>
      </div>
       <aside className="min-w-0 space-y-2 lg:sticky lg:top-4">

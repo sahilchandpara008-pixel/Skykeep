@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { requireAdmin, supabaseServer } from '@/lib/supabase/server';
-import { AudienceBadge, Badge, Count, Empty, FilterBar, FilterField, PageHeader, StatusBadge, Table } from '@/components/admin';
+import { AudienceBadge, Badge, Count, Empty, FilterBar, FilterField, PageHeader, RowCard, RowField, StatusBadge, Table } from '@/components/admin';
 import { DateFields, DatePresets, urlWith } from '@/components/report';
 import { count, dateTime } from '@/lib/format';
 import { dayEnd, dayStart, isDate, rangeLabel } from '@/lib/dates';
@@ -67,7 +67,16 @@ export default async function Posts({ searchParams }: { searchParams: Promise<SP
       <Count n={posts?.length ?? 0} one="post">{` · ${rangeLabel(from, to)}`}{(posts?.length ?? 0) >= 300 ? ' · newest 300 shown' : ''}</Count>
 
       {!posts?.length ? <Empty icon="▶" title="No posts match" action={channels.length ? <Link href={newHref} className="btn-primary">+ New post</Link> : <Link href="/control-7x2k/channels/new" className="btn-primary">Create a channel</Link>}>{channels.length ? 'Change the filters, or create a post.' : 'Posts live inside channels, so create a channel first.'}</Empty> : (
-        <Table className="min-w-[760px]">
+        <Table className="min-w-[760px]" cards={posts.map((p) => (
+          <Link key={p.id} href={`${BASE}/${p.id}`} className={`block ${p.hidden ? 'opacity-60' : ''}`}>
+            <RowCard title={p.title} sub={name.get(p.channel_id) ?? '—'} aside={<StatusBadge status={p.status} />}
+              badges={<><AudienceBadge audience={p.audience} />{p.hidden && <Badge tone="red">Hidden</Badge>}</>}>
+              {p.status === 'scheduled' && <RowField label="Publishes"><span className="text-xs">{dateTime(p.publish_at)}</span></RowField>}
+              <RowField label="Media"><span className="tabular-nums">{count((p.post_items as unknown as { count: number }[])?.[0]?.count ?? 0)}</span></RowField>
+              <RowField label="Created"><span className="text-xs">{dateTime(p.created_at)}</span></RowField>
+            </RowCard>
+          </Link>
+        ))}>
           <thead><tr><th>Post</th><th>Channel</th><th>Audience</th><th>Status</th><th className="text-right">Media</th><th>Created</th></tr></thead>
           <tbody>
             {posts.map((p) => (

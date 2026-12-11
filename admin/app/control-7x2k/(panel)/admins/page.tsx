@@ -2,7 +2,7 @@ import { requireAdmin, supabaseServer, supabaseSecret } from '@/lib/supabase/ser
 import { run, str } from '@/lib/action';
 import { Submit } from '@/components/ui';
 import { dateTime } from '@/lib/format';
-import { Badge, Card, CardHeader, PageHeader, SectionTitle, Table } from '@/components/admin';
+import { Badge, Card, CardHeader, PageHeader, RowCard, RowField, SectionTitle, Table } from '@/components/admin';
 import { SITE_URL } from '@/lib/site';
 
 async function invite(f: FormData) {
@@ -58,7 +58,15 @@ export default async function Admins() {
       <div className="grid items-start gap-6 xl:grid-cols-3">
         <section className="min-w-0 xl:col-span-2">
           <SectionTitle className="mb-3" description={`${(admins ?? []).length} ${(admins ?? []).length === 1 ? 'person' : 'people'} can sign in`}>Current admins</SectionTitle>
-          <Table className="min-w-[560px]">
+          <Table className="min-w-[560px]" cards={(admins ?? []).map((a) => (
+            <RowCard key={a.user_id} title={<span className="break-all">{a.email ?? a.user_id.slice(0, 8)}{a.user_id === me.userId && <span className="ml-2 text-xs font-normal text-muted">(you)</span>}</span>}
+              aside={a.role === 'owner' ? <Badge tone="accent">Owner</Badge> : <Badge>Content admin</Badge>}
+              actions={a.user_id !== me.userId ? <form action={remove}><input type="hidden" name="user_id" value={a.user_id} />
+                <Submit className="btn-danger w-full" confirm={`Remove ${a.email ?? 'this admin'}? (The last owner cannot be removed.)`}>Remove</Submit></form> : undefined}>
+              <RowField label="Channels"><span className="text-xs">{a.role === 'owner' ? 'All' : (access ?? []).filter((x) => x.user_id === a.user_id).map((x) => cname.get(x.channel_id)).join(', ') || 'None'}</span></RowField>
+              <RowField label="Added"><span className="text-xs">{dateTime(a.created_at)}</span></RowField>
+            </RowCard>
+          ))}>
             <thead><tr><th>Email</th><th>Role</th><th>Channels</th><th>Added</th><th /></tr></thead>
             <tbody>{(admins ?? []).map((a) => (
               <tr key={a.user_id}>

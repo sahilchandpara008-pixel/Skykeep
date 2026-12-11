@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useEffect, useState, type ReactNode } from 'react';
 
 export type NavItem = { href: string; label: string; badge?: number };
 export type NavGroup = { label: string; items: NavItem[] };
@@ -26,7 +27,7 @@ const ICONS: Record<string, string> = {
 function NavIcon({ href }: { href: string }) {
   return (
     <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.9"
-      strokeLinecap="round" strokeLinejoin="round" className="hidden shrink-0 md:block">
+      strokeLinecap="round" strokeLinejoin="round" className="shrink-0">
       <path d={ICONS[href] ?? ICONS[BASE]} />
     </svg>
   );
@@ -34,19 +35,58 @@ function NavIcon({ href }: { href: string }) {
 
 const isActive = (path: string, href: string) => (href === BASE ? path === BASE : path === href || path.startsWith(`${href}/`));
 
-/** Sidebar on desktop (grouped, with icons and waiting counts); a compact horizontal strip on phones. */
-export function Nav({ groups }: { groups: NavGroup[] }) {
+/**
+ * The admin sidebar. Desktop (md+): fixed on the left, grouped, with icons and waiting counts. Phones: a top bar
+ * with a Menu button (showing the total waiting) that opens the same grouped list, and closes on any page change.
+ */
+export function Sidebar({ groups, brand, footer }: { groups: NavGroup[]; brand: ReactNode; footer: ReactNode }) {
   const path = usePathname();
+  const [open, setOpen] = useState(false);
+  useEffect(() => { setOpen(false); }, [path]);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+  const waiting = groups.flatMap((g) => g.items).reduce((t, i) => t + (i.badge ?? 0), 0);
   return (
-    <nav aria-label="Main navigation" className="flex gap-1 overflow-x-auto px-3 pb-3 md:block md:overflow-visible md:pb-0">
+    <aside className="sticky top-0 z-30 border-b border-line bg-white md:fixed md:inset-y-0 md:left-0 md:z-20 md:flex md:w-60 md:flex-col md:border-b-0 md:border-r">
+      <div className="flex items-center justify-between gap-3 px-4 py-3 md:border-b md:border-line md:px-5 md:py-5">
+        {brand}
+        <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-controls="admin-menu"
+          className="relative inline-flex min-h-10 items-center gap-2 rounded-lg border border-line bg-white px-3 text-sm font-medium text-ink hover:bg-slate-50 md:hidden">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+            {open ? <path d="M6 6l12 12M18 6 6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
+          </svg>
+          {open ? 'Close' : 'Menu'}
+          {!open && waiting > 0 && (
+            <span className="rounded-full bg-red-600 px-1.5 text-xs font-bold text-white">
+              <span className="sr-only">, </span>{waiting}<span className="sr-only"> waiting</span>
+            </span>
+          )}
+        </button>
+      </div>
+      <div id="admin-menu" className={`${open ? 'block' : 'hidden'} max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-line pt-3 md:block md:max-h-none md:flex-1 md:border-t-0 md:pt-4`}>
+        <Nav groups={groups} path={path} />
+        <div className="md:hidden">{footer}</div>
+      </div>
+      <div className="hidden md:block">{footer}</div>
+    </aside>
+  );
+}
+
+function Nav({ groups, path }: { groups: NavGroup[]; path: string }) {
+  return (
+    <nav aria-label="Main navigation" className="px-3 pb-3 md:pb-0">
       {groups.map((g) => (
-        <div key={g.label} className="contents md:mb-4 md:block">
-          <p className="hidden px-3 pb-1 text-[10px] font-semibold uppercase tracking-[.18em] text-muted md:block">{g.label}</p>
+        <div key={g.label} className="mb-4">
+          <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[.18em] text-muted">{g.label}</p>
           {g.items.map((i) => {
             const active = isActive(path, i.href);
             return (
               <Link key={i.href} href={i.href} aria-current={active ? 'page' : undefined}
-                className={`relative flex min-h-10 shrink-0 items-center gap-3 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition-colors md:mb-0.5 ${active ? 'bg-accent/10 font-semibold text-accent' : 'text-slate-700 hover:bg-slate-100 hover:text-ink'}`}>
+                className={`relative mb-0.5 flex min-h-10 shrink-0 items-center gap-3 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${active ? 'bg-accent/10 font-semibold text-accent' : 'text-slate-700 hover:bg-slate-100 hover:text-ink'}`}>
                 <NavIcon href={i.href} />
                 {i.label}
                 {!!i.badge && (

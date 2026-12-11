@@ -42,3 +42,17 @@ body { background: var(--color-bg); color: var(--color-ink); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
 .toast-in { animation: toast-in 0.18s ease-out; }
 @media (prefers-reduced-motion: reduce) { .toast-in { animation: none; } }
+
+/* Rows that scroll sideways on phones (tabs, quick dates) without a visible scrollbar. */
+@utility no-scrollbar { scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
+
+/* Admin on phones (below md): finger-sized buttons and fields, and filter fields that fill their column.
+   Scoped to the admin (.admin-ui) and to small screens only, so the website and the desktop admin are unchanged. */
+@media (width < 48rem) {
+  .admin-ui :is(.btn-primary, .btn-ghost, .btn-danger, .btn-success) { min-height: 2.5rem; }
+  .admin-ui .input { min-height: 2.5rem; }
+  .admin-ui .filter-bar .input { width: 100%; }
+  [data-more="right"] { mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent); }
+  [data-more="left"] { mask-image: linear-gradient(to left, #000 calc(100% - 2.5rem), transparent); }
+  [data-more="left right"] { mask-image: linear-gradient(to right, transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent); }
+}

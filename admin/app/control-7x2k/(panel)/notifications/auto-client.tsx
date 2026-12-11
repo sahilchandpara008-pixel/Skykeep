@@ -9,7 +9,7 @@ import { fill } from './examples';
  */
 export function AutoSwitch({ name = 'enabled', on, label, autoSave = true }: { name?: string; on: boolean; label: string; autoSave?: boolean }) {
   return (
-    <label className="inline-flex shrink-0 cursor-pointer items-center gap-2 text-sm font-medium text-ink">
+    <label className="inline-flex shrink-0 cursor-pointer items-center gap-2 text-sm font-medium text-ink max-md:min-h-10">
       <input type="checkbox" name={name} value="1" defaultChecked={on} aria-label={label} className="peer sr-only"
         onChange={(e) => { if (autoSave) e.currentTarget.form?.requestSubmit(); }} />
       <span aria-hidden="true" className="relative h-6 w-11 rounded-full bg-slate-300 transition-colors after:absolute after:left-1 after:top-1 after:h-4 after:w-4 after:rounded-full after:bg-white after:shadow-sm after:transition-transform peer-checked:bg-accent peer-checked:after:translate-x-5 peer-focus-visible:ring-2 peer-focus-visible:ring-accent/40" />

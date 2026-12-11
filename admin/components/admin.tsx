@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { ScrollRow } from './scroll-row';
 
 // The admin's building blocks (Flixvault admin layout), drawn with SkyKeep's own tokens:
 // accent / accent-2 / ink / muted / line / bg and the btn-*, badge, input and label classes.
@@ -116,11 +117,49 @@ export function StatusBadge({ status }: { status: string | null | undefined }) {
   return <Badge tone={tone}>{label[0].toUpperCase() + label.slice(1)}</Badge>;
 }
 
-/** Bordered, scrollable table (header row on the page background colour). */
-export function Table({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return (
-    <div className="min-w-0 max-w-full overflow-x-auto rounded-xl border border-line bg-white shadow-sm">
+/**
+ * Bordered, scrollable table (header row on the page background colour). With `cards`, phones (below md) get those
+ * cards instead of the table, and the table shows from md up exactly as before.
+ */
+export function Table({ children, className = '', cards }: { children: ReactNode; className?: string; cards?: ReactNode }) {
+  const table = (
+    <div className={`min-w-0 max-w-full overflow-x-auto rounded-xl border border-line bg-white shadow-sm ${cards ? 'hidden md:block' : ''}`}>
       <table className={`table ${className}`}>{children}</table>
+    </div>
+  );
+  if (!cards) return table;
+  return <>{table}<div className="space-y-3 md:hidden">{cards}</div></>;
+}
+
+/**
+ * One table row as a card on phones: the key line (title, with amount or status on the right), badges,
+ * small label : value lines, then the row's buttons.
+ */
+export function RowCard({ title, sub, aside, badges, children, actions, className = '' }: {
+  title: ReactNode; sub?: ReactNode; aside?: ReactNode; badges?: ReactNode; children?: ReactNode; actions?: ReactNode; className?: string;
+}) {
+  return (
+    <article className={`min-w-0 rounded-2xl border border-line bg-white p-4 shadow-sm ${className}`}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="break-words font-semibold text-ink">{title}</div>
+          {sub && <div className="mt-0.5 break-words text-xs text-muted">{sub}</div>}
+        </div>
+        {aside && <div className="shrink-0 text-right">{aside}</div>}
+      </div>
+      {badges && <div className="mt-2 flex flex-wrap items-center gap-1.5">{badges}</div>}
+      {children && <div className="mt-3 space-y-1.5 border-t border-line pt-3 text-sm">{children}</div>}
+      {actions && <div className="mt-3 border-t border-line pt-3">{actions}</div>}
+    </article>
+  );
+}
+
+/** A "label  value" line inside a RowCard. */
+export function RowField({ label, children }: { label: ReactNode; children: ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <span className="shrink-0 text-xs text-muted">{label}</span>
+      <span className="min-w-0 break-words text-right text-ink">{children}</span>
     </div>
   );
 }
@@ -166,15 +205,16 @@ export function SegmentTabs({ items, className = 'mb-4', label = 'Filter' }: {
   items: { href: string; label: ReactNode; active: boolean; count?: number }[]; className?: string; label?: string;
 }) {
   return (
-    <nav aria-label={label} className={`inline-flex max-w-full flex-wrap gap-1 rounded-xl border border-line bg-white p-1 ${className}`}>
+    <ScrollRow as="nav" aria-label={label}
+      className={`no-scrollbar flex max-w-full gap-1 overflow-x-auto rounded-xl border border-line bg-white p-1 md:inline-flex md:flex-wrap md:overflow-visible ${className}`}>
       {items.map((t) => (
         <Link key={t.href} href={t.href} aria-current={t.active ? 'page' : undefined}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${t.active ? 'bg-accent font-semibold text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-ink'}`}>
+          className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition-colors max-md:min-h-10 ${t.active ? 'bg-accent font-semibold text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-ink'}`}>
           {t.label}
           {!!t.count && <span className={`rounded-full px-1.5 text-xs font-semibold ${t.active ? 'bg-white/25 text-white' : 'bg-red-600 text-white'}`}>{t.count}</span>}
         </Link>
       ))}
-    </nav>
+    </ScrollRow>
   );
 }
 
@@ -225,18 +265,18 @@ export function FilterBar({ children, reset, apply = 'Apply', className = 'mb-3'
   children: ReactNode; reset?: string; apply?: string; className?: string;
 }) {
   return (
-    <form className={`flex flex-wrap items-end gap-3 rounded-xl border border-line bg-white p-3 shadow-sm ${className}`}>
+    <form className={`filter-bar grid grid-cols-2 items-end gap-3 rounded-xl border border-line bg-white p-3 shadow-sm md:flex md:flex-wrap ${className}`}>
       {children}
-      <div className="flex items-center gap-3">
-        <button className="btn-primary">{apply}</button>
-        {reset && <Link href={reset} className="text-sm font-medium text-muted hover:text-ink">Reset</Link>}
+      <div className="col-span-2 flex items-center gap-3">
+        <button className="btn-primary max-md:flex-1">{apply}</button>
+        {reset && <Link href={reset} className="text-sm font-medium text-muted hover:text-ink max-md:inline-flex max-md:min-h-10 max-md:items-center max-md:px-3">Reset</Link>}
       </div>
     </form>
   );
 }
 
 export function FilterField({ label, children, grow }: { label: string; children: ReactNode; grow?: boolean }) {
-  return <label className={`flex flex-col gap-1 text-xs font-medium text-muted ${grow ? 'min-w-44 flex-1' : ''}`}>{label}{children}</label>;
+  return <label className={`flex flex-col gap-1 text-xs font-medium text-muted max-md:min-w-0 ${grow ? 'col-span-2 md:min-w-44 md:flex-1' : ''}`}>{label}{children}</label>;
 }
 
 /** "N things · range" line above a list. */
@@ -259,5 +299,5 @@ export function DangerZone({ title, children }: { title: string; children: React
 }
 
 export function BackLink({ href, children }: { href: string; children: ReactNode }) {
-  return <Link href={href} className="mb-2 inline-block text-sm text-muted hover:text-accent">← {children}</Link>;
+  return <Link href={href} className="mb-2 inline-block text-sm text-muted hover:text-accent max-md:-mt-2.5 max-md:mb-[-2px] max-md:py-2.5">← {children}</Link>;
 }

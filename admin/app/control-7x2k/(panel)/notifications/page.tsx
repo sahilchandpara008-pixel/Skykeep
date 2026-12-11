@@ -6,7 +6,7 @@ import { APP_NAME } from '@/lib/site';
 import { isMissing, MISSING_NOTE } from '@/lib/rpc';
 import { PushComposer } from './composer';
 import { AUDIENCES } from './audiences';
-import { Badge, Empty, PageHeader, SegmentTabs, Stat, StatusBadge, Table } from '@/components/admin';
+import { Badge, Empty, PageHeader, RowCard, RowField, SegmentTabs, Stat, StatusBadge, Table } from '@/components/admin';
 import { AutoTab, type Auto, type ChannelMode, type Daily, type Kind, type ReportRow, type Settings } from './auto-tab';
 import { Note } from '@/components/report';
 
@@ -199,14 +199,23 @@ export default async function Notifications({ searchParams }: { searchParams: Pr
 
       {tab === 'history' && (
         <div className="space-y-5">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             <Stat label="Phones that can receive" value={count(o?.reachable ?? o?.phones)} icon="📱" tone="accent" hint="allowed notifications" />
             <Stat label="Users" value={count(o?.users)} icon="♙" tone="green" />
             <Stat label="Messages below" value={count(real.length)} icon="✉" tone="blue" hint="not counting tests" />
             <Stat label="Tap rate" value={tapRate(openedTotal, sentTotal)} icon="👆" tone="purple" hint="of the messages below" />
           </div>
           {!o?.messages?.length ? <Empty icon="🔔" title="No messages yet">Write one in “New message”. Sent and scheduled messages show up here.</Empty> : (
-        <Table className="min-w-[760px]">
+        <Table className="min-w-[760px]" cards={(o?.messages ?? []).map((m) => (
+          <RowCard key={m.id} title={m.title} sub={m.body || undefined} aside={<StatusBadge status={m.status} />}
+            badges={<><Badge>{AUD[m.audience] ?? m.audience}</Badge>{m.auto && <Badge tone="accent">Automatic</Badge>}</>}
+            actions={m.status === 'queued' ? <form action={cancelPush}><input type="hidden" name="id" value={m.id} /><Submit className="btn-danger w-full" confirm="Cancel this notification?">Cancel</Submit></form> : undefined}>
+            <RowField label="Phones"><span className="tabular-nums">{count(m.recipients)}</span></RowField>
+            <RowField label="Delivered"><span className="tabular-nums">{count(m.sent)}</span>{m.failed ? <span className="text-xs text-red-700"> · {m.failed} failed</span> : null}</RowField>
+            <RowField label="Tapped"><span className="tabular-nums">{count(m.opened)}</span>{m.sent > 0 && <span className="text-xs text-muted"> ({tapRate(m.opened, m.sent)})</span>}</RowField>
+            <RowField label={m.status === 'queued' ? 'Scheduled' : 'When'}><span className="text-xs">{dateTime(m.status === 'queued' ? m.scheduled_at : m.created_at)}</span></RowField>
+          </RowCard>
+        ))}>
           <thead><tr><th>Message</th><th>To</th><th>Status</th><th className="text-right">Phones</th><th className="text-right">Delivered</th><th className="text-right">Tapped</th><th>When</th><th /></tr></thead>
           <tbody>
             {(o?.messages ?? []).map((m) => (

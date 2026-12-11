@@ -6,7 +6,7 @@ import { bytes, count, date, dateTime, paise } from '@/lib/format';
 import { dayEnd, dayStart, isDate, rangeLabel } from '@/lib/dates';
 import { isMissing, MISSING_NOTE } from '@/lib/rpc';
 import { DateFields, DatePresets, Note, Pager, pageParams, urlWith } from '@/components/report';
-import { Badge, CardHeader, Count, Empty, FilterBar, FilterField, PageHeader, SegmentTabs, SourceBadge, Stat, Table } from '@/components/admin';
+import { Badge, CardHeader, Count, Empty, FilterBar, FilterField, PageHeader, RowCard, RowField, SegmentTabs, SourceBadge, Stat, Table } from '@/components/admin';
 
 const BASE = '/control-7x2k/users';
 type SP = { q?: string; filter?: string; sort?: string; from?: string; to?: string; per?: string; page?: string;
@@ -96,6 +96,27 @@ export default async function Users({ searchParams }: { searchParams: Promise<SP
   const hasBytes = users.some((u) => u.used_bytes != null);
   const pager = <Pager total={total} size={req.size} page={req.page} href={(patch) => urlWith(BASE, keep, patch)} />;
 
+  // A user's access and grant forms, built once for the table (desktop) and the card (phones).
+  const accessForm = (u: U, phone = false) => (
+    <form action={access} className={phone ? 'flex-1' : 'mt-1.5'}>
+      <input type="hidden" name="user_id" value={u.id} /><input type="hidden" name="back" value={back} />
+      {u.ads_access_status !== 'approved'
+        ? <Submit name="status" value="approved" className={`btn-success${phone ? ' w-full' : ''}`}>Approve access</Submit>
+        : <Submit name="status" value="rejected" className={`btn-danger${phone ? ' w-full' : ''}`} confirm="Revoke full access?">Revoke access</Submit>}
+    </form>
+  );
+  const grantForm = (u: U, phone = false) => (
+    <details className={phone ? 'group w-full' : 'group'}>
+      <summary className={`btn-ghost cursor-pointer list-none [&::-webkit-details-marker]:hidden${phone ? ' w-full' : ''}`}>Grant…</summary>
+      <form action={grant} className={`mt-2 grid ${phone ? 'w-full' : 'w-52'} grid-cols-[minmax(0,1fr)_auto] gap-1.5 rounded-lg border border-line bg-bg p-2`}>
+      <input type="hidden" name="user_id" value={u.id} /><input type="hidden" name="back" value={back} />
+      <select name="plan_id" className="input col-span-2" aria-label="Plan">{(plans ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+      <label className="flex min-w-0 items-center gap-1.5 text-xs text-muted"><input name="days" type="number" min={1} max={3660} defaultValue={30} className="input tabular-nums" aria-label="Days" /> days</label>
+      <Submit className="btn-primary" confirm="Grant premium to this user?">Grant</Submit>
+    </form></details>
+  );
+  const canAccess = (u: U) => u.source === 'organic' && !u.is_guest;
+
   return (
     <>
       <PageHeader title="Users" subtitle="App users, where they came from, their plans and their access." />
@@ -119,7 +140,19 @@ export default async function Users({ searchParams }: { searchParams: Promise<SP
             <CardHeader className="mb-3"
               title={<>Subscribers now: <span className="tabular-nums">{count(stats.active_subscribers)}</span><span className="text-sm font-normal text-muted">of {count(stats.all_users)} users</span></>}
               action={<Link href={urlWith(BASE, { filter: 'premium' })} className="text-sm font-medium text-accent hover:underline">See subscribers →</Link>} />
-            <div className="-mx-5 overflow-x-auto border-t border-line">
+            <ul className="-mx-5 divide-y divide-line border-t border-line md:hidden">{(stats.by_plan ?? []).map((p) => (
+              <li key={p.plan} className="px-5 py-3">
+                <p className="text-sm font-medium text-ink">{p.plan} {p.price_inr != null && <span className="ml-1 text-xs font-normal text-muted">₹{p.price_inr}</span>}</p>
+                <dl className="mt-1 grid grid-cols-3 gap-2 text-xs">
+                  <div><dt className="text-muted">Active now</dt><dd className="font-semibold tabular-nums text-ink">{count(p.active_now)}</dd></div>
+                  <div><dt className="text-muted">Sold</dt><dd className="font-semibold tabular-nums text-ink">{count(p.sold)}</dd></div>
+                  <div><dt className="text-muted">Revenue</dt><dd className="font-semibold tabular-nums text-ink">{paise(p.revenue_paise)}</dd></div>
+                </dl>
+              </li>))}
+              {!stats.by_plan?.length && <li className="px-5 py-3 text-sm text-muted">No plans yet.</li>}
+              <li className="px-5 py-2 text-[11px] text-muted">Sold and revenue: {range}</li>
+            </ul>
+            <div className="-mx-5 hidden overflow-x-auto border-t border-line md:block">
               <table className="table min-w-[480px]">
                 <thead><tr><th>Plan</th><th className="text-right">Active now</th><th className="text-right">Sold ({range})</th><th className="text-right">Revenue ({range})</th></tr></thead>
                 <tbody>{(stats.by_plan ?? []).map((p) => (
@@ -154,9 +187,9 @@ export default async function Users({ searchParams }: { searchParams: Promise<SP
                 <p className="text-xs text-muted"><span className="md:hidden">Joined </span>{dateTime(u.created_at)}</p>
                 <form action={access} className="flex flex-wrap gap-2 md:justify-end">
                   <input type="hidden" name="user_id" value={u.id} /><input type="hidden" name="back" value={accessBack} />
-                  {accessTab !== 'approved' && <Submit name="status" value="approved" className="btn-success">Approve</Submit>}
-                  {accessTab === 'pending' && <Submit name="status" value="rejected" className="btn-danger" confirm="Reject full access for this user?">Reject</Submit>}
-                  {accessTab === 'approved' && <Submit name="status" value="rejected" className="btn-danger" confirm="Revoke full access for this user?">Revoke</Submit>}
+                  {accessTab !== 'approved' && <Submit name="status" value="approved" className="btn-success max-md:flex-1">Approve</Submit>}
+                  {accessTab === 'pending' && <Submit name="status" value="rejected" className="btn-danger max-md:flex-1" confirm="Reject full access for this user?">Reject</Submit>}
+                  {accessTab === 'approved' && <Submit name="status" value="rejected" className="btn-danger max-md:flex-1" confirm="Revoke full access for this user?">Revoke</Submit>}
                 </form>
               </li>))}</ul>
           </div>)}
@@ -177,7 +210,21 @@ export default async function Users({ searchParams }: { searchParams: Promise<SP
       {!users.length ? <Empty icon="♙" title="No users found">Change the search or filters, or pick a longer date range.</Empty> : (
         <>
           {pager}
-          <Table className="min-w-[960px]">
+          <Table className="min-w-[960px]" cards={users.map((u) => (
+            <RowCard key={u.id} title={u.is_guest ? 'Guest' : u.display_name ?? '—'} sub={<span className="break-all">{u.email ?? u.id.slice(0, 8)}</span>}
+              aside={u.plan_name ? <Badge tone="amber">{u.plan_name}</Badge> : <span className="text-xs text-muted">Free</span>}
+              badges={<><SourceBadge source={u.source} />{u.source === 'ads' ? <Badge tone="purple">Full (ads)</Badge> : <AccessBadge status={u.ads_access_status} />}</>}
+              actions={<div className="flex flex-wrap gap-2">{canAccess(u) && accessForm(u, true)}
+                {u.is_guest ? <p className="text-xs text-muted">Grant premium: must log in first</p> : grantForm(u, true)}</div>}>
+              {u.plan_name && <RowField label="Plan until"><span className="text-xs">{date(u.plan_ends_at)}</span></RowField>}
+              {u.campaign && <RowField label="Campaign"><span className="text-xs">{u.campaign}</span></RowField>}
+              {hasMoney && <RowField label="Paid">{u.spent_paise ? <><b className="tabular-nums">{paise(u.spent_paise)}</b>{' '}
+                <Link href={`/control-7x2k/payments?f=all&user=${u.id}`} className="text-xs text-accent underline">{count(u.purchases)} purchase{u.purchases === 1 ? '' : 's'}</Link>
+                {u.last_purchase_at && <span className="block text-xs text-muted">last {date(u.last_purchase_at)}</span>}</> : <span className="text-xs text-muted">—</span>}</RowField>}
+              {hasBytes && <RowField label="Storage"><span className="text-xs tabular-nums">{bytes(u.used_bytes)}</span></RowField>}
+              <RowField label="Joined"><span className="text-xs">{dateTime(u.created_at)}</span></RowField>
+            </RowCard>
+          ))}>
             <thead><tr><th>User</th><th>Source</th><th>Plan</th>{hasMoney && <th className="text-right">Paid</th>}<th>Access</th>{hasBytes && <th className="text-right">Storage</th>}<th>Joined</th><th>Grant premium</th></tr></thead>
             <tbody>
               {users.map((u) => (
@@ -191,26 +238,12 @@ export default async function Users({ searchParams }: { searchParams: Promise<SP
                     {u.last_purchase_at && <p className="text-xs text-muted">last {date(u.last_purchase_at)}</p>}</> : <span className="text-xs text-muted">—</span>}</td>}
                   <td>
                     {u.source === 'ads' ? <Badge tone="purple">Full (ads)</Badge> : <AccessBadge status={u.ads_access_status} />}
-                    {u.source === 'organic' && !u.is_guest && (
-                      <form action={access} className="mt-1.5">
-                        <input type="hidden" name="user_id" value={u.id} /><input type="hidden" name="back" value={back} />
-                        {u.ads_access_status !== 'approved'
-                          ? <Submit name="status" value="approved" className="btn-success">Approve access</Submit>
-                          : <Submit name="status" value="rejected" className="btn-danger" confirm="Revoke full access?">Revoke access</Submit>}
-                      </form>)}
+                    {canAccess(u) && accessForm(u)}
                   </td>
                   {hasBytes && <td className="whitespace-nowrap text-right text-xs tabular-nums">{bytes(u.used_bytes)}</td>}
                   <td className="whitespace-nowrap text-xs text-muted">{dateTime(u.created_at)}</td>
                   <td>
-                    {u.is_guest ? <span className="text-xs text-muted">Must log in first</span> : (
-                      <details className="group">
-                        <summary className="btn-ghost cursor-pointer list-none [&::-webkit-details-marker]:hidden">Grant…</summary>
-                        <form action={grant} className="mt-2 grid w-52 grid-cols-[minmax(0,1fr)_auto] gap-1.5 rounded-lg border border-line bg-bg p-2">
-                        <input type="hidden" name="user_id" value={u.id} /><input type="hidden" name="back" value={back} />
-                        <select name="plan_id" className="input col-span-2" aria-label="Plan">{(plans ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
-                        <label className="flex min-w-0 items-center gap-1.5 text-xs text-muted"><input name="days" type="number" min={1} max={3660} defaultValue={30} className="input tabular-nums" aria-label="Days" /> days</label>
-                        <Submit className="btn-primary" confirm="Grant premium to this user?">Grant</Submit>
-                      </form></details>)}
+                    {u.is_guest ? <span className="text-xs text-muted">Must log in first</span> : grantForm(u)}
                   </td>
                 </tr>
               ))}

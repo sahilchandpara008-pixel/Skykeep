@@ -4,7 +4,7 @@ import { count, date, paise, rupees } from '@/lib/format';
 import { dayEnd, dayStart, isDate, rangeLabel } from '@/lib/dates';
 import { isMissing, MISSING_NOTE } from '@/lib/rpc';
 import { DateFields, DatePresets, Note } from '@/components/report';
-import { Attention, Card, CardHeader, Empty, PageHeader, SectionTitle, SourceBadge, Stat, Table } from '@/components/admin';
+import { Attention, Card, CardHeader, Empty, PageHeader, RowCard, RowField, SectionTitle, SourceBadge, Stat, Table } from '@/components/admin';
 
 const BASE = '/control-7x2k';
 type Day = { day: string; installs_ads: number; installs_organic: number; purchases: number; revenue_paise: number | null };
@@ -29,7 +29,7 @@ function DailyChart({ days, money }: { days: Day[]; money: boolean }) {
   const max = Math.max(1, ...days.map((d) => n(d.installs_ads) + n(d.installs_organic)));
   return (
     <div>
-      <div className="flex h-40 items-end gap-[3px] pt-2" role="img" aria-label="Installs per day, ads and organic">
+      <div className={`flex h-40 items-end gap-[3px] pt-2 ${days.length > 60 ? 'max-md:gap-0' : days.length > 31 ? 'max-md:gap-px' : ''}`} role="img" aria-label="Installs per day, ads and organic">
         {days.map((d) => {
           const ads = n(d.installs_ads), org = n(d.installs_organic);
           return (
@@ -49,7 +49,7 @@ function DailyChart({ days, money }: { days: Day[]; money: boolean }) {
         <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-accent-2" /> From ads</span>
         <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-accent" /> Organic</span>
         <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-emerald-600" /> Day with a sale</span>
-        <span>Hover a bar for numbers</span>
+        <span className="hidden md:inline">Hover a bar for numbers</span>
       </div>
     </div>
   );
@@ -151,9 +151,9 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           <DatePresets from={from} to={to} href={dashUrl} />
           <p className="mt-2 text-xs text-muted">Showing <b className="text-ink">{label}</b> · India time</p>
         </div>
-        <form className="flex flex-wrap items-end gap-2">
+        <form className="filter-bar grid w-full grid-cols-2 items-end gap-2 md:flex md:w-auto md:flex-wrap">
           <DateFields from={from} to={to} />
-          <button className="btn-primary">Apply</button>
+          <button className="btn-primary col-span-2">Apply</button>
         </form>
       </div>
       {missing && <Note>Some reports for the chosen dates are not available yet. {MISSING_NOTE}</Note>}
@@ -212,7 +212,13 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       <section className="mt-8">
         <SectionTitle description={`Where installs came from · ${newReport ? label : 'all time'}`}>Installs by source and campaign</SectionTitle>
         {!report.length ? <Empty icon="▥" title={`No installs ${newReport ? 'in this range' : 'yet'}`}>Pick a longer date range, or check back after the app is installed.</Empty> : (
-          <Table>
+          <Table cards={report.map((r) => (
+            <RowCard key={r.source + r.campaign} title={r.campaign || <span className="font-normal text-muted">No campaign</span>} aside={<><p className="font-semibold tabular-nums text-ink">{count(r.installs)}</p><p className="text-xs text-muted">installs</p></>}
+              badges={<SourceBadge source={r.source} />}>
+              {newReport && <><RowField label="Logged in"><span className="tabular-nums">{count(r.registrations)}</span></RowField>
+                <RowField label="Buyers"><span className="tabular-nums">{count(r.buyers)}</span></RowField></>}
+            </RowCard>
+          ))}>
             <thead><tr><th>Source</th><th>Campaign</th><th className="text-right">Installs</th>
               {newReport && <><th className="text-right">Logged in</th><th className="text-right">Buyers</th></>}</tr></thead>
             <tbody>

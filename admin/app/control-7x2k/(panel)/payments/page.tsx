@@ -5,7 +5,7 @@ import { count, dateTime, paise, rupees } from '@/lib/format';
 import { dayEnd, dayStart, isDate } from '@/lib/dates';
 import { isMissing } from '@/lib/rpc';
 import { DateFields, DatePresets, Note, Pager, pageParams, urlWith } from '@/components/report';
-import { Badge, Card, CardHeader, Empty, FilterBar, FilterField, PageHeader, SectionTitle, SegmentTabs, Stat, Table, sentence, type Tone } from '@/components/admin';
+import { Badge, Card, CardHeader, Empty, FilterBar, FilterField, PageHeader, RowCard, RowField, SectionTitle, SegmentTabs, Stat, Table, sentence, type Tone } from '@/components/admin';
 import { clearUpi, orderAction, savePaymentMode, saveUpi } from './actions';
 import { BASE, BuyersView, FunnelView, PlansView, type SP } from './views';
 
@@ -119,6 +119,39 @@ export default async function Payments({ searchParams }: { searchParams: Promise
   const eventsFor = (id: string) => ((events ?? []) as OrderEvent[]).filter((e) => e.order_id === id);
 
   const open = (st: string) => ['pending', 'submitted', 'review', 'failed', 'expired'].includes(st);
+  const toCheck = (o: Order) => ['review', 'submitted'].includes(o.status);
+
+  // One order's buttons, built once for the table (desktop) and the card (phones) so both send exactly the same form.
+  const orderForm = (o: Order, phone = false) => {
+    const wide = phone ? ' flex-1' : '';
+    return (
+      <form action={orderAction} className={phone ? 'flex flex-wrap gap-2' : 'flex flex-wrap items-start gap-1'}>
+        <input type="hidden" name="id" value={o.id} /><input type="hidden" name="f" value={f} /><input type="hidden" name="back" value={back} />
+        {open(o.status) && <>
+          {['review', 'submitted', 'expired'].includes(o.status) && (o.utr || o.txn_id) && <Submit name="op" value="approve" className={`btn-success${wide}`} confirm={`Approve ${o.reference} (${paise(o.amount_paise)}, UTR ${o.utr ?? o.txn_id})? Check it is in your bank first.`}>Approve</Submit>}
+          <Submit name="op" value="reject" className={`btn-danger${wide}`} confirm={`Reject ${o.reference}?`}>Reject</Submit>
+          <details className="w-full">
+            <summary className={`inline-flex cursor-pointer list-none items-center whitespace-nowrap rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 [&::-webkit-details-marker]:hidden${phone ? ' min-h-10 w-full justify-center' : ''}`}>Mark as paid…</summary>
+            <div className={`mt-2 flex ${phone ? 'w-full' : 'w-56'} flex-col gap-2 rounded-lg border border-line bg-bg p-2`}>
+              <input name="utr" className="input" placeholder="12-digit UTR" pattern="[0-9]{12}" aria-label="UTR" />
+              <input name="amount" className="input" inputMode="decimal" placeholder={`₹ received (${o.amount_paise / 100})`} aria-label="Amount received" />
+              <Submit name="op" value="mark_paid" className="btn-success" confirm={`Mark ${o.reference} as paid? Only if the UTR and amount are in your bank.`}>Mark paid</Submit>
+            </div>
+          </details>
+        </>}
+        {o.status === 'paid' && <>
+          {!o.bank_verified && <Submit name="op" value="bank" className={`btn-ghost${wide}`}>Bank verified</Submit>}
+          <Submit name="op" value="revoke" className={`btn-danger${wide}`} confirm={`Revoke ${o.reference}? The user's plan ends now.`}>Revoke</Submit>
+        </>}
+      </form>
+    );
+  };
+  const orderDetails = (o: Order, phone = false) => (
+    <details className={phone ? 'text-xs' : 'mt-1 text-xs'}><summary className={`cursor-pointer font-medium text-accent${phone ? ' py-1 text-sm' : ''}`}>Details</summary>
+      {o.raw_response && <pre className={`${phone ? '' : 'max-w-xs '}whitespace-pre-wrap break-all`}>{o.raw_response}</pre>}{o.admin_note && <p>Note: {o.admin_note}</p>}
+      <ul className="mt-1 space-y-0.5">{eventsFor(o.id).map((e, i) => (
+        <li key={i}>{dateTime(e.created_at)}: {e.old_status ?? 'new'} → <b>{e.new_status}</b>{e.note ? ` (${e.note})` : ''}</li>))}</ul></details>
+  );
 
   return (
     <>
@@ -173,7 +206,22 @@ export default async function Payments({ searchParams }: { searchParams: Promise
       {!list.length ? <Empty icon="₹" title="No orders here">{f === 'review' ? 'Nothing is waiting to be checked. New payments with a UTR or a UPI answer show up here.' : 'Change the filter or the dates.'}</Empty> : (
         <>
           {pager}
-          <Table className="min-w-[980px]">
+          <Table className="min-w-[980px]" cards={list.map((o) => (
+            <RowCard key={o.id} className={toCheck(o) ? 'border-amber-200 bg-amber-50/60' : ''}
+              title={<span className="tabular-nums">{paise(o.amount_paise)} <span className="font-normal text-muted">· {o.plan_name}</span></span>}
+              sub={<span className="break-all">{o.email ?? 'Deleted user'}</span>}
+              aside={<div className="flex flex-col items-end gap-1"><Badge tone={STATUS_TONE[o.status] ?? 'gray'}>{sentence(o.status)}</Badge>{o.bank_verified && <Badge tone="green">Bank ✓</Badge>}</div>}
+              badges={!!o.user_purchases && o.user_purchases > 1 ? <Link href={urlWith(BASE, { view: 'buyers', q: o.email ?? undefined })}><Badge tone="purple">Repeat · {o.user_purchases} purchases</Badge></Link> : undefined}
+              actions={(open(o.status) || o.status === 'paid') ? orderForm(o, true) : undefined}>
+              <RowField label="Order"><span className="font-mono text-xs font-semibold">{o.reference}</span></RowField>
+              <RowField label="Created"><span className="text-xs">{dateTime(o.created_at)}</span></RowField>
+              {o.upi_id_used && <RowField label="Paid to"><span className="break-all text-xs">{o.upi_id_used}</span></RowField>}
+              <RowField label="UTR"><span className="break-all font-mono text-xs">{o.utr ?? o.txn_id ?? '—'}</span>
+                {o.utr && o.utr_source && <span className="block text-xs text-muted">{SOURCE[o.utr_source] ?? o.utr_source}</span>}</RowField>
+              {shotUrl.get(o.id) && <RowField label="Proof"><a href={shotUrl.get(o.id)} target="_blank" rel="noopener noreferrer" className="inline-block py-1 text-sm text-accent underline">Screenshot</a></RowField>}
+              {(o.raw_response || o.admin_note || eventsFor(o.id).length > 0) && <div>{orderDetails(o, true)}</div>}
+            </RowCard>
+          ))}>
             <thead><tr><th>Order</th><th>User</th><th className="text-right">Amount · plan</th><th>Status</th><th>UTR / proof</th><th>Action</th></tr></thead>
             <tbody>
               {list.map((o) => (
@@ -185,33 +233,12 @@ export default async function Payments({ searchParams }: { searchParams: Promise
                     {!!o.user_purchases && o.user_purchases > 1 && <Link href={urlWith(BASE, { view: 'buyers', q: o.email ?? undefined })} className="mt-1 inline-block"><Badge tone="purple">Repeat · {o.user_purchases} purchases</Badge></Link>}</td>
                   <td className="text-right"><p className="whitespace-nowrap font-semibold tabular-nums text-ink">{paise(o.amount_paise)}</p><p className="text-xs text-muted">{o.plan_name}</p></td>
                   <td><div className="flex flex-wrap gap-1"><Badge tone={STATUS_TONE[o.status] ?? 'gray'}>{sentence(o.status)}</Badge>{o.bank_verified && <Badge tone="green">Bank ✓</Badge>}</div>
-                    <details className="mt-1 text-xs"><summary className="cursor-pointer font-medium text-accent">Details</summary>
-                      {o.raw_response && <pre className="max-w-xs whitespace-pre-wrap break-all">{o.raw_response}</pre>}{o.admin_note && <p>Note: {o.admin_note}</p>}
-                      <ul className="mt-1 space-y-0.5">{eventsFor(o.id).map((e, i) => (
-                        <li key={i}>{dateTime(e.created_at)}: {e.old_status ?? 'new'} → <b>{e.new_status}</b>{e.note ? ` (${e.note})` : ''}</li>))}</ul></details></td>
+                    {orderDetails(o)}</td>
                   <td className="text-xs"><span className="font-mono">{o.utr ?? o.txn_id ?? '—'}</span>
                     {o.utr && o.utr_source && <span className="block text-muted">{SOURCE[o.utr_source] ?? o.utr_source}</span>}
                     {shotUrl.get(o.id) && <a href={shotUrl.get(o.id)} target="_blank" rel="noopener noreferrer" className="block text-accent underline">Screenshot</a>}</td>
                   <td className="min-w-48">
-                    <form action={orderAction} className="flex flex-wrap items-start gap-1">
-                      <input type="hidden" name="id" value={o.id} /><input type="hidden" name="f" value={f} /><input type="hidden" name="back" value={back} />
-                      {open(o.status) && <>
-                        {['review', 'submitted', 'expired'].includes(o.status) && (o.utr || o.txn_id) && <Submit name="op" value="approve" className="btn-success" confirm={`Approve ${o.reference} (${paise(o.amount_paise)}, UTR ${o.utr ?? o.txn_id})? Check it is in your bank first.`}>Approve</Submit>}
-                        <Submit name="op" value="reject" className="btn-danger" confirm={`Reject ${o.reference}?`}>Reject</Submit>
-                        <details className="w-full">
-                          <summary className="inline-flex cursor-pointer list-none items-center whitespace-nowrap rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 [&::-webkit-details-marker]:hidden">Mark as paid…</summary>
-                          <div className="mt-2 flex w-56 flex-col gap-2 rounded-lg border border-line bg-bg p-2">
-                            <input name="utr" className="input" placeholder="12-digit UTR" pattern="[0-9]{12}" aria-label="UTR" />
-                            <input name="amount" className="input" inputMode="decimal" placeholder={`₹ received (${o.amount_paise / 100})`} aria-label="Amount received" />
-                            <Submit name="op" value="mark_paid" className="btn-success" confirm={`Mark ${o.reference} as paid? Only if the UTR and amount are in your bank.`}>Mark paid</Submit>
-                          </div>
-                        </details>
-                      </>}
-                      {o.status === 'paid' && <>
-                        {!o.bank_verified && <Submit name="op" value="bank" className="btn-ghost">Bank verified</Submit>}
-                        <Submit name="op" value="revoke" className="btn-danger" confirm={`Revoke ${o.reference}? The user's plan ends now.`}>Revoke</Submit>
-                      </>}
-                    </form>
+                    {orderForm(o)}
                   </td>
                 </tr>
               ))}
@@ -255,7 +282,14 @@ export default async function Payments({ searchParams }: { searchParams: Promise
             bank&apos;s amount and UTR match an order (or the amount matches exactly one open order). Anything unclear stays under <b className="text-ink">To verify</b>.</>} />
         <p className="mb-3 break-all rounded-lg bg-bg p-2 font-mono text-xs">{smsUrl}?key=YOUR_BANK_SMS_KEY</p>
         {!credits?.length ? <Empty icon="✉" title="No bank SMS yet">Set it up with docs/payments.md › Automatic verification.</Empty> : (
-          <Table>
+          <Table cards={credits.map((c: { id: number; received_at: string; amount_paise: number; utr: string | null; reference: string | null; order_status: string | null; note: string | null }) => (
+            <RowCard key={c.id} title={<span className="tabular-nums">{paise(c.amount_paise)}</span>} sub={dateTime(c.received_at)}
+              aside={c.order_status ? <Badge tone={STATUS_TONE[c.order_status] ?? 'gray'}>{sentence(c.order_status)}</Badge> : undefined}>
+              <RowField label="UTR"><span className="break-all font-mono text-xs">{c.utr ?? '—'}</span></RowField>
+              <RowField label="Matched order"><span className="font-mono text-xs">{c.reference ?? '—'}</span></RowField>
+              {c.note && <RowField label="Result"><span className="text-xs">{c.note}</span></RowField>}
+            </RowCard>
+          ))}>
             <thead><tr><th>Received</th><th className="text-right">Amount</th><th>UTR</th><th>Matched order</th><th>Result</th></tr></thead>
             <tbody>
               {credits.map((c: { id: number; received_at: string; amount_paise: number; utr: string | null; reference: string | null; order_status: string | null; note: string | null }) => (
@@ -291,7 +325,12 @@ export default async function Payments({ searchParams }: { searchParams: Promise
       <section className="mt-6">
         <SectionTitle description="Changes to payment and plan settings, newest first.">Change history</SectionTitle>
         {!audit?.length ? <Empty icon="↺">No changes yet.</Empty> : (
-          <Table><thead><tr><th>When</th><th>What</th><th>Field</th><th>Old → New</th></tr></thead>
+          <Table cards={audit.map((a) => (
+            <RowCard key={a.id} title={a.field} sub={<>{a.table_name} {a.row_ref && a.row_ref !== 'true' ? `(${a.row_ref})` : ''} · {dateTime(a.changed_at)}</>}>
+              <RowField label="Old"><span className="break-all text-xs">{a.old_value ?? '∅'}</span></RowField>
+              <RowField label="New"><b className="break-all text-xs">{a.new_value ?? '∅'}</b></RowField>
+            </RowCard>
+          ))}><thead><tr><th>When</th><th>What</th><th>Field</th><th>Old → New</th></tr></thead>
             <tbody>{audit.map((a) => (
               <tr key={a.id}><td className="whitespace-nowrap text-xs">{dateTime(a.changed_at)}</td><td className="text-xs">{a.table_name} {a.row_ref && a.row_ref !== 'true' ? `(${a.row_ref})` : ''}</td>
                 <td className="text-xs">{a.field}</td><td className="break-all text-xs">{a.old_value ?? '∅'} → <b>{a.new_value ?? '∅'}</b></td></tr>))}</tbody></Table>

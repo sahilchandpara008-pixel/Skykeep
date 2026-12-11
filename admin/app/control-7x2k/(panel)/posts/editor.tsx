@@ -167,8 +167,8 @@ export function PostEditor({ channels, post, defaultChannel }: { channels: { id:
         {progress && <p className="mt-2 text-xs text-muted" aria-live="polite">Uploading {progress}</p>}
       </section>
 
-      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-white p-4 shadow-sm">
-        <button className="btn-primary" disabled={busy || !title || !!progress} onClick={save}>{busy ? 'Saving…' : post ? 'Save post' : 'Create post'}</button>
+      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-white p-4 shadow-sm max-md:sticky max-md:bottom-2 max-md:z-10 max-md:shadow-lg">
+        <button className="btn-primary max-md:flex-1" disabled={busy || !title || !!progress} onClick={save}>{busy ? 'Saving…' : post ? 'Save post' : 'Create post'}</button>
         <button className="btn-ghost" onClick={() => router.push('/control-7x2k/posts')}>Close</button>
         {!title && <span className="text-xs text-muted">Add a title to save.</span>}
       </div>

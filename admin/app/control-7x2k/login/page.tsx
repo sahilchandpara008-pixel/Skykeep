@@ -35,7 +35,7 @@ export default function Login() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center px-4 py-10">
+    <main className="admin-ui flex min-h-screen items-center justify-center px-4 py-10">
       <div className="w-full max-w-sm">
         <div className="mb-7 text-center">
           <span className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-2xl bg-accent text-lg font-bold text-white">{SHORT_CODE}</span>
@@ -52,7 +52,7 @@ export default function Login() {
           <div className="flex flex-col gap-1.5">
             <div className="flex items-baseline justify-between gap-2">
               <label className="text-sm font-medium text-slate-700" htmlFor="password">Password</label>
-              <button type="button" onClick={forgot} disabled={busy} className="text-xs font-medium text-accent hover:underline">Forgot password?</button>
+              <button type="button" onClick={forgot} disabled={busy} className="text-xs font-medium text-accent hover:underline max-md:-my-3 max-md:py-3">Forgot password?</button>
             </div>
             <PasswordInput id="password" autoComplete="current-password" placeholder="Your password" required value={password} onChange={(e) => setPassword(e.target.value)} />
           </div>

@@ -5,7 +5,7 @@ import { count, dateTime } from '@/lib/format';
 import { ADS_APK_URL, APK_URL, APP_NAME, SITE_URL } from '@/lib/site';
 import { ApkUpload } from '@/components/apk-upload';
 import { MISSING_NOTE } from '@/lib/rpc';
-import { Badge, Card, CardHeader, Empty, PageHeader, SectionTitle, StatusBadge, Table } from '@/components/admin';
+import { Badge, Card, CardHeader, Empty, PageHeader, RowCard, SectionTitle, StatusBadge, Table } from '@/components/admin';
 
 const BACK = '/control-7x2k/meta';
 
@@ -64,6 +64,7 @@ const LABEL: Record<string, string> = {
   CompleteRegistration: 'Created an account', InitiateCheckout: 'Started a payment', Purchase: 'Bank-verified paid plan (INR)',
 };
 const STATUSES = ['queued', 'sent', 'failed', 'skipped'] as const;
+const sentenceCase = (v: string) => v[0].toUpperCase() + v.slice(1);
 
 export default async function Meta() {
   await requireAdmin(true);
@@ -185,7 +186,17 @@ export default async function Meta() {
       <section className="mt-8">
         <SectionTitle className="mb-3" description="Last 30 days, per event">Event status</SectionTitle>
         {!names.length ? <Empty icon="◎" title="No events yet">They appear once sending is on and someone uses the app or the website.</Empty> : (
-          <Table className="sm:min-w-[640px]">
+          <Table className="sm:min-w-[640px]" cards={names.map((n) => (
+            <RowCard key={n} title={n} sub={LABEL[n] ?? n}>
+              <div className="grid grid-cols-4 gap-2 text-xs">
+                {STATUSES.map((s) => {
+                  const c = events.filter((e) => e.event_name === n && e.status === s).length;
+                  return <div key={s}><p className="text-muted">{s === 'queued' ? 'Waiting' : sentenceCase(s)}</p>
+                    <p className={`font-semibold tabular-nums ${s === 'failed' && c ? 'text-red-700' : 'text-ink'}`}>{count(c)}</p></div>;
+                })}
+              </div>
+            </RowCard>
+          ))}>
             <thead><tr><th>Event</th><th className="hidden sm:table-cell">What it means</th>{STATUSES.map((s) => <th key={s} className="text-right">{s === 'queued' ? 'Waiting' : s}</th>)}</tr></thead>
             <tbody>
               {names.map((n) => (
@@ -205,7 +216,11 @@ export default async function Meta() {
       {problems.length > 0 && (
         <section className="mt-8">
           <SectionTitle className="mb-3" description="The last 10 events Meta did not accept">Latest problems</SectionTitle>
-          <Table className="min-w-[560px]">
+          <Table className="min-w-[560px]" cards={problems.map((e, i) => (
+            <RowCard key={i} title={e.event_name} sub={dateTime(e.created_at)} aside={<StatusBadge status={e.status} />}>
+              <p className="break-words text-xs text-red-700">{e.last_error}</p>
+            </RowCard>
+          ))}>
             <thead><tr><th>Time</th><th>Event</th><th>Status</th><th>Problem</th></tr></thead>
             <tbody>{problems.map((e, i) => (
               <tr key={i}><td className="whitespace-nowrap text-xs text-muted">{dateTime(e.created_at)}</td><td>{e.event_name}</td><td><StatusBadge status={e.status} /></td><td className="text-xs text-red-700">{e.last_error}</td></tr>
