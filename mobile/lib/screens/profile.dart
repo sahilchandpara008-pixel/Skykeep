@@ -12,6 +12,7 @@ import 'home.dart' show HomeShellState;
 import 'checkout.dart';
 import 'login_sheet.dart';
 import 'measurement_preferences.dart';
+import 'policies.dart';
 import 'premium.dart';
 
 /// Round avatar in the top-right corner of every tab → opens the Profile page.
@@ -207,8 +208,17 @@ class AccountCard extends StatelessWidget {
             style: const TextStyle(fontSize: 24, color: C.primary, fontWeight: FontWeight.w700))),
         const SizedBox(width: 12),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(isGuest ? 'Guest' : nonEmpty(status.displayName) ?? email ?? 'Your account', maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+          Row(children: [
+            Flexible(child: Text(isGuest ? 'Guest' : nonEmpty(status.displayName) ?? email ?? 'Your account', maxLines: 1,
+                overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600))),
+            if (!isGuest)
+              IconButton(
+                tooltip: 'Edit name',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.edit_outlined, size: 18, color: C.primary),
+                onPressed: () => editDisplayName(context, status.displayName ?? ''),
+              ),
+          ]),
           if (!isGuest && email != null) Text(email, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: C.muted)),
           const SizedBox(height: 4),
           Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
@@ -223,6 +233,40 @@ class AccountCard extends StatelessWidget {
       else
         StorageMeter(used: status.usedBytes, quota: status.quotaBytes),
     ])));
+  }
+}
+
+/// Profile › edit name: the name shown on the profile (2–40 characters).
+Future<void> editDisplayName(BuildContext context, String current) async {
+  final app = AppScope.read(context);
+  final c = TextEditingController(text: current);
+  final name = await showDialog<String>(context: context, builder: (d) => StatefulBuilder(builder: (d, setState) {
+    final v = c.text.trim();
+    final ok = v.length >= 2 && v.length <= 40 && v != current.trim();
+    return AlertDialog(
+      title: const Text('Your name'),
+      content: TextField(
+        controller: c,
+        autofocus: true,
+        maxLength: 40,
+        textCapitalization: TextCapitalization.words,
+        decoration: const InputDecoration(labelText: 'Name', hintText: 'How should we call you?'),
+        onChanged: (_) => setState(() {}),
+        onSubmitted: (_) { if (ok) Navigator.pop(d, v); },
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(d), child: const Text('Cancel')),
+        FilledButton(onPressed: ok ? () => Navigator.pop(d, v) : null, child: const Text('Save')),
+      ],
+    );
+  }));
+  if (name == null) return;
+  try {
+    await app.api.updateDisplayName(name);
+    await app.refresh();
+    if (context.mounted) toast(context, 'Name saved');
+  } catch (e) {
+    if (context.mounted) toast(context, friendlyError(e));
   }
 }
 
@@ -249,16 +293,16 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    Widget policy(String title, String path) => Material(
+    Widget policyTile(Policy policy) => Material(
           color: C.surface,
           borderRadius: BorderRadius.circular(18),
           child: InkWell(
             borderRadius: BorderRadius.circular(18),
-            onTap: () => launchUrl(Uri.parse('${Config.websiteUrl}$path'), mode: LaunchMode.externalApplication),
+            onTap: () => openPolicy(context, policy),
             child: Ink(
               decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), border: Border.all(color: C.border)),
               child: Center(child: Padding(padding: const EdgeInsets.all(12),
-                  child: Text(title, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w600)))),
+                  child: Text(policy.title, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w600)))),
             ),
           ),
         );
@@ -268,14 +312,14 @@ class SettingsScreen extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           for (final pair in const [
-            [('Privacy Policy', '/privacy'), ('Terms & Conditions', '/terms')],
-            [('Community Guidelines', '/terms#community'), ('Refund Policy', '/refund')],
+            [Policy.privacy, Policy.terms],
+            [Policy.community, Policy.refund],
           ]) Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: Row(children: [
-              Expanded(child: SizedBox(height: 72, child: policy(pair[0].$1, pair[0].$2))),
+              Expanded(child: SizedBox(height: 72, child: policyTile(pair[0]))),
               const SizedBox(width: 12),
-              Expanded(child: SizedBox(height: 72, child: policy(pair[1].$1, pair[1].$2))),
+              Expanded(child: SizedBox(height: 72, child: policyTile(pair[1]))),
             ]),
           ),
           const SizedBox(height: 8),

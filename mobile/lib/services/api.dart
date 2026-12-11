@@ -24,10 +24,25 @@ class Api {
   bool get isGuest => user == null || user!.isAnonymous;
   Stream<AuthState> get authChanges => db.auth.onAuthStateChange;
 
-  /// First open: anonymous sign-in, then record_install once with the APK referrer.
+  /// First open: anonymous sign-in, then record_install with the APK / Play referrer.
+  ///
+  /// A Play referrer read can fail on the first launch (Play services not ready). That failure is not kept:
+  /// later launches read the referrer again and call record_install again for the same install (up to 20
+  /// launches), so a real ad install is not stuck as organic (the server upgrades the install, like Flixvault's
+  /// referrer retry). Retries run in the background and never delay the app's start.
   Future<void> ensureSession(SharedPreferences prefs) async {
     if (db.auth.currentSession == null) await db.auth.signInAnonymously();
     if (prefs.getBool('install_recorded') == true) return;
+    if ((prefs.getInt('referrer_tries') ?? 0) > 0) {
+      unawaited(recordInstall(prefs).then((_) {}, onError: (Object _) {}));
+      return;
+    }
+    await recordInstall(prefs);
+  }
+
+  static const maxReferrerTries = 20;
+
+  Future<void> recordInstall(SharedPreferences prefs) async {
     final rnd = Random.secure();
     String token(int n) => List.generate(n, (_) => rnd.nextInt(16).toRadixString(16)).join();
     final id = prefs.getString('install_id') ?? token(32);
@@ -37,16 +52,20 @@ class Api {
     // Google Play installs: the Play install referrer (a Meta ad install carries utm_source=apps.facebook.com /
     // utm_source=meta; the server classifies it as ads). Sideloaded APKs: the referrer baked into the ads APK.
     final cached = prefs.getString('install_referrer');
-    final play = cached != null ? Json.from(jsonDecode(cached) as Map) : await readPlayReferrer();
+    var play = cached != null ? Json.from(jsonDecode(cached) as Map) : null;
+    if (play == null || play['status'] == 'not_available') play = await readPlayReferrer();
     await prefs.setString('install_referrer', jsonEncode(play));
     final fromPlay = play['status'] == 'play_ok';
+    final status = fromPlay ? 'play_ok' : Config.apkReferrer.isEmpty ? (play['status'] ?? 'none') : 'apk_define';
     await db.rpc('record_install', params: {
       'p_install_id': id,
-      'p_referrer_status': fromPlay ? 'play_ok' : Config.apkReferrer.isEmpty ? (play['status'] ?? 'none') : 'apk_define',
+      'p_referrer_status': status,
       'p_raw_referrer': fromPlay ? (play['referrer'] ?? '') : Config.apkReferrer,
       'p_install_secret': secret,
     });
-    await prefs.setBool('install_recorded', true);
+    final tries = (prefs.getInt('referrer_tries') ?? 0) + 1;
+    await prefs.setInt('referrer_tries', tries);
+    if (status != 'not_available' || tries >= maxReferrerTries) await prefs.setBool('install_recorded', true);
   }
 
   static const _referrer = MethodChannel('app/install-referrer');
@@ -74,6 +93,38 @@ class Api {
       await db.auth.signUp(email: email, password: password, emailRedirectTo: Config.authCallback);
     }
   }
+
+  /// Supabase Auth settings: is the Google provider turned on? false when offline or unknown.
+  Future<bool> googleEnabled() async {
+    try {
+      final r = await http.get(Uri.parse('${Config.supabaseUrl}/auth/v1/settings'), headers: {'apikey': Config.supabaseKey})
+          .timeout(const Duration(seconds: 8));
+      final ext = (jsonDecode(r.body) as Map)['external'];
+      return ext is Map && ext['google'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Google login in the browser; it comes back through `<package>://login-callback`.
+  /// A guest first tries to add Google to the guest account (same user id: plan, files and channels stay).
+  /// That needs "manual linking" in Supabase Auth; without it, or when the Google account already has a
+  /// SkyKeep account ([linkGuest] false), it is a normal Google sign-in.
+  Future<void> signInWithGoogle({bool linkGuest = true}) async {
+    if (linkGuest && user != null && user!.isAnonymous) {
+      try {
+        await db.auth.linkIdentity(OAuthProvider.google, redirectTo: Config.authCallback,
+            authScreenLaunchMode: LaunchMode.externalApplication);
+        return;
+      } catch (_) {/* falls through to a normal sign-in */}
+    }
+    await db.auth.signInWithOAuth(OAuthProvider.google, redirectTo: Config.authCallback,
+        authScreenLaunchMode: LaunchMode.externalApplication);
+  }
+
+  /// Profile › edit name (profiles.display_name; the user may change only their own name and avatar).
+  Future<void> updateDisplayName(String name) =>
+      db.from('profiles').update({'display_name': name.trim()}).eq('id', user!.id);
 
   Future<void> signIn(String email, String password) => db.auth.signInWithPassword(email: email, password: password);
   Future<void> resetPassword(String email) => db.auth.resetPasswordForEmail(email, redirectTo: Config.authCallback);
@@ -309,11 +360,24 @@ class Api {
     return [for (final id in ids) named[id] ?? {'id': id, 'name': 'Channel no longer available', 'icon_url': null}];
   }
 
-  Future<void> fvReport(String postId, String reason) =>
-      db.from('flixvault_reports').insert({'post_id': postId, 'reason': reason});
+  /// Report a video or a whole channel, with optional details (report_content_in_app → flixvault_reports).
+  /// Older servers without that RPC: a video report is stored without details (a channel report fails).
+  Future<void> fvReport(String? postId, String reason, {String? channelId, String? details}) async {
+    final d = details?.trim() ?? '';
+    try {
+      await db.rpc('report_content_in_app', params: {
+        'p_post_id': postId, 'p_channel_id': channelId, 'p_reason': reason, 'p_details': d.isEmpty ? null : d});
+    } on PostgrestException {
+      if (postId == null) rethrow;
+      await db.from('flixvault_reports').insert({'post_id': postId, 'reason': reason});
+    }
+  }
 
   // ---------- push / measurement (best effort; never block the app) ----------
   Future<void> registerPushToken(String token) => db.rpc('register_push_token', params: {'p_token': token});
+  /// Android's notification setting for this install: allowed | denied (admin's allowed / not allowed numbers).
+  Future<void> recordNotifStatus(String installId, String status) =>
+      db.rpc('record_notif_status', params: {'p_install_id': installId, 'p_status': status});
   Future<void> pushOpened(String messageId) => db.rpc('push_opened', params: {'p_mid': messageId});
   Future<void> setMeasurementPreferences(bool analytics, bool advertising, Json context) => db.rpc('set_measurement_preferences',
       params: {'p_analytics': analytics, 'p_advertising': advertising, 'p_context': context});

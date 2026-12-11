@@ -21,6 +21,7 @@ class AppStatus {
     this.playVerified = false,
     this.playBillingEnabled = false,
     this.freePlanIds = const [],
+    this.recommendedPlanId,
     this.displayName,
     this.avatarUrl,
     this.loaded = false,
@@ -37,6 +38,9 @@ class AppStatus {
   final int usedBytes, quotaBytes;
   final bool freeMode, paidEnabled, paymentsAvailable, plansVisible, playVerified, playBillingEnabled, loaded;
   final List<String> freePlanIds;
+
+  /// The plan the owner marked "Recommended" (admin › Plans): pre-selected, with a MOST POPULAR badge.
+  final String? recommendedPlanId;
 
   bool get isOrganic => source == 'organic';
 
@@ -61,10 +65,17 @@ class AppStatus {
         playVerified: s['play_verified'] as bool? ?? false,
         playBillingEnabled: s['play_billing_enabled'] as bool? ?? false,
         freePlanIds: ((offers?['free_plan_ids'] as List?) ?? const []).map((e) => e.toString()).toList(),
+        recommendedPlanId: recommendedFrom(offers),
         displayName: s['display_name'] as String?,
         avatarUrl: s['avatar_url'] as String?,
         loaded: true,
       );
+}
+
+/// plan_offers' recommended plan: `recommended_plan_id` (uuid), or `recommended` as an id. Older servers: null.
+String? recommendedFrom(Map<String, dynamic>? offers) {
+  final v = offers?['recommended_plan_id'] ?? offers?['recommended'];
+  return v is String && v.isNotEmpty ? v : null;
 }
 
 /// Which Premium experience this build + status should show.

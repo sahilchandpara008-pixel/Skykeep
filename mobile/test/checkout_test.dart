@@ -18,20 +18,39 @@ class _Buy extends StatelessWidget {
       onPressed: () => startPurchase(context, BuyMessage(planId, shown)), child: const Text('buy'))));
 }
 
+/// Taps the buy button and confirms in the "Pay ₹x securely" popup.
+Future<void> _buyAndConfirm(WidgetTester t, String price) async {
+  await t.tap(find.text('buy'));
+  await t.pumpAndSettle();
+  expect(find.text('One-time payment · No auto-renewal'), findsOneWidget);
+  await t.tap(find.text('Pay $price securely'));
+  await t.pumpAndSettle();
+}
+
 void main() {
+  testWidgets('confirm popup before paying: "Not now" opens no UPI app', (t) async {
+    final upi = FakeUpi(const UpiLaunch(response: 'Status=SUCCESS'));
+    await pumpApp(t, FakeApi(), const _Buy(planYearly, 799), upi: upi);
+    await t.tap(find.text('buy'));
+    await t.pumpAndSettle();
+    expect(find.text('Pay ₹799 securely'), findsOneWidget);
+    expect(find.textContaining("Don't pay again"), findsOneWidget);
+    await t.tap(find.text('Not now'));
+    await t.pumpAndSettle();
+    expect(upi.lastUri, isNull);
+  });
+
   testWidgets('price change asks before paying', (t) async {
     final api = FakeApi();
     final upi = FakeUpi(const UpiLaunch(response: 'Status=SUCCESS&txnId=ABC123456&txnRef=SK20261109ABCDEF12'));
     await pumpApp(t, api, const _Buy(planYearly, 699), upi: upi);
-    await t.tap(find.text('buy'));
-    await t.pumpAndSettle();
+    await _buyAndConfirm(t, '₹699');
     expect(find.text('Price updated to ₹799'), findsOneWidget);
     await t.tap(find.text('Cancel'));
     await t.pumpAndSettle();
     expect(upi.lastUri, isNull, reason: 'cancelled before UPI opened');
 
-    await t.tap(find.text('buy'));
-    await t.pumpAndSettle();
+    await _buyAndConfirm(t, '₹699');
     await t.tap(find.text('Pay ₹799'));
     await t.pumpAndSettle();
     expect(upi.lastUri, contains('am=799.00'));
@@ -42,8 +61,7 @@ void main() {
     final api = FakeApi(guest: true, status: statusJson(guest: true))..orderStatusValue = 'paid';
     final upi = FakeUpi(const UpiLaunch(response: 'Status=SUCCESS'));
     await pumpApp(t, api, const _Buy(planYearly, 799), upi: upi);
-    await t.tap(find.text('buy'));
-    await t.pumpAndSettle();
+    await _buyAndConfirm(t, '₹799');
     expect(find.text('Create account'), findsNothing, reason: 'no login sheet');
     expect(upi.lastUri, contains('am=799.00'));
     expect(find.text('Payment successful! Your plan is now active.'), findsOneWidget);
@@ -52,15 +70,13 @@ void main() {
   testWidgets('successful payment shows the success screen', (t) async {
     final api = FakeApi()..orderStatusValue = 'paid';
     await pumpApp(t, api, const _Buy(planYearly, 799), upi: FakeUpi(const UpiLaunch(response: 'Status=SUCCESS')));
-    await t.tap(find.text('buy'));
-    await t.pumpAndSettle();
+    await _buyAndConfirm(t, '₹799');
     expect(find.text('Payment successful! Your plan is now active.'), findsOneWidget);
   });
 
   testWidgets('no UPI app → copy sheet with UPI ID, amount, reference', (t) async {
     await pumpApp(t, FakeApi(), const _Buy(planYearly, 799), upi: FakeUpi(const UpiLaunch(noApp: true)));
-    await t.tap(find.text('buy'));
-    await t.pumpAndSettle();
+    await _buyAndConfirm(t, '₹799');
     expect(find.text('No UPI app found'), findsOneWidget);
     expect(find.text('shop@okaxis'), findsOneWidget);
     expect(find.text('799.00'), findsOneWidget);
@@ -71,8 +87,7 @@ void main() {
   testWidgets('report fails → result kept in queue and retried later', (t) async {
     final api = FakeApi()..reportFails = true;
     final c = await pumpApp(t, api, const _Buy(planYearly, 799), upi: FakeUpi(const UpiLaunch(response: 'Status=FAILURE')));
-    await t.tap(find.text('buy'));
-    await t.pumpAndSettle();
+    await _buyAndConfirm(t, '₹799');
     expect(c.queue.items.single['raw'], 'Status=FAILURE');
     expect(find.text('Waiting for your payment'), findsOneWidget);
     // server back (app resumed later; backoff elapsed)
@@ -97,7 +112,7 @@ void main() {
     await pumpApp(t, FakeApi(freePlanIds: const [planMonthly]), const _Buy(planMonthly, 99), upi: upi);
     await t.tap(find.text('buy'));
     await t.pumpAndSettle();
-    expect(find.text('Plan activated until 9 Dec 2026'), findsOneWidget);
+    expect(find.text('Plan activated until 9 Dec 2027'), findsOneWidget);
     expect(upi.lastUri, isNull);
   });
 
@@ -134,6 +149,15 @@ void main() {
     await pumpApp(t, FakeApi(), Scaffold(body: PaymentStatusView(status: 'expired', onCheck: () {}, onTryAgain: () {}, onIHavePaid: () {})));
     expect(find.text('I have paid'), findsOneWidget);
     expect(find.text('Try again'), findsOneWidget);
+  });
+
+  testWidgets('"Paid but plan not active? Get help" on open payments, not on paid ones', (t) async {
+    await pumpApp(t, FakeApi(), Scaffold(body: PaymentStatusView(status: 'review', reference: 'SK1', utr: '123456789012',
+        onCheck: () {}, onTryAgain: () {})));
+    await t.scrollUntilVisible(find.text('Paid but plan not active? Get help'), 100);
+    expect(find.text('Paid but plan not active? Get help'), findsOneWidget);
+    await pumpApp(t, FakeApi(), Scaffold(body: PaymentStatusView(status: 'paid', reference: 'SK1', onCheck: () {}, onTryAgain: () {})));
+    expect(find.text('Paid but plan not active? Get help'), findsNothing);
   });
 
   testWidgets('UTR sheet: 12 digits required, server error shown, success closes', (t) async {

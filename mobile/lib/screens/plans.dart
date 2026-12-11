@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../app_state.dart';
-import '../config.dart';
 import '../services/api.dart';
 import '../services/premium_web.dart';
 import '../theme.dart';
 import 'checkout.dart';
+import 'policies.dart';
 
 /// "2 Days", "1 Month", "6 Months", "1 Year", "6 Hours".
 String planDuration(Json p) {
@@ -29,6 +28,51 @@ String planUnitPrice(Json p) {
   return '₹${_num(price / days)} / day';
 }
 
+/// Automatic plan labels, worked out from the live plans (like Flixvault): SAVE x% against the shortest plan's
+/// price per day, BEST VALUE for the cheapest per day (with 3+ plans) and MOST POPULAR for the owner's
+/// recommended plan. Free plans get none.
+class PlanDeals {
+  PlanDeals(List<Json> plans, {this.recommendedId, Iterable<String> freeIds = const []}) : _free = freeIds.toSet() {
+    final valid = plans.where((p) => !_free.contains(p['id']) && days(p) > 0 && (p['price_inr'] as num? ?? 0) > 0).toList();
+    if (valid.isEmpty) return;
+    valid.sort((a, b) => days(a).compareTo(days(b)));
+    _base = perDay(valid.first);
+    valid.sort((a, b) => perDay(a).compareTo(perDay(b)));
+    _bestId = valid.length > 2 ? valid.first['id'] as String? : null;
+  }
+
+  final String? recommendedId;
+  final Set<String> _free;
+  double _base = 0;
+  String? _bestId;
+
+  static double days(Json p) {
+    final h = (p['duration_hours'] as num?)?.toDouble();
+    return h != null ? h / 24 : (p['duration_days'] as num? ?? 0).toDouble();
+  }
+
+  static double perDay(Json p) => days(p) > 0 ? (p['price_inr'] as num? ?? 0) / days(p) : double.infinity;
+
+  /// Percent cheaper per day than the shortest plan (0 when not cheaper).
+  int save(Json p) {
+    if (_free.contains(p['id']) || _base <= 0 || !perDay(p).isFinite) return 0;
+    final s = ((1 - perDay(p) / _base) * 100).round();
+    return s > 0 ? s : 0;
+  }
+
+  bool isBest(Json p) => p['id'] != null && p['id'] == _bestId;
+  bool isRecommended(Json p) => p['id'] != null && p['id'] == recommendedId;
+
+  String? badge(Json p) {
+    if (_free.contains(p['id'])) return null;
+    final s = save(p);
+    final off = s >= 5 ? ' · SAVE $s%' : '';
+    if (isRecommended(p)) return 'MOST POPULAR$off';
+    if (isBest(p)) return 'BEST VALUE$off';
+    return s >= 5 ? 'SAVE $s%' : null;
+  }
+}
+
 /// Native plan picker (Premium tab): perks, one row per plan, and a "Get `plan` · ₹`price`" button.
 class PlanPicker extends StatefulWidget {
   const PlanPicker({super.key});
@@ -42,8 +86,9 @@ class _PlanPickerState extends State<PlanPicker> {
 
   static const _defaultPerks = ['2 TB storage', 'Full videos', 'Downloads'];
 
-  String? _defaultId(List<Json> plans) {
+  String? _defaultId(List<Json> plans, String? recommended) {
     if (plans.isEmpty) return null;
+    if (plans.any((p) => p['id'] == recommended)) return recommended;
     final popular = plans.where((p) => (p['badge'] as String? ?? '').toLowerCase() == 'popular');
     return (popular.isNotEmpty ? popular.first : plans[plans.length ~/ 2])['id'] as String;
   }
@@ -65,7 +110,8 @@ class _PlanPickerState extends State<PlanPicker> {
     if (plans.isEmpty) {
       return const Center(child: Padding(padding: EdgeInsets.all(32), child: Text('No plans right now.', style: TextStyle(color: C.muted))));
     }
-    if (!plans.any((p) => p['id'] == _selected)) _selected = _defaultId(plans);
+    if (!plans.any((p) => p['id'] == _selected)) _selected = _defaultId(plans, s.recommendedPlanId);
+    final deals = PlanDeals(plans, recommendedId: s.recommendedPlanId, freeIds: s.freePlanIds);
     final plan = plans.firstWhere((p) => p['id'] == _selected);
     final free = s.freePlanIds.contains(plan['id']);
     final perks = <String>{for (final p in plans) ...((p['perks'] as List?) ?? const []).map((e) => '$e')}.toList();
@@ -94,7 +140,7 @@ class _PlanPickerState extends State<PlanPicker> {
       const Text('Choose your plan', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
       const SizedBox(height: 12),
       for (final p in plans)
-        PlanRow(plan: p, selected: p['id'] == _selected, free: s.freePlanIds.contains(p['id']),
+        PlanRow(plan: p, selected: p['id'] == _selected, free: s.freePlanIds.contains(p['id']), deal: deals.badge(p),
             onTap: () => setState(() => _selected = p['id'] as String)),
       const SizedBox(height: 8),
       GradientButton(
@@ -110,16 +156,19 @@ class _PlanPickerState extends State<PlanPicker> {
 }
 
 class PlanRow extends StatelessWidget {
-  const PlanRow({super.key, required this.plan, required this.selected, required this.onTap, this.free = false});
+  const PlanRow({super.key, required this.plan, required this.selected, required this.onTap, this.free = false, this.deal});
   final Json plan;
   final bool selected, free;
+
+  /// MOST POPULAR / BEST VALUE / SAVE x% (see [PlanDeals]); shown in place of the plan's own badge.
+  final String? deal;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final fg = selected ? Colors.white : C.text;
     final sub = selected ? const Color(0xE6FFFFFF) : C.muted;
-    final badge = plan['badge'] as String?;
+    final badge = deal ?? plan['badge'] as String?;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Semantics(
@@ -171,19 +220,17 @@ class PlanRow extends StatelessWidget {
   }
 }
 
-/// Privacy Policy · Terms & Conditions · Refund Policy (website pages).
+/// Privacy Policy · Terms & Conditions · Refund Policy (read in the app).
 class PolicyLinks extends StatelessWidget {
   const PolicyLinks({super.key});
-  static void open(String path) => launchUrl(Uri.parse('${Config.websiteUrl}$path'), mode: LaunchMode.externalApplication);
   @override
   Widget build(BuildContext context) {
     final style = TextButton.styleFrom(
         minimumSize: const Size(48, 40), padding: const EdgeInsets.symmetric(horizontal: 10),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap, textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600));
     return Wrap(alignment: WrapAlignment.center, children: [
-      TextButton(style: style, onPressed: () => open('/privacy'), child: const Text('Privacy Policy')),
-      TextButton(style: style, onPressed: () => open('/terms'), child: const Text('Terms & Conditions')),
-      TextButton(style: style, onPressed: () => open('/refund'), child: const Text('Refund Policy')),
+      for (final p in const [Policy.privacy, Policy.terms, Policy.refund])
+        TextButton(style: style, onPressed: () => openPolicy(context, p), child: Text(p.title)),
     ]);
   }
 }

@@ -37,6 +37,10 @@ class Config {
   static const firebasePlayAppId = String.fromEnvironment('FIREBASE_PLAY_APP_ID', defaultValue: '1:129670905169:android:8f435e6b69837a002de770');
   static const firebaseAppId = playStore ? firebasePlayAppId : firebaseDirectAppId;
 
+  /// "Continue with Google" (keeps the guest account and its plan/files). Off until the owner turns on the Google
+  /// provider in Supabase Auth: the button shows when --dart-define=GOOGLE_LOGIN=true, or when the server's auth
+  /// settings report Google as enabled (checked at start; offline / not configured = hidden).
+  static const googleLogin = bool.fromEnvironment('GOOGLE_LOGIN');
+
   static const jsChannel = '${appName}App';
-  static const policyVersion = '2026-11';
-}
+  static const policyVersion = '2026-11';}

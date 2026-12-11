@@ -107,8 +107,11 @@ void main() {
     await t.tap(find.text('Report'));
     await t.pumpAndSettle();
     await t.tap(find.text('Spam/scam'));
+    await t.pump();
+    await t.enterText(find.byType(TextField), 'Same clip re-uploaded');
+    await t.tap(find.text('Send report'));
     await t.pumpAndSettle();
-    expect(api.reports, [['p1', 'Spam/scam']]);
+    expect(api.reports, [['p1', 'Spam/scam', 'Same clip re-uploaded']]);
     await t.tap(find.byTooltip('More'));
     await t.pumpAndSettle();
     await t.tap(find.text('Block channel'));

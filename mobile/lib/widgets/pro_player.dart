@@ -21,9 +21,30 @@ String speedLabel(double v) => '${v == v.roundToDouble() ? v.toInt() : v}x';
 /// Seeks by dragging: the full width of the screen is [dragSecondsPerWidth] seconds, like MX Player / VLC.
 const dragSecondsPerWidth = 90.0;
 
+/// Screen brightness of this window (Android, MainActivity.kt "app/screen"); never breaks playback.
+class ScreenBrightness {
+  static const _ch = MethodChannel('app/screen');
+
+  static Future<double> get() async {
+    try {
+      return ((await _ch.invokeMethod<num>('getBrightness')) ?? .5).toDouble().clamp(0.0, 1.0);
+    } catch (_) {
+      return .5;
+    }
+  }
+
+  /// 0…1 for this window; null hands control back to the phone's own setting.
+  static Future<void> set(double? v) async {
+    try {
+      await _ch.invokeMethod<void>('brightness', {'value': v ?? -1.0});
+    } catch (_) {}
+  }
+}
+
 /// Phone-style video player: tap to show controls, swipe sideways to seek, double-tap the sides for ±10 s,
-/// swipe up/down on the right for volume (full screen), hold for 2× speed, speed menu, previous/next,
-/// full screen. With a trailer it plays the trailer first and then continues into the full video.
+/// swipe up/down on the left for brightness and on the right for volume (inline and full screen), mute,
+/// hold for 2× speed, speed menu, previous/next, full screen with a rotate button. With a trailer it plays
+/// the trailer first and then continues into the full video.
 class ProPlayer extends StatefulWidget {
   const ProPlayer({
     super.key,
@@ -79,7 +100,10 @@ class _ProPlayerState extends State<ProPlayer> with WidgetsBindingObserver {
   int _stage = 0;
   bool _failed = false, _opening = false, _controls = true, _fullscreen = false, _ended = false;
   int _autoRetries = 0;
-  double _speed = 1.0, _volume = 1.0;
+  double _speed = 1.0, _volume = 1.0, _volumeBeforeMute = 1.0;
+  double? _brightness; // set once the viewer swiped on the left side
+  bool _swipeBrightness = false;
+  bool _portraitFs = false; // full screen turned to portrait with the rotate button
   Duration? _seekTarget; // while swiping
   String? _hud; // short on-screen message (±10 s, volume, 2x)
   Timer? _hudTimer;
@@ -113,6 +137,7 @@ class _ProPlayerState extends State<ProPlayer> with WidgetsBindingObserver {
     _c?.dispose();
     _ui.dispose();
     if (_fullscreen) _restoreChrome();
+    if (_brightness != null) ScreenBrightness.set(null); // back to the phone's brightness
     super.dispose();
   }
 
@@ -311,6 +336,33 @@ class _ProPlayerState extends State<ProPlayer> with WidgetsBindingObserver {
     _showHud('Volume ${(_volume * 100).round()}%');
   }
 
+  Future<void> _toggleMute() async {
+    if (_volume > 0) {
+      _volumeBeforeMute = _volume;
+      await _setVolume(0);
+    } else {
+      await _setVolume(_volumeBeforeMute > 0 ? _volumeBeforeMute : 1);
+    }
+  }
+
+  // Up/down swipe: left half = brightness, right half = volume.
+  Future<void> _verticalStart(DragStartDetails d, double width) async {
+    _swipeBrightness = d.localPosition.dx < width / 2;
+    if (_swipeBrightness && _brightness == null) _brightness = await ScreenBrightness.get();
+  }
+
+  void _verticalUpdate(DragUpdateDetails d) {
+    final change = -d.delta.dy / 200;
+    if (_swipeBrightness) {
+      final b = ((_brightness ?? .5) + change).clamp(0.02, 1.0);
+      _brightness = b;
+      ScreenBrightness.set(b);
+      _showHud('Brightness ${(b * 100).round()}%');
+    } else {
+      _setVolume(_volume + change);
+    }
+  }
+
   Future<void> _doubleTap(double width) async {
     final x = _doubleTapX;
     if (x < width / 3) {
@@ -327,6 +379,18 @@ class _ProPlayerState extends State<ProPlayer> with WidgetsBindingObserver {
   void _restoreChrome() {
     SystemChrome.setPreferredOrientations(const []);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  }
+
+  /// Full screen: turn between landscape and portrait (for tall videos), whatever the phone is held like.
+  Future<void> _rotate() async {
+    _portraitFs = !_portraitFs;
+    _autoFs = false; // the phone's own turning no longer closes full screen
+    _lastOrientation = _portraitFs ? Orientation.portrait : Orientation.landscape;
+    _suppressAutoUntil = DateTime.now().add(const Duration(milliseconds: 1200));
+    await SystemChrome.setPreferredOrientations(_portraitFs
+        ? const [DeviceOrientation.portraitUp]
+        : const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+    _set(() {});
   }
 
   Future<void> _enterFullscreen({bool auto = false}) async {
@@ -349,7 +413,7 @@ class _ProPlayerState extends State<ProPlayer> with WidgetsBindingObserver {
       ),
     ));
     _restoreChrome();
-    if (mounted) _set(() { _fullscreen = false; _autoFs = false; });
+    if (mounted) _set(() { _fullscreen = false; _autoFs = false; _portraitFs = false; });
   }
 
   Future<void> _exitFullscreen() async {
@@ -394,7 +458,8 @@ class _ProPlayerState extends State<ProPlayer> with WidgetsBindingObserver {
         onHorizontalDragUpdate: _dragUpdate,
         onHorizontalDragEnd: (_) => _dragEnd(),
         onHorizontalDragCancel: _dragEnd,
-        onVerticalDragUpdate: full ? (d) { if (d.localPosition.dx > w / 2) _setVolume(_volume - d.delta.dy / 200); } : null,
+        onVerticalDragStart: (d) => _verticalStart(d, w),
+        onVerticalDragUpdate: _verticalUpdate,
         onLongPressStart: (_) { _speedBeforeHold = _speed; _setSpeed(2.0); },
         onLongPressEnd: (_) => _setSpeed(_speedBeforeHold),
         child: Stack(fit: StackFit.expand, children: [
@@ -417,6 +482,7 @@ class _ProPlayerState extends State<ProPlayer> with WidgetsBindingObserver {
                   child: Text(widget.title!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)))) else const Spacer(),
               if (_onTrailer && widget.trailerKey != null)
                 TextButton(onPressed: _skipTrailer, child: const Text('Skip trailer ›', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700))),
+              if (full) _round(Icons.screen_rotation_rounded, _rotate, size: 24, label: 'Rotate'),
             ])),
             Center(child: Row(mainAxisSize: MainAxisSize.min, children: [
               _round(Icons.skip_previous_rounded, widget.onPrevious, size: 36, label: 'Previous'),
@@ -441,6 +507,8 @@ class _ProPlayerState extends State<ProPlayer> with WidgetsBindingObserver {
                 ),
               )),
               Text(clock(dur), style: const TextStyle(color: Colors.white, fontSize: 12)),
+              _round(_volume == 0 ? Icons.volume_off_rounded : Icons.volume_up_rounded, _toggleMute, size: 24,
+                  label: _volume == 0 ? 'Unmute' : 'Mute'),
               PopupMenuButton<double>(
                 tooltip: 'Playback speed',
                 initialValue: _speed,
