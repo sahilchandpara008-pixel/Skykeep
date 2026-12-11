@@ -5,10 +5,15 @@ functions), never only in the app. Tests: `supabase/tests/003_content_matrix.sql
 
 ## Who is "ads" and who is "organic"
 - Decided **once**, on the first app open, and never changes, not even by an admin.
-- **Ads**: the install referrer / APK referrer has `utm_source` = meta, facebook, instagram, ig, fb, messenger,
-  threads, audience_network or apps.facebook.com (any case, also URL-encoded), or it is a facebook.com /
-  instagram.com link. This includes Google Play installs from Meta app-install ads.
-  The ads APK (`SkyKeep-ads.apk`) has this referrer built in.
+- **Ads** (new installs since 2026-12, same strict rule as Flixvault): only
+  - the ads APK (`SkyKeep-ads.apk`, built-in referrer `utm_source=meta…`), or
+  - a Google Play install whose referrer Meta wrote for a Meta app-install ad: `utm_source=apps.facebook.com` /
+    `apps.instagram.com`, or `utm_content` holding `{"app":<SkyKeep's Meta app id>, …, "source":…}`.
+  A hand-made Play link (`utm_source=meta`, a facebook.com link) no longer counts. Users recorded before keep their source.
+- If the first read of the Play referrer failed, a later successful read of the **same install** may still upgrade
+  that user organic → ads (the only change ever made to a source).
+- **Gujarat / Maharashtra**: a new install whose IP is in one of the two states is flagged once; that user never gets
+  Flixvault ads content (they see organic Flixvault content), even if approved. Their source/attribution is unchanged.
 - **Organic**: everything else (website APK, Google Play installs, no referrer).
 - A guest who logs in or signs up keeps the same account and the same source.
 

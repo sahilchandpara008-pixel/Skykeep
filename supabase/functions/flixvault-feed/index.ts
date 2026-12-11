@@ -17,6 +17,7 @@
 //   post      { post_id }                                                 -> { post }
 //   following { }                                                         -> { posts }
 //   play      { item_id, kind: "video" | "preview" }                      -> Flixvault's answer ({ url, ... } or { error })
+//             (a successful play is logged in SkyKeep's flixvault_plays via fv_record_play)
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { cors, flixvaultFeedUrl } from '../_shared/util.ts';
 
@@ -128,6 +129,10 @@ Deno.serve(async (req) => {
         // the server decides Premium: a premium item in full needs SkyKeep Premium (Flixvault checks again)
         if (kind === 'video' && item.is_premium && !premium) return json({ error: 'premium_required' }, 403);
         const r = await feed({ action: 'play', audience, item_id: iid, kind, premium, viewer: await viewerId(who.user.id) });
+        // SkyKeep's own plays log (dashboard, "Most watched"); never blocks the play
+        if (r.status === 200 && r.data && !r.data.error) {
+          await sb.rpc('fv_record_play', { p_item_id: iid, p_kind: kind }).then(() => {}, () => {});
+        }
         return json(r.data, r.status);
       }
       default:

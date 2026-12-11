@@ -30,7 +30,7 @@ select is((select count(*)::int from profiles), 5, 'profile per auth user');
 
 -- ===== attribution =====
 select tests.as_user('00000000-0000-0000-0000-0000000000a2');
-select is(record_install('install-ads-0001', 'ok', 'utm_source=Instagram&utm_campaign=apk_download', 'secret-secret-secret-1'), 'ads', 'instagram referrer -> ads');
+select is(record_install('install-ads-0001', 'apk_define', 'utm_source=Instagram&utm_campaign=apk_download', 'secret-secret-secret-1'), 'ads', 'instagram referrer -> ads');
 select is(record_install('install-ads-0001', 'ok', 'utm_source=google', 'secret-secret-secret-1'), 'ads', 'second call keeps first touch');
 select throws_ok($$ select record_install('install-ads-0001', 'ok', '', 'wrong-secret-wrong-secret') $$, 'install secret mismatch');
 reset role;
@@ -41,7 +41,7 @@ select tests.as_user('00000000-0000-0000-0000-0000000000a5');
 select is(record_install('install-org-0002', 'ok', null, 'secret-secret-secret-3'), 'organic', 'no referrer -> organic');
 reset role;
 select tests.as_user('00000000-0000-0000-0000-0000000000a4');
-select is(record_install('install-ads-0002', 'ok', 'utm_source=meta', 'secret-secret-secret-4'), 'ads', 'guest from meta -> ads');
+select is(record_install('install-ads-0002', 'apk_define', 'utm_source=meta', 'secret-secret-secret-4'), 'ads', 'guest from meta -> ads');
 reset role;
 select throws_ok($$ update private.user_sources set source = 'organic' where user_id = '00000000-0000-0000-0000-0000000000a2' $$,
   'user source is immutable', 'source cannot change, even as superuser');
