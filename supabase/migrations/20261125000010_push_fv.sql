@@ -43,8 +43,10 @@ alter table public.push_auto
   add column if not exists interval_hours int not null default 4 check (interval_hours between 1 and 48),
   add column if not exists video_post_id uuid;
 insert into public.push_auto (kind, enabled, title, body)
-values ('new_videos', (select auto_enabled from public.push_settings where id = 1), 'New: {title}', 'Watch now on {channel}')
+values ('new_videos', false, 'New in {channel}', '{title}. Tap to watch.')  -- same texts and state as Flixvault (off)
 on conflict (kind) do nothing;
+-- new-video announcements follow push_settings.auto_enabled; Flixvault has them off
+update public.push_settings set auto_enabled = false where id = 1;
 update public.push_auto
    set delay1 = case when delay1 = 5 then 4 else delay1 end,
        delay2 = case when delay2 = 14 then 7 else delay2 end,

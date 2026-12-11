@@ -287,7 +287,7 @@ select flixvault_apply(jsonb_build_object(
 reset role;
 insert into push_channel_auto values ('00000000-0000-0000-0000-0000000017c2', 'members');
 select tests.as_service(); select push_tick(); reset role;
-select is((select title from push_messages where kind = 'new_videos'), 'New: Members video', 'off channel skipped');
+select is((select title from push_messages where kind = 'new_videos'), 'New in Fan Club', 'off channel skipped');
 select is((select audience || ':' || channel_ids[1] from push_messages where kind = 'new_videos'),
   'channels:00000000-0000-0000-0000-0000000017c2', 'members mode goes to that channel''s followers');
 
