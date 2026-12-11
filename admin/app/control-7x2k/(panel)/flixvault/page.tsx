@@ -4,6 +4,7 @@ import { run, str } from '@/lib/action';
 import { Submit } from '@/components/ui';
 import { count, dateTime } from '@/lib/format';
 import { APP_NAME } from '@/lib/site';
+import { isMissing, MISSING_NOTE } from '@/lib/rpc';
 
 const BASE = '/control-7x2k/flixvault';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -26,6 +27,37 @@ async function setHidden(f: FormData) {
     const { data, error } = await sb.from(type === 'channel' ? 'flixvault_channels' : 'flixvault_posts').update({ hidden }).eq('id', id).select('id');
     return { error: error ?? (!data?.length ? { message: 'Not found.' } : null) };
   });
+}
+
+/**
+ * Follower number SkyKeep shows for a copied channel (Flixvault's setFollowers). Real follows still add or remove one
+ * on top of it. Flixvault itself is never changed.
+ */
+async function setFollowers(f: FormData) {
+  'use server';
+  await requireAdmin();
+  const id = str(f, 'id');
+  const raw = str(f, 'followers').replace(/[\s,]/g, '');
+  const back = str(f, 'back').startsWith(BASE) ? str(f, 'back') : BASE;
+  await run(back, `Followers set to ${Number(raw).toLocaleString('en-IN')} in the ${APP_NAME} app`, async () => {
+    if (!UUID.test(id)) return { error: { message: 'Choose a valid channel.' } };
+    if (!/^\d{1,10}$/.test(raw)) return { error: { message: 'Type the number of followers, for example 15000.' } };
+    const sb = await supabaseServer();
+    const args = { p_channel_id: id, p_shown: Number(raw) };
+    let r = await sb.rpc('admin_flixvault_set_followers', args);
+    if (isMissing(r.error)) r = await sb.rpc('admin_set_followers', args);
+    return isMissing(r.error) ? { error: { message: MISSING_NOTE } } : r;
+  });
+}
+
+function FollowersForm({ id, shown, back }: { id: string; shown: number; back: string }) {
+  return (
+    <form action={setFollowers} className="flex justify-end gap-1">
+      <input type="hidden" name="id" value={id} /><input type="hidden" name="back" value={back} />
+      <input name="followers" inputMode="numeric" pattern="[0-9, ]{1,13}" defaultValue={shown} className="input w-28 text-right" aria-label="Followers shown" required />
+      <Submit className="btn-ghost">Set</Submit>
+    </form>
+  );
 }
 
 function HideForm({ type, id, hidden, back }: { type: 'channel' | 'post'; id: string; hidden: boolean; back: string }) {
@@ -55,14 +87,14 @@ export default async function Flixvault({ searchParams }: { searchParams: Promis
   let body: React.ReactNode;
 
   if (tab === 'channels') {
-    let q = sb.from('flixvault_channels').select('id,name,category,audience,members_count,icon_url,hidden').order('members_count', { ascending: false }).limit(300);
+    let q = sb.from('flixvault_channels').select('*').order('members_count', { ascending: false }).limit(300);
     if (term) q = q.ilike('name', `%${term}%`);
     const [{ data: rows, error }, { data: stats }] = await Promise.all([q, sb.rpc('admin_flixvault_channel_stats')]);
     problem ??= error?.message ?? null;
     const byId = new Map(((stats ?? []) as { channel_id: string; follows: number; blocks: number; reports: number }[]).map((s) => [s.channel_id, s]));
     body = (
-      <table className="table min-w-[760px]">
-        <thead><tr><th>Channel</th><th>Category</th><th>Audience</th><th className="text-right">Flixvault followers</th><th className="text-right">{APP_NAME} follows</th><th className="text-right">Blocked by</th><th className="text-right">Reports</th><th /></tr></thead>
+      <table className="table min-w-[900px]">
+        <thead><tr><th>Channel</th><th>Category</th><th>Audience</th><th className="text-right">Flixvault followers</th><th className="text-right">Followers shown in {APP_NAME}</th><th className="text-right">{APP_NAME} follows</th><th className="text-right">Blocked by</th><th className="text-right">Reports</th><th /></tr></thead>
         <tbody>
           {(rows ?? []).map((c) => {
             const s = byId.get(c.id);
@@ -79,14 +111,17 @@ export default async function Flixvault({ searchParams }: { searchParams: Promis
                   {c.hidden && hiddenBadge}
                 </td>
                 <td>{c.category ?? '—'}</td><td>{audienceBadge(c.audience)}</td>
-                <td className="text-right">{count(c.members_count)}</td><td className="text-right">{count(s?.follows)}</td>
+                <td className="text-right">{count(c.members_count)}</td>
+                <td className="text-right"><FollowersForm id={c.id} shown={Number(c.members_count ?? 0) + Number(c.followers_offset ?? 0)} back={back} />
+                  {!!c.followers_offset && <span className="text-xs text-muted">{c.followers_offset > 0 ? '+' : ''}{count(c.followers_offset)} added</span>}</td>
+                <td className="text-right">{count(s?.follows)}</td>
                 <td className="text-right">{count(s?.blocks)}</td>
                 <td className="text-right">{s?.reports ? <span className="badge bg-amber-100 text-amber-800">{s.reports}</span> : 0}</td>
                 <td><HideForm type="channel" id={c.id} hidden={c.hidden} back={back} /></td>
               </tr>
             );
           })}
-          {!rows?.length && <tr><td colSpan={8} className="text-muted">No Flixvault channels copied yet.</td></tr>}
+          {!rows?.length && <tr><td colSpan={9} className="text-muted">No Flixvault channels copied yet.</td></tr>}
         </tbody>
       </table>
     );
@@ -125,32 +160,51 @@ export default async function Flixvault({ searchParams }: { searchParams: Promis
       </table>
     );
   } else {
-    const { data: rows, error } = await sb.from('flixvault_reports').select('id,post_id,reason,created_at').order('created_at', { ascending: false }).limit(300);
+    // A report is about a post, or (newer apps) about a whole channel, with optional details text.
+    type Report = { id: number; post_id: string | null; channel_id?: string | null; reason: string; details?: string | null; created_at: string };
+    const { data, error } = await sb.from('flixvault_reports').select('*').order('created_at', { ascending: false }).limit(300);
     problem ??= error?.message ?? null;
-    const ids = [...new Set((rows ?? []).map((r) => r.post_id))];
-    const { data: posts } = ids.length
-      ? await sb.from('flixvault_posts').select('id,title,hidden,flixvault_channels(name)').in('id', ids)
-      : { data: [] as { id: string; title: string; hidden: boolean; flixvault_channels: unknown }[] };
-    const byId = new Map((posts ?? []).map((p) => [p.id, p]));
+    const rows = (data ?? []) as Report[];
+    const postIds = [...new Set(rows.map((r) => r.post_id).filter((x): x is string => !!x))];
+    const chanIds = [...new Set(rows.map((r) => r.channel_id).filter((x): x is string => !!x))];
+    const [{ data: posts }, { data: chans }] = await Promise.all([
+      postIds.length ? sb.from('flixvault_posts').select('id,title,hidden,flixvault_channels(name)').in('id', postIds)
+        : Promise.resolve({ data: [] as { id: string; title: string; hidden: boolean; flixvault_channels: unknown }[] }),
+      chanIds.length ? sb.from('flixvault_channels').select('id,name,hidden').in('id', chanIds)
+        : Promise.resolve({ data: [] as { id: string; name: string; hidden: boolean }[] }),
+    ]);
+    const postById = new Map((posts ?? []).map((p) => [p.id, p]));
+    const chanById = new Map((chans ?? []).map((c) => [c.id, c]));
+    const channelReports = rows.filter((r) => !r.post_id && r.channel_id).length;
     body = (
-      <table className="table min-w-[680px]">
-        <thead><tr><th>Post</th><th>Channel</th><th>Reason</th><th>Reported</th><th /></tr></thead>
-        <tbody>
-          {(rows ?? []).map((r) => {
-            const p = byId.get(r.post_id);
-            return (
-              <tr key={r.id}>
-                <td>{p ? <span className="font-medium">{p.title}</span> : <span className="text-muted">No longer on Flixvault</span>}{p?.hidden && <div>{hiddenBadge}</div>}</td>
-                <td>{nameOf(p?.flixvault_channels as Named)}</td>
-                <td><span className="badge bg-amber-100 text-amber-800">{r.reason}</span></td>
-                <td className="whitespace-nowrap text-xs text-muted">{dateTime(r.created_at)}</td>
-                <td>{p && <HideForm type="post" id={p.id} hidden={p.hidden} back={back} />}</td>
-              </tr>
-            );
-          })}
-          {!rows?.length && <tr><td colSpan={5} className="text-muted">No reports from {APP_NAME} users.</td></tr>}
-        </tbody>
-      </table>
+      <>
+        <p className="mb-2 text-xs text-muted">{count(rows.length)} reports · {count(rows.length - channelReports)} about videos · {count(channelReports)} about whole channels</p>
+        <table className="table min-w-[820px]">
+          <thead><tr><th>Reported</th><th>Channel</th><th>Reason</th><th>Details</th><th>When</th><th /></tr></thead>
+          <tbody>
+            {rows.map((r) => {
+              const p = r.post_id ? postById.get(r.post_id) : undefined;
+              const c = !r.post_id && r.channel_id ? chanById.get(r.channel_id) : undefined;
+              return (
+                <tr key={r.id}>
+                  <td>
+                    {r.post_id
+                      ? (p ? <span className="font-medium">{p.title}</span> : <span className="text-muted">Video no longer on Flixvault</span>)
+                      : <span className="badge bg-violet-100 text-violet-700">Whole channel</span>}
+                    {(p?.hidden || c?.hidden) && <div>{hiddenBadge}</div>}
+                  </td>
+                  <td>{r.post_id ? nameOf(p?.flixvault_channels as Named) : (c?.name ?? <span className="text-muted">No longer on Flixvault</span>)}</td>
+                  <td><span className="badge bg-amber-100 text-amber-800">{r.reason}</span></td>
+                  <td className="max-w-xs whitespace-pre-wrap break-words text-xs">{r.details || <span className="text-muted">—</span>}</td>
+                  <td className="whitespace-nowrap text-xs text-muted">{dateTime(r.created_at)}</td>
+                  <td>{p ? <HideForm type="post" id={p.id} hidden={p.hidden} back={back} /> : c ? <HideForm type="channel" id={c.id} hidden={c.hidden} back={back} /> : null}</td>
+                </tr>
+              );
+            })}
+            {!rows.length && <tr><td colSpan={6} className="text-muted">No reports from {APP_NAME} users.</td></tr>}
+          </tbody>
+        </table>
+      </>
     );
   }
 

@@ -2,7 +2,16 @@ import Link from 'next/link';
 import { requireAdmin, supabaseServer } from '@/lib/supabase/server';
 import { Submit } from '@/components/ui';
 import { count, dateTime, paise, rupees } from '@/lib/format';
+import { dayEnd, dayStart, isDate } from '@/lib/dates';
+import { isMissing } from '@/lib/rpc';
+import { DateFields, DatePresets, Note, Pager, pageParams, urlWith } from '@/components/report';
 import { clearUpi, orderAction, savePaymentMode, saveUpi } from './actions';
+import { BASE, BuyersView, FunnelView, PlansView, type SP } from './views';
+
+const VIEWS = [['orders', 'Orders'], ['funnel', 'Payment success'], ['plans', 'Plan summary'], ['buyers', 'Customers & repeat buyers']] as const;
+const SORTS = [['date_desc', 'Date: newest first'], ['date_asc', 'Date: oldest first'], ['amount_desc', 'Price: high to low'],
+  ['amount_asc', 'Price: low to high'], ['plan', 'Plan']] as const;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const FILTERS = [['review', 'To verify'], ['all', 'All'], ['verify_today', 'Paid today — bank not ticked'],
   ['pending', 'Waiting for payment'], ['expired', 'Expired'], ['paid', 'Paid'], ['failed', 'Failed'], ['cancelled', 'Cancelled'],
@@ -11,7 +20,8 @@ const FILTERS = [['review', 'To verify'], ['all', 'All'], ['verify_today', 'Paid
 type Order = { id: string; created_at: string; email: string | null; plan_name: string; amount_paise: number; reference: string;
   txn_id: string | null; utr: string | null; utr_source: string | null; upi_id_used: string | null; status: string; raw_response: string | null;
   bank_verified: boolean; paid_at: string | null; admin_note: string | null; expires_at: string | null;
-  proof_screenshot_key: string | null; proof_submitted_at: string | null };
+  proof_screenshot_key: string | null; proof_submitted_at: string | null;
+  user_id?: string | null; plan_id?: string | null; user_purchases?: number | null; total_count?: number | null };
 type OrderEvent = { order_id: string; old_status: string | null; new_status: string; created_at: string; note: string | null };
 
 const SOURCE: Record<string, string> = { upi_app: 'from UPI app', buyer: 'typed by buyer', admin: 'entered by you', provider: 'bank webhook' };
@@ -21,21 +31,84 @@ const STATUS_COLOR: Record<string, string> = { paid: 'bg-emerald-100 text-emeral
   expired: 'bg-slate-100 text-slate-500',
   rejected: 'bg-red-100 text-red-700', revoked: 'bg-red-100 text-red-700', cancelled: 'bg-slate-100 text-slate-500' };
 
-export default async function Payments({ searchParams }: { searchParams: Promise<{ f?: string }> }) {
+export default async function Payments({ searchParams }: { searchParams: Promise<SP> }) {
   await requireAdmin(true);
-  const f = (await searchParams).f ?? 'review';
+  const sp = await searchParams;
+  const view = VIEWS.some(([k]) => k === sp.view) ? sp.view! : 'orders';
   const sb = await supabaseServer();
-  const [{ data: ps }, { data: orders = [] }, { data: sales }, { data: audit = [] }, { data: stats }, { data: credits = [] }] = await Promise.all([
+  const tabs = (
+    <div className="mb-4 flex flex-wrap gap-1">
+      {VIEWS.map(([k, l]) => <Link key={k} href={k === 'orders' ? BASE : `${BASE}?view=${k}`} className={k === view ? 'btn-primary' : 'btn-ghost'}>{l}</Link>)}
+    </div>
+  );
+  if (view !== 'orders') {
+    const { data: sales } = await sb.rpc('admin_sales');
+    return (
+      <>
+        <h1 className="h1">Payments</h1>
+        {tabs}
+        {view === 'funnel' && <FunnelView sb={sb} sp={sp} />}
+        {view === 'plans' && <PlansView sb={sb} sp={sp} fallback={sales?.per_plan ?? []} />}
+        {view === 'buyers' && <BuyersView sb={sb} sp={sp} fallback={sales?.repeat_buyers ?? []} />}
+      </>
+    );
+  }
+
+  const f = sp.f ?? 'review';
+  const plan = sp.plan && UUID.test(sp.plan) ? sp.plan : undefined;
+  const user = sp.user && UUID.test(sp.user) ? sp.user : undefined;
+  const sort = SORTS.some(([k]) => k === sp.sort) ? sp.sort! : 'date_desc';
+  const from = isDate(sp.from) ? sp.from : undefined;
+  const to = isDate(sp.to) ? sp.to : undefined;
+  const keep: Record<string, string | undefined> = { f, plan, user, sort: sort === 'date_desc' ? undefined : sort, from, to, per: sp.per };
+  const back = urlWith(BASE, { ...keep, page: sp.page });
+  const filter = { p_status: f, p_plan: plan ?? null, p_user: user ?? null, p_from: dayStart(from), p_to: dayEnd(to) };
+  const pgReq = pageParams(sp.per, sp.page);
+
+  const [{ data: ps }, paged, totalsRes, { data: sales }, { data: audit = [] }, { data: stats }, { data: credits = [] }, { data: planRows }] = await Promise.all([
     sb.from('payment_settings').select('*').single(),
-    sb.rpc('admin_orders', { p_filter: f, p_limit: 300 }),
+    sb.rpc('admin_payment_orders_page', { ...filter, p_sort: sort, p_limit: pgReq.size, p_offset: pgReq.offset }),
+    sb.rpc('admin_payment_orders_totals', filter),
     sb.rpc('admin_sales'),
     sb.from('settings_audit').select('*').order('changed_at', { ascending: false }).limit(50),
     sb.rpc('admin_stats'),
     sb.rpc('admin_bank_credits', { p_limit: 20 }),
+    sb.from('plans').select('id,name,price_inr').order('position'),
   ]);
+  const plans = (planRows ?? []) as { id: string; name: string; price_inr: number }[];
+  let list: Order[];
+  let total: number;
+  let totals = (totalsRes.data ?? null) as { orders?: number; successful?: number; received_paise?: number } | null;
+  let fallbackNote = false;
+  let loadError: string | null = null;
+  if (!paged.error) {
+    list = (paged.data ?? []) as Order[];
+    total = Number(totals?.orders ?? list[0]?.total_count ?? list.length);
+  } else {
+    // Older database: the existing list (latest 300), filtered, sorted and paged here.
+    fallbackNote = isMissing(paged.error);
+    if (!fallbackNote) loadError = paged.error.message;
+    totals = null;
+    const { data: orders = [] } = await sb.rpc('admin_orders', { p_filter: f, p_limit: 300 });
+    const planName = plans.find((p) => p.id === plan)?.name;
+    const lo = dayStart(from), hi = dayEnd(to);
+    const t = (o: Order) => Date.parse(o.created_at);
+    const all = ((orders ?? []) as Order[]).filter((o) => (!planName || o.plan_name === planName) && (!user || o.user_id === user)
+      && (!lo || t(o) >= Date.parse(lo)) && (!hi || t(o) < Date.parse(hi)));
+    const by: Record<string, (a: Order, b: Order) => number> = {
+      date_desc: (a, b) => b.created_at.localeCompare(a.created_at), date_asc: (a, b) => a.created_at.localeCompare(b.created_at),
+      amount_desc: (a, b) => b.amount_paise - a.amount_paise, amount_asc: (a, b) => a.amount_paise - b.amount_paise,
+      plan: (a, b) => a.plan_name.localeCompare(b.plan_name),
+    };
+    all.sort(by[sort]);
+    total = all.length;
+    const pg = pageParams(sp.per, sp.page, total);
+    list = all.slice(pg.offset, pg.offset + pg.size);
+  }
+  const pg = pageParams(sp.per, sp.page, total);
+  const pager = <Pager total={total} size={pg.size} page={pg.page} href={(patch) => urlWith(BASE, keep, patch)} />;
   const smsUrl = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/bank-sms`;
   const live = !!(ps?.enabled && ps?.upi_id && ps?.payee_name);
-  const list = (orders ?? []) as Order[];
   const [{ data: events = [] }, shots] = await Promise.all([
     list.length ? sb.from('payment_order_events').select('order_id,old_status,new_status,created_at,note')
       .in('order_id', list.map((o) => o.id)).order('created_at') : Promise.resolve({ data: [] as OrderEvent[] }),
@@ -50,6 +123,7 @@ export default async function Payments({ searchParams }: { searchParams: Promise
   return (
     <>
       <h1 className="h1">Payments</h1>
+      {tabs}
       <div className="mb-6 grid gap-4 lg:grid-cols-2">
         <section className="card">
           <div className="mb-2 flex items-center justify-between">
@@ -124,16 +198,41 @@ export default async function Payments({ searchParams }: { searchParams: Promise
       </div>
 
       <div className="mb-3 flex flex-wrap gap-1">
-        {FILTERS.map(([k, l]) => <Link key={k} href={`/control-7x2k/payments?f=${k}`} className={k === f ? 'btn-primary' : 'btn-ghost'}>{l}</Link>)}
+        {FILTERS.map(([k, l]) => <Link key={k} href={urlWith(BASE, { ...keep, f: k })} className={k === f ? 'btn-primary' : 'btn-ghost'}>{l}</Link>)}
       </div>
-      <div className="card mb-6 overflow-x-auto">
+      <div className="mb-3"><DatePresets from={from} to={to} href={(a, b) => urlWith(BASE, { ...keep, from: a, to: b })} /></div>
+      <form className="card mb-3 flex flex-wrap items-end gap-2">
+        <input type="hidden" name="f" value={f} />
+        {user && <input type="hidden" name="user" value={user} />}
+        {sp.per && <input type="hidden" name="per" value={sp.per} />}
+        <div><label className="label" htmlFor="o-plan">Plan</label>
+          <select id="o-plan" name="plan" className="input w-48" defaultValue={plan ?? ''}><option value="">All plans</option>
+            {plans.map((p) => <option key={p.id} value={p.id}>{p.name} ({rupees(p.price_inr)})</option>)}</select></div>
+        <div><label className="label" htmlFor="o-sort">Sort by</label>
+          <select id="o-sort" name="sort" className="input w-48" defaultValue={sort}>{SORTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
+        <DateFields from={from} to={to} />
+        <button className="btn-ghost">Apply</button>
+        <Link href={`${BASE}?f=${f}`} className="btn-ghost">Reset</Link>
+      </form>
+      {user && <p className="mb-3 text-sm">Showing the orders of <b>{list[0]?.email ?? 'this user'}</b> · <Link href={urlWith(BASE, { ...keep, user: undefined })} className="text-accent underline">show everyone</Link></p>}
+      {fallbackNote && <Note>Filters and pages apply to the latest 300 orders in this tab until the database update is deployed.</Note>}
+      {loadError && <Note>Could not load orders: {loadError}</Note>}
+      {totals && (
+        <div className="mb-3 grid grid-cols-3 gap-3">
+          {[['Orders', count(totals.orders)], ['Successful', count(totals.successful)], ['Received', paise(totals.received_paise)]].map(([l, v]) => (
+            <div key={l} className="card"><p className="text-xs text-muted">{l}</p><p className="mt-1 text-xl font-semibold">{v}</p></div>))}
+        </div>
+      )}
+      {pager}
+      <div className="card mb-2 overflow-x-auto">
         <table className="table">
           <thead><tr><th>Date</th><th>User</th><th>Plan</th><th>Amount</th><th>Reference</th><th>UTR / proof</th><th>UPI ID used</th><th>Status</th><th>Actions</th></tr></thead>
           <tbody>
             {list.map((o) => (
               <tr key={o.id}>
                 <td className="whitespace-nowrap text-xs">{dateTime(o.created_at)}</td>
-                <td className="text-xs">{o.email ?? 'deleted user'}</td>
+                <td className="text-xs">{o.email ?? 'deleted user'}
+                  {!!o.user_purchases && o.user_purchases > 1 && <Link href={urlWith(BASE, { view: 'buyers', q: o.email ?? undefined })} className="badge mt-1 block w-fit bg-violet-100 text-violet-700">Repeat · {o.user_purchases} purchases</Link>}</td>
                 <td>{o.plan_name}</td><td className="whitespace-nowrap">{paise(o.amount_paise)}</td>
                 <td className="font-mono text-xs">{o.reference}</td>
                 <td className="text-xs"><span className="font-mono">{o.utr ?? o.txn_id ?? '—'}</span>
@@ -147,11 +246,12 @@ export default async function Payments({ searchParams }: { searchParams: Promise
                       <li key={i}>{dateTime(e.created_at)}: {e.old_status ?? 'new'} → <b>{e.new_status}</b>{e.note ? ` (${e.note})` : ''}</li>))}</ul></details></td>
                 <td className="min-w-48">
                   <form action={orderAction} className="flex flex-wrap gap-1">
-                    <input type="hidden" name="id" value={o.id} /><input type="hidden" name="f" value={f} />
+                    <input type="hidden" name="id" value={o.id} /><input type="hidden" name="f" value={f} /><input type="hidden" name="back" value={back} />
                     {['pending', 'submitted', 'review', 'failed', 'expired'].includes(o.status) && <>
                       {['review', 'submitted', 'expired'].includes(o.status) && (o.utr || o.txn_id) && <Submit name="op" value="approve" className="btn-success" confirm={`Approve ${o.reference} (${paise(o.amount_paise)}, UTR ${o.utr ?? o.txn_id})? Check it is in your bank first.`}>Approve</Submit>}
                       <input name="utr" className="input w-32" placeholder="12-digit UTR" pattern="[0-9]{12}" aria-label="UTR" />
-                      <Submit name="op" value="mark_paid" className="btn-success" confirm={`Mark ${o.reference} as paid?`}>Mark paid</Submit>
+                      <input name="amount" className="input w-32" inputMode="decimal" placeholder={`₹ received (${o.amount_paise / 100})`} aria-label="Amount received" />
+                      <Submit name="op" value="mark_paid" className="btn-success" confirm={`Mark ${o.reference} as paid? Only if the UTR and amount are in your bank.`}>Mark paid</Submit>
                       <Submit name="op" value="reject" className="btn-danger" confirm={`Reject ${o.reference}?`}>Reject</Submit>
                     </>}
                     {o.status === 'paid' && <>
@@ -166,6 +266,7 @@ export default async function Payments({ searchParams }: { searchParams: Promise
           </tbody>
         </table>
       </div>
+      <div className="mb-6">{pager}</div>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="card overflow-x-auto"><h2 className="h2">Sales per plan</h2>

@@ -4,6 +4,7 @@ import { Submit } from '@/components/ui';
 import { count, planLength, rupees } from '@/lib/format';
 import { PlanCard } from './plan-card';
 import { clearUpi, saveUpi } from '../payments/actions';
+import { isMissing, MISSING_NOTE } from '@/lib/rpc';
 
 async function saveMode(f: FormData) {
   'use server';
@@ -33,6 +34,17 @@ async function savePlan(f: FormData) {
   });
 }
 
+/** One plan is "Recommended": the app pre-selects it and shows MOST POPULAR (Flixvault's admin_set_recommended_plan). */
+async function saveRecommended(f: FormData) {
+  'use server';
+  await requireAdmin(true);
+  const id = str(f, 'plan_id');
+  await run('/control-7x2k/plans', id ? 'Recommended plan saved — the app updates live' : 'No plan is recommended now', async () => {
+    const r = await (await supabaseServer()).rpc('admin_set_recommended_plan', { p_plan_id: id || null });
+    return isMissing(r.error) ? { error: { message: MISSING_NOTE } } : r;
+  });
+}
+
 const GROUPS = [['none', 'Off'], ['organic', 'Organic'], ['ads', 'Ads'], ['everyone', 'Everyone']];
 const VIS = [['everyone', 'Everyone'], ['ads', 'Ads only'], ['organic', 'Organic only'], ['none', 'Nobody']];
 
@@ -47,6 +59,8 @@ export default async function Plans() {
     sb.from('payment_settings').select('enabled,upi_id,payee_name').single(),
   ]);
   const live = !!(ps?.enabled && ps?.upi_id && ps?.payee_name);
+  const hasRecommended = !plans?.length || plans.some((p) => 'recommended' in p);
+  const recommended = (plans ?? []).find((p) => p.recommended);
   const pc = (sales?.plan_counts ?? {}) as Record<string, { subscribers: number; orders: number }>;
 
   return (
@@ -75,6 +89,20 @@ export default async function Plans() {
           <Submit>Save</Submit>
         </form>
       </div>
+
+      <form action={saveRecommended} className="card mb-6 flex flex-wrap items-end gap-3">
+        <div className="min-w-64 flex-1">
+          <h2 className="h2 mb-0">Recommended plan</h2>
+          <p className="text-sm text-muted">The app pre-selects this plan and marks it MOST POPULAR. None = the first plan is selected.</p>
+          {!hasRecommended && <p className="mt-1 text-xs text-amber-800">{MISSING_NOTE}</p>}
+        </div>
+        <div><label className="label" htmlFor="rec">Plan</label>
+          <select id="rec" name="plan_id" className="input w-56" defaultValue={recommended?.id ?? ''}>
+            <option value="">None</option>
+            {(plans ?? []).filter((p) => p.active || p.id === recommended?.id).map((p) => <option key={p.id} value={p.id}>{p.name} ({rupees(p.price_inr)})</option>)}
+          </select></div>
+        <Submit>Save</Submit>
+      </form>
 
       <section id="upi-settings" className="card mb-6">
         <div className="mb-2 flex items-center justify-between">

@@ -2,7 +2,9 @@ import { requireAdmin, supabaseServer } from '@/lib/supabase/server';
 import { run, str, bool } from '@/lib/action';
 import { Submit } from '@/components/ui';
 import { count, dateTime } from '@/lib/format';
-import { ADS_APK_URL, APK_URL, SITE_URL } from '@/lib/site';
+import { ADS_APK_URL, APK_URL, APP_NAME, SITE_URL } from '@/lib/site';
+import { ApkUpload } from '@/components/apk-upload';
+import { MISSING_NOTE } from '@/lib/rpc';
 
 const BACK = '/control-7x2k/meta';
 
@@ -23,6 +25,21 @@ async function save(f: FormData) {
     return sb.from('meta_settings').update(patch).eq('id', true);
   });
 }
+/** Download page text and the APK it gives (Flixvault's meta_settings.page_title / page_subtitle / apk_url). */
+async function saveDownload(f: FormData) {
+  'use server';
+  await requireAdmin(true);
+  await run(BACK, 'Download page saved', async () => {
+    const apk = str(f, 'apk_url');
+    if (apk && !/^https:\/\//.test(apk)) return { error: { message: 'The APK link must start with https://' } };
+    return (await supabaseServer()).from('meta_settings').update({
+      page_title: str(f, 'page_title').slice(0, 60) || null,
+      page_subtitle: str(f, 'page_subtitle').slice(0, 160) || null,
+      apk_url: apk || null,
+    }).eq('id', true);
+  });
+}
+
 async function test() {
   'use server';
   await requireAdmin(true);
@@ -63,6 +80,7 @@ export default async function Meta() {
   const problems = events.filter((e) => e.last_error).slice(0, 10);
   const healthy = m?.enabled && m?.last_success_at && !m?.last_error;
   const hasAppId = !!m && 'app_id' in m;
+  const hasDownload = !!m && 'page_title' in m;
   const adLink = `${SITE_URL}/get?utm_source=meta&utm_medium=paid_social&utm_campaign=skykeep_meta`;
   const steps: [boolean, string][] = [
     [!!m?.pixel_id, 'Dataset / Pixel ID saved'],
@@ -160,10 +178,27 @@ export default async function Meta() {
         <section className="card space-y-2">
           <h2 className="h2 mb-0">APK files</h2>
           <p className="text-sm text-muted">Every build on main publishes the newest APKs automatically. /get gives ad visitors the Ads APK and others the normal APK; /d always gives the Ads APK.</p>
-          <p className="break-all text-xs">Ads APK: <a className="text-accent underline" href={ADS_APK_URL}>{ADS_APK_URL}</a></p>
+          <p className="break-all text-xs">Ads APK: <a className="text-accent underline" href={m?.apk_url || ADS_APK_URL}>{m?.apk_url || ADS_APK_URL}</a>{m?.apk_url && <span className="text-muted"> (uploaded here)</span>}</p>
           <p className="break-all text-xs">Normal APK: <a className="text-accent underline" href={APK_URL}>{APK_URL}</a></p>
         </section>
       </div>
+
+      <form action={saveDownload} className="card mt-4 space-y-3">
+        <h2 className="h2 mb-0">Download page</h2>
+        <p className="text-sm text-muted">Title and text on /get and /d, and an Ads APK uploaded here instead of the automatic build. Leave empty to use the defaults.</p>
+        {!hasDownload ? <p className="text-sm text-amber-800">{MISSING_NOTE}</p> : (
+          <>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div><label className="label" htmlFor="pt">Download page title</label>
+                <input id="pt" name="page_title" className="input" maxLength={60} defaultValue={m?.page_title ?? ''} placeholder={`Get ${APP_NAME}`} /></div>
+              <div><label className="label" htmlFor="ps">Download page text</label>
+                <input id="ps" name="page_subtitle" className="input" maxLength={160} defaultValue={m?.page_subtitle ?? ''} placeholder="15 GB free private cloud storage…" /></div>
+            </div>
+            <ApkUpload defaultValue={m?.apk_url} />
+            <Submit>Save</Submit>
+          </>
+        )}
+      </form>
     </>
   );
 }
