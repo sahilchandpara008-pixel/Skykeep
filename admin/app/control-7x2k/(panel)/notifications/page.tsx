@@ -113,7 +113,7 @@ const AUTO: Record<string, { name: string; when: (a: Auto) => string; second?: s
   plan_ending: { name: 'Plan ends tomorrow', when: () => '1 day before the plan ends' },
   plan_ended: { name: 'Plan ended', when: (a) => `When the plan ends, and again after ${a.delay2 ?? 3} days`, second: 'Second message' },
 };
-const SOURCE: Record<string, string> = { trending: 'Most watched video', newest: 'Newest video', premium: 'A premium video', channel: 'A channel', plan: 'Plan offer' };
+const SOURCE: Record<string, string> = { trending: 'Most watched video', newest: 'Newest video', premium: 'A premium video', channel: 'A channel', plan: 'Plan offer', watched: 'A video they previewed' };
 const AUD: Record<string, string> = { ...Object.fromEntries(AUDIENCES.map(([k, l]) => [k, l])), test: 'Test (my phone)' };
 const REPORT_LABEL: Record<string, string> = {
   welcome: 'Welcome', daily: 'Daily messages', come_back: 'Come back (1st)', come_back_2: 'Come back (2nd)', come_back_3: 'Come back (3rd)',
