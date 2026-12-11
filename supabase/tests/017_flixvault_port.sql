@@ -254,9 +254,9 @@ update push_messages set auto = true, kind = 'come_back', dedupe_key = 'cb3:x' w
 update payment_orders set paid_at = case when plan_id = '00000000-0000-0000-0000-0000000017f2' then now() + interval '1 hour'
   else now() - interval '2 days' end where user_id = '00000000-0000-0000-0000-0000000017a2';
 select tests.as_user('00000000-0000-0000-0000-0000000017a0');
-select is((select x ->> 'kind' from jsonb_array_elements(admin_push_auto_report()) x), 'come_back_3', 'third come-back reported apart');
-select is((select (x ->> 'paid')::int from jsonb_array_elements(admin_push_auto_report()) x), 1, 'paid within 24 h');
-select is((select (x ->> 'revenue')::int from jsonb_array_elements(admin_push_auto_report()) x), 999, 'revenue of the first paid order');
+select is((select count(*)::int from jsonb_array_elements(admin_push_auto_report()) x where x ->> 'kind' = 'come_back_3'), 1, 'third come-back reported apart');
+select is((select (x ->> 'paid')::int from jsonb_array_elements(admin_push_auto_report()) x where x ->> 'kind' = 'come_back_3'), 1, 'paid within 24 h');
+select is((select (x ->> 'revenue')::int from jsonb_array_elements(admin_push_auto_report()) x where x ->> 'kind' = 'come_back_3'), 999, 'revenue of the first paid order');
 select ok(admin_push_overview() ?& array['settings','reachable','tokens','my_phones','autos','messages'], 'overview keys');
 select ok((admin_push_overview() -> 'autos') @> '[{"kind":"come_back","delay3":14}]', 'third come-back in autos');
 select is(jsonb_array_length(admin_push_overview() -> 'autos'), 8, 'still eight SkyKeep automations');
