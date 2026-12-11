@@ -10,7 +10,9 @@ import { Badge, Count, Empty, FilterBar, FilterField, PageHeader, SourceBadge, S
 
 const BASE = '/control-7x2k/users';
 type SP = { q?: string; filter?: string; sort?: string; from?: string; to?: string; per?: string; page?: string;
-  source?: string; plan?: string; guest?: string };
+  source?: string; plan?: string; guest?: string; access?: string };
+type AR = { id: string; email: string; display_name: string; plan_name: string | null; plan_ends_at: string | null; created_at: string };
+const ACCESS_TABS = [['pending', 'Waiting'], ['approved', 'Approved'], ['rejected', 'Rejected']] as const;
 type U = { id: string; email: string | null; display_name: string | null; is_guest: boolean; source: string; ads_access_status: string;
   plan_name: string | null; plan_ends_at: string | null; used_bytes?: number | null; created_at: string;
   campaign?: string | null; purchases?: number | null; spent_paise?: number | null; last_purchase_at?: string | null;
@@ -62,12 +64,16 @@ export default async function Users({ searchParams }: { searchParams: Promise<SP
   const req = pageParams(sp.per, sp.page, undefined, 100);
   const sb = await supabaseServer();
 
-  const [res, { data: plans = [] }, statsRes] = await Promise.all([
+  const accessTab = ACCESS_TABS.some(([k]) => k === sp.access) ? sp.access! : 'pending';
+  const [res, { data: plans = [] }, statsRes, accessRes] = await Promise.all([
     sb.rpc('admin_users', { p_filter: filter, p_search: q || null, p_limit: req.size, p_offset: req.offset,
       p_from: dayStart(from), p_to: dayEnd(to), p_sort: sort }),
     sb.from('plans').select('id,name,duration_days').order('position'),
     sb.rpc('admin_user_stats', { p_from: dayStart(from), p_to: dayEnd(to) }),
+    sb.rpc('admin_access_requests', { p_status: accessTab }),
   ]);
+  const accessRows = (accessRes.data ?? []) as AR[];
+  const accessBack = urlWith(BASE, { ...keep, access: accessTab === 'pending' ? undefined : accessTab });
   let users = (res.data ?? []) as U[];
   let error = res.error;
   let legacy = false;
@@ -128,6 +134,37 @@ export default async function Users({ searchParams }: { searchParams: Promise<SP
           </div>
         </section>
       ) : statsRes.error && <Note>{isMissing(statsRes.error) ? `User summary: ${MISSING_NOTE}` : `Could not load the summary: ${statsRes.error.message}`}</Note>}
+
+
+      <section id="access" className="mb-6 rounded-xl border border-line bg-white p-4 shadow-sm" aria-label="Full access requests">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold text-ink">Full access requests{accessTab === 'pending' && accessRows.length > 0 && <span className="ml-2 rounded-full bg-red-500 px-2 py-0.5 text-xs font-semibold text-white">{accessRows.length}</span>}</h2>
+          <div className="flex gap-1 text-sm">{ACCESS_TABS.map(([k, l]) => (
+            <Link key={k} href={`${urlWith(BASE, { ...keep, access: k === 'pending' ? undefined : k })}#access`}
+              className={`rounded-lg px-3 py-1 ${k === accessTab ? 'bg-accent text-white' : 'text-muted hover:bg-bg hover:text-ink'}`}>{l}</Link>))}</div>
+        </div>
+        <p className="mt-1 text-xs text-muted">Organic users who bought or claimed a plan (or asked in free mode) need your approval before they get full access and ads-audience content.</p>
+        {accessRes.error ? <p className="error-alert mt-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{accessRes.error.message}</p>
+          : !accessRows.length ? <p className="mt-3 text-sm text-muted">{accessTab === 'pending' ? 'Nobody is waiting for approval.' : `No ${accessTab} users.`}</p> : (
+          <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[600px] text-sm">
+            <thead><tr className="text-left text-xs uppercase tracking-wide text-muted"><th className="py-1.5 pr-3 font-semibold">User</th><th className="py-1.5 pr-3 font-semibold">Plan</th>
+              <th className="py-1.5 pr-3 font-semibold">Joined</th><th className="py-1.5 text-right font-semibold">Action</th></tr></thead>
+            <tbody className="divide-y divide-line">{accessRows.map((u) => (
+              <tr key={u.id} className={accessTab === 'pending' ? 'bg-amber-50/60' : ''}>
+                <td className="py-2 pr-3"><p className="font-medium">{u.display_name ?? '—'}</p><p className="text-xs text-muted">{u.email}</p></td>
+                <td className="py-2 pr-3">{u.plan_name ? <><Badge tone="amber">{u.plan_name}</Badge><p className="mt-1 text-xs text-muted">until {dateTime(u.plan_ends_at)}</p></> : <span className="text-muted">No plan</span>}</td>
+                <td className="whitespace-nowrap py-2 pr-3 text-xs text-muted">{dateTime(u.created_at)}</td>
+                <td className="whitespace-nowrap py-2 text-right">
+                  <form action={access} className="inline-flex gap-2">
+                    <input type="hidden" name="user_id" value={u.id} /><input type="hidden" name="back" value={accessBack} />
+                    {accessTab !== 'approved' && <Submit name="status" value="approved" className="btn-success">Approve</Submit>}
+                    {accessTab === 'pending' && <Submit name="status" value="rejected" className="btn-danger" confirm="Reject full access for this user?">Reject</Submit>}
+                    {accessTab === 'approved' && <Submit name="status" value="rejected" className="btn-danger" confirm="Revoke full access for this user?">Revoke</Submit>}
+                  </form>
+                </td>
+              </tr>))}</tbody>
+          </table></div>)}
+      </section>
 
       <FilterBar reset={BASE}>
         {sp.per && <input type="hidden" name="per" value={sp.per} />}
