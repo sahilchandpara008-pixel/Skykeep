@@ -5,8 +5,11 @@ import 'package:skykeep/screens/checkout.dart';
 import 'package:skykeep/screens/cloud.dart';
 import 'package:skykeep/screens/explore.dart';
 import 'package:skykeep/screens/home.dart';
+import 'package:skykeep/screens/measurement_preferences.dart';
 import 'package:skykeep/screens/premium.dart';
 import 'package:skykeep/screens/profile.dart';
+import 'package:skykeep/screens/welcome.dart';
+import 'package:skykeep/widgets/report.dart';
 
 import 'fakes.dart';
 
@@ -33,7 +36,37 @@ Map<String, (FakeApi Function(), Widget)> screens() => {
       'upi_review': (FakeApi.new, Scaffold(body: PaymentStatusView(status: 'review', reference: 'SK20261109ABCDEF12', onCheck: () {}, onTryAgain: () {}))),
       'upi_failed': (FakeApi.new, Scaffold(body: PaymentStatusView(status: 'failed', reference: 'SK20261109ABCDEF12', onCheck: () {}, onTryAgain: () {}))),
       'home': (() => FakeApi(status: statusJson(), posts: _posts), const HomeShell()),
+      // Popups and settings sections (Flixvault's layout in SkyKeep's colours).
+      'consent_popup': (() => FakeApi(status: statusJson(), posts: _posts), const WelcomeGate(child: HomeShell())),
+      'pay_confirm_popup': (() => FakeApi(status: statusJson()), _Opens((c) => confirmPlanPurchase(c, plan: _plan, priceInr: 799))),
+      'pay_confirm_popup_guest': (() => FakeApi(guest: true, status: statusJson(guest: true)),
+          _Opens((c) => confirmPlanPurchase(c, plan: _plan, priceInr: 799))),
+      'report_popup': (() => FakeApi(status: statusJson()), _Opens((c) => reportContent(c, postId: 'p1', what: 'video'))),
+      'settings': (() => FakeApi(status: statusJson()), const SettingsScreen()),
+      'measurement_preferences': (() => FakeApi(status: statusJson()), const MeasurementPreferencesScreen()),
     };
+
+const _plan = {'id': 'yearly', 'name': 'Yearly', 'price_inr': 799, 'duration_days': 365,
+  'perks': ['2 TB cloud storage', 'Full premium videos', 'Downloads']};
+
+/// An empty page that opens a popup on its first frame.
+class _Opens extends StatefulWidget {
+  const _Opens(this.open);
+  final Future<void> Function(BuildContext) open;
+  @override
+  State<_Opens> createState() => _OpensState();
+}
+
+class _OpensState extends State<_Opens> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => widget.open(context));
+  }
+
+  @override
+  Widget build(BuildContext context) => const Scaffold(body: SizedBox.expand());
+}
 
 void main() {
   for (final width in [360.0, 430.0]) {
@@ -44,6 +77,14 @@ void main() {
       }, tags: ['golden']);
     }
   }
+
+  // The disclaimer's lower half: optional sharing, contact and policy links.
+  testWidgets('golden consent_popup_scrolled @360', (t) async {
+    await pumpApp(t, FakeApi(status: statusJson(), posts: _posts), const WelcomeGate(child: HomeShell()), width: 360, height: 800);
+    await t.drag(find.descendant(of: find.byType(ConsentDialog), matching: find.byType(SingleChildScrollView)), const Offset(0, -1000));
+    await t.pumpAndSettle();
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/consent_popup_scrolled_360.png'));
+  }, tags: ['golden']);
 
   // 360 px wide with 1.6× text must not overflow (overflow throws in tests).
   for (final e in screens().entries) {

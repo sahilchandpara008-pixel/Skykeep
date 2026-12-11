@@ -290,55 +290,55 @@ class SettingsScreen extends StatelessWidget {
     }
   }
 
+  static const _policyIcons = {
+    Policy.privacy: Icons.lock_outline_rounded,
+    Policy.terms: Icons.description_outlined,
+    Policy.community: Icons.groups_outlined,
+    Policy.refund: Icons.currency_rupee_rounded,
+  };
+
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    Widget policyTile(Policy policy) => Material(
-          color: C.surface,
-          borderRadius: BorderRadius.circular(18),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(18),
-            onTap: () => openPolicy(context, policy),
-            child: Ink(
-              decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), border: Border.all(color: C.border)),
-              child: Center(child: Padding(padding: const EdgeInsets.all(12),
-                  child: Text(policy.title, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w600)))),
-            ),
-          ),
-        );
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
-      body: SafeArea(child: CustomScrollView(slivers: [SliverFillRemaining(hasScrollBody: false, child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          for (final pair in const [
-            [Policy.privacy, Policy.terms],
-            [Policy.community, Policy.refund],
-          ]) Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Row(children: [
-              Expanded(child: SizedBox(height: 72, child: policyTile(pair[0]))),
-              const SizedBox(width: 12),
-              Expanded(child: SizedBox(height: 72, child: policyTile(pair[1]))),
-            ]),
+      body: SafeArea(child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        children: [
+          SettingsGroup(title: 'Policies', children: [
+            for (final p in Policy.values)
+              SettingsTile(icon: _policyIcons[p]!, title: p.title, onTap: () => openPolicy(context, p)),
+          ]),
+          SettingsGroup(title: 'Privacy', children: [
+            SettingsTile(
+              icon: Icons.privacy_tip_outlined,
+              title: 'Measurement preferences',
+              subtitle: 'Optional analytics and Meta ad measurement',
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MeasurementPreferencesScreen())),
+            ),
+          ]),
+          SettingsGroup(title: 'Help', children: [
+            SettingsTile(
+              icon: Icons.support_agent_rounded,
+              title: 'Contact support',
+              subtitle: Config.supportEmail,
+              trailing: Icons.mail_outline,
+              onTap: () => launchUrl(Uri.parse('mailto:${Config.supportEmail}')),
+            ),
+            SettingsTile(
+              icon: Icons.flag_outlined,
+              title: 'Report content',
+              trailing: Icons.open_in_new_rounded,
+              onTap: () => launchUrl(Uri.parse('${Config.websiteUrl}/report-content'), mode: LaunchMode.externalApplication),
+            ),
+          ]),
+          const Padding(
+            padding: EdgeInsets.only(top: 8, bottom: 12),
+            child: Text('Version $appVersion', key: Key('version-label'), textAlign: TextAlign.center, style: TextStyle(color: C.muted, fontSize: 12)),
           ),
-          const SizedBox(height: 8),
-          Card(child: ListTile(
-            leading: const Icon(Icons.privacy_tip_outlined, color: C.primary),
-            title: const Text('Measurement preferences'),
-            subtitle: const Text('Optional analytics and Meta ad measurement'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MeasurementPreferencesScreen())),
-          )),
-          const SizedBox(height: 8),
-          TextButton(onPressed: () => launchUrl(Uri.parse('mailto:${Config.supportEmail}')), child: const Text('Contact support')),
-          TextButton(onPressed: () => launchUrl(Uri.parse('${Config.websiteUrl}/report-content'), mode: LaunchMode.externalApplication),
-              child: const Text('Report content')),
-          const Spacer(),
-          const SizedBox(height: 16),
-          if (!app.api.isGuest)
-            OutlinedButton(
-              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+          if (!app.api.isGuest) ...[
+            FilledButton(
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
               onPressed: () async {
                 await app.api.signOut();
                 await app.refresh();
@@ -346,16 +346,16 @@ class SettingsScreen extends StatelessWidget {
               },
               child: const Text('Logout'),
             ),
-          const SizedBox(height: 12),
+            const SizedBox(height: 12),
+          ],
           OutlinedButton(
-            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52), foregroundColor: C.dangerText),
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52), foregroundColor: C.dangerText,
+                side: BorderSide(color: C.danger.withValues(alpha: .4))),
             onPressed: () => _delete(context),
             child: const Text('Delete Account'),
           ),
-          const SizedBox(height: 8),
-          const Center(child: Text('Version $appVersion', key: Key('version-label'), style: TextStyle(color: C.muted, fontSize: 12))),
-        ]),
-      ))])),
+        ],
+      )),
     );
   }
 }

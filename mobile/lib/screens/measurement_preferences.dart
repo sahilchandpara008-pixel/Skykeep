@@ -4,6 +4,7 @@ import '../app_state.dart';
 import '../config.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'checkout.dart' show emailSupport;
 import 'policies.dart';
 
 /// Profile › Settings › Measurement preferences: the optional sharing choices from the first-run consent.
@@ -26,43 +27,53 @@ class _MeasurementPreferencesScreenState extends State<MeasurementPreferencesScr
     Navigator.pop(context);
   }
 
+  static const _sub = TextStyle(color: C.muted, height: 1.4);
+
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Measurement preferences')),
-        body: ListView(padding: const EdgeInsets.all(16), children: [
-          const Text('Your choice, your privacy', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 8),
-          const Text('These choices are optional. Your account, plan, storage, videos and payments work the same when they are off.',
-              style: TextStyle(color: C.muted)),
-          const SizedBox(height: 12),
-          Card(child: Column(children: [
+        body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 2),
+            decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(24), border: Border.all(color: C.border)),
+            child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              PopupHeader(badge: IconBadge(icon: Icons.privacy_tip_rounded), title: 'Your choice, your privacy',
+                  subtitle: 'Analytics and Meta ad measurement', titleSize: 20),
+              SizedBox(height: 14),
+              DotPoint('These choices are optional. Your account, plan, storage, videos and payments work the same when they are off.'),
+              DotPoint('Turning sharing off stops future events. It cannot recall events Meta has already received.'),
+            ]),
+          ),
+          const SizedBox(height: 20),
+          SettingsGroup(title: 'Optional sharing', children: [
             SwitchListTile(
-              title: const Text('App analytics'),
-              subtitle: const Text('Share basic app activity with ${Config.appName} to understand use, sessions and returning users.'),
+              title: const Text('App analytics', style: TextStyle(fontWeight: FontWeight.w600)),
+              subtitle: const Text('Share basic app activity with ${Config.appName} to understand use, sessions and returning users.', style: _sub),
               value: _usage,
               onChanged: _saving ? null : (v) => setState(() => _usage = v),
             ),
-            const Divider(height: 1),
             SwitchListTile(
-              title: const Text('Advertising measurement with Meta'),
+              title: const Text('Advertising measurement with Meta', style: TextStyle(fontWeight: FontWeight.w600)),
               subtitle: const Text('Share app activity and verified purchases with Meta to measure and improve our ads. This uses the Meta SDK, '
                   'a random install ID, the advertising ID (unless you turned off ad personalisation on your phone), IP address and '
-                  'basic device information. No passwords, search text or private files are shared.'),
+                  'basic device information. No passwords, search text or private files are shared.', style: _sub),
               value: _ads,
               onChanged: _saving ? null : (v) => setState(() => _ads = v),
             ),
-          ])),
+          ]),
+          DotLinks(alignment: WrapAlignment.center, [
+            ('Read the privacy policy', () => openPolicy(context, Policy.privacy)),
+            ('Contact: ${Config.supportEmail}', () => emailSupport(subject: '${Config.appName} privacy question')),
+          ]),
           const SizedBox(height: 12),
-          const Text('Turning sharing off stops future events. It cannot recall events Meta has already received.',
-              style: TextStyle(color: C.muted, fontSize: 13)),
-          TextButton(
-            onPressed: () => openPolicy(context, Policy.privacy),
-            child: const Text('Read the privacy policy'),
+          PopupPrimaryButton(label: _saving ? 'Saving…' : 'Save choices', onPressed: _saving ? null : () => _save(_usage, _ads)),
+          const SizedBox(height: 8),
+          OutlinedButton(
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+            onPressed: _saving ? null : () => _save(false, false),
+            child: const Text('Essential only'),
           ),
-          const SizedBox(height: 8),
-          GradientButton(label: _saving ? 'Saving…' : 'Save choices', onPressed: _saving ? null : () => _save(_usage, _ads)),
-          const SizedBox(height: 8),
-          OutlinedButton(onPressed: _saving ? null : () => _save(false, false), child: const Text('Essential only')),
         ]),
       );
 }

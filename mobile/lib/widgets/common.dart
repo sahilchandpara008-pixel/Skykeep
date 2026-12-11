@@ -143,3 +143,196 @@ String friendlyError(Object e) {
   final m = RegExp(r'message: ([^,)]+)').firstMatch(s);
   return (m?.group(1) ?? s).replaceFirst('Exception: ', '');
 }
+
+// ---- Popups and settings sections (Flixvault's layout, SkyKeep's colours) ----
+
+/// The card every SkyKeep popup sits on: 24 px rounded, thin border, clipped.
+class PopupCard extends StatelessWidget {
+  const PopupCard({super.key, required this.child, this.radius = 24, this.inset = const EdgeInsets.symmetric(horizontal: 20, vertical: 24)});
+  final Widget child;
+  final double radius;
+  final EdgeInsets inset;
+  @override
+  Widget build(BuildContext context) => Dialog(
+        insetPadding: inset,
+        clipBehavior: Clip.antiAlias,
+        backgroundColor: C.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius), side: const BorderSide(color: C.border)),
+        child: child,
+      );
+}
+
+/// Rounded square with the brand gradient: "18+" on the disclaimer, an icon on the other popups.
+class IconBadge extends StatelessWidget {
+  const IconBadge({super.key, this.icon, this.label, this.size = 52, this.radius = 16});
+  final IconData? icon;
+  final String? label;
+  final double size, radius;
+  @override
+  Widget build(BuildContext context) => Container(
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(gradient: C.gradient, borderRadius: BorderRadius.circular(radius)),
+        child: label != null
+            ? Text(label!, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800))
+            : Icon(icon, color: Colors.white, size: size * .5),
+      );
+}
+
+/// Badge, title and a muted line under it (popup and page headers).
+class PopupHeader extends StatelessWidget {
+  const PopupHeader({super.key, required this.badge, required this.title, this.subtitle, this.trailing, this.titleSize = 24});
+  final Widget badge;
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+  final double titleSize;
+  @override
+  Widget build(BuildContext context) => Row(children: [
+        badge,
+        const SizedBox(width: 14),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title, style: TextStyle(fontSize: titleSize, fontWeight: FontWeight.w800, color: C.text, letterSpacing: -.4)),
+          if (subtitle != null) ...[
+            const SizedBox(height: 2),
+            Text(subtitle!, style: const TextStyle(fontSize: 13, color: C.muted)),
+          ],
+        ])),
+        if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+      ]);
+}
+
+/// One point of a list with a small brand-blue dot.
+class DotPoint extends StatelessWidget {
+  const DotPoint(this.text, {super.key});
+  final String text;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(width: 6, height: 6, margin: const EdgeInsets.only(top: 8, right: 12),
+              decoration: const BoxDecoration(color: C.primary, shape: BoxShape.circle)),
+          Expanded(child: Text(text, style: const TextStyle(fontSize: 14.5, height: 1.5, color: C.text))),
+        ]),
+      );
+}
+
+/// "✓ 2 TB cloud storage" row.
+class TickRow extends StatelessWidget {
+  const TickRow(this.text, {super.key});
+  final String text;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(children: [
+          const Icon(Icons.check_circle_rounded, size: 18, color: C.success),
+          const SizedBox(width: 10),
+          Expanded(child: Text(text, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: C.text))),
+        ]),
+      );
+}
+
+/// Small bold blue link inside fine print ("Terms · Privacy · Guidelines").
+class MiniLink extends StatelessWidget {
+  const MiniLink(this.text, this.onTap, {super.key, this.fontSize = 13});
+  final String text;
+  final VoidCallback onTap;
+  final double fontSize;
+  @override
+  Widget build(BuildContext context) => Semantics(
+        link: true,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(6),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+            child: Text(text, style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w600, color: C.primary)),
+          ),
+        ),
+      );
+}
+
+/// Links separated by dots: Terms · Privacy · Guidelines.
+class DotLinks extends StatelessWidget {
+  const DotLinks(this.links, {super.key, this.alignment = WrapAlignment.start});
+  final List<(String, VoidCallback)> links;
+  final WrapAlignment alignment;
+  @override
+  Widget build(BuildContext context) => Wrap(
+        spacing: 6,
+        runSpacing: 2,
+        alignment: alignment,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          for (final (i, l) in links.indexed) ...[
+            if (i > 0) const Text('·', style: TextStyle(color: C.muted)),
+            MiniLink(l.$1, l.$2),
+          ],
+        ],
+      );
+}
+
+/// A settings group: small muted heading and a card holding its rows (separated by thin lines).
+class SettingsGroup extends StatelessWidget {
+  const SettingsGroup({super.key, required this.title, required this.children});
+  final String title;
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+            child: Semantics(header: true,
+                child: Text(title.toUpperCase(), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: C.muted, letterSpacing: .6))),
+          ),
+          Card(clipBehavior: Clip.antiAlias, child: Column(children: [
+            for (final (i, c) in children.indexed) ...[
+              if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16, color: C.border),
+              c,
+            ],
+          ])),
+        ]),
+      );
+}
+
+/// A settings row: icon, title, optional subtitle, chevron (or another trailing icon).
+class SettingsTile extends StatelessWidget {
+  const SettingsTile({super.key, required this.icon, required this.title, this.subtitle, this.trailing = Icons.chevron_right, required this.onTap});
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final IconData trailing;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => ListTile(
+        minVerticalPadding: 10,
+        leading: Icon(icon, color: C.primary),
+        title: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: C.text)),
+        subtitle: subtitle == null ? null : Text(subtitle!, style: const TextStyle(color: C.muted)),
+        trailing: Icon(trailing, color: C.muted),
+        onTap: onTap,
+      );
+}
+
+/// Primary popup button (54 px, 16 px corners), optionally with an icon.
+class PopupPrimaryButton extends StatelessWidget {
+  const PopupPrimaryButton({super.key, required this.label, required this.onPressed, this.icon});
+  final String label;
+  final VoidCallback? onPressed;
+  final IconData? icon;
+  @override
+  Widget build(BuildContext context) {
+    final style = FilledButton.styleFrom(
+      minimumSize: const Size.fromHeight(54),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      textStyle: const TextStyle(fontFamily: 'Roboto', fontSize: 16, fontWeight: FontWeight.w700, letterSpacing: .1),
+    );
+    final text = Text(label, textAlign: TextAlign.center);
+    return icon == null
+        ? FilledButton(style: style, onPressed: onPressed, child: text)
+        : FilledButton.icon(style: style, onPressed: onPressed, icon: Icon(icon, size: 20), label: text);
+  }
+}

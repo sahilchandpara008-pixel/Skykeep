@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:skykeep/screens/channels.dart';
 import 'package:skykeep/screens/feed.dart';
+import 'package:skykeep/screens/home.dart';
 import 'package:skykeep/screens/post.dart';
 import 'package:skykeep/screens/welcome.dart';
 import 'package:skykeep/services/flixvault.dart';
@@ -106,7 +107,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Report'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Spam/scam'));
+    await t.tap(find.text('Spam, scam or misleading'));
     await t.pump();
     await t.enterText(find.byType(TextField), 'Same clip re-uploaded');
     await t.tap(find.text('Send report'));
@@ -170,12 +171,27 @@ void main() {
 
   testWidgets('first-run consent: both buttons accept the terms; only one allows measurement', (t) async {
     bool? choice;
-    await pumpApp(t, FakeApi(), ConsentScreen(onAgree: (v) => choice = v));
+    await pumpApp(t, FakeApi(), Scaffold(body: ConsentDialog(onAgree: (v) => choice = v)));
     await t.ensureVisible(find.text('Continue without optional sharing'));
     await t.tap(find.text('Continue without optional sharing'));
     expect(choice, false);
     await t.tap(find.text('Agree and continue'));
     expect(choice, true);
+  });
+
+  testWidgets('first-run disclaimer pops up over the app until agreed, then never again', (t) async {
+    final c = await pumpApp(t, FakeApi(), const WelcomeGate(child: HomeShell()));
+    expect(find.text('Disclaimer'), findsOneWidget);
+    expect(find.byType(HomeShell), findsOneWidget, reason: 'the app is underneath');
+    await t.ensureVisible(find.text('Continue without optional sharing'));
+    await t.tap(find.text('Continue without optional sharing'));
+    await t.pumpAndSettle();
+    expect(find.text('Disclaimer'), findsNothing);
+    expect(find.byType(HomeShell), findsOneWidget);
+    expect(c.prefs.getBool(WelcomeGate.prefKey), isTrue);
+    expect(c.prefs.getBool(WelcomeGate.ageKey), isTrue);
+    expect(c.measurement.analytics, isFalse);
+    expect(c.measurement.advertising, isFalse);
   });
 
   test('measurement choice is stored on the device; inert controller sends nothing', () async {
