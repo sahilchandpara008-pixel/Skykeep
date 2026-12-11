@@ -4,6 +4,7 @@ import { count, date, paise } from '@/lib/format';
 import { dayEnd, dayStart } from '@/lib/dates';
 import { isMissing, MISSING_NOTE } from '@/lib/rpc';
 import { DateFields, DatePresets, Note, Pager, pageParams, Tile, urlWith } from '@/components/report';
+import { Badge, Card, Empty, FilterBar, FilterField, SegmentTabs, SourceBadge, Table } from '@/components/admin';
 
 type SupabaseClient = Awaited<ReturnType<typeof supabaseServer>>;
 
@@ -12,19 +13,16 @@ export type SP = { f?: string; view?: string; plan?: string; user?: string; sort
   min?: string; q?: string; per?: string; page?: string };
 
 const pc = (a: number, b: number) => (b > 0 ? `${Math.round((a / b) * 100)}%` : '—');
-const sourceBadge = (s: string | null | undefined) => s
-  ? <span className={`badge ${s === 'ads' ? 'bg-violet-100 text-violet-700' : 'bg-slate-100 text-slate-700'}`}>{s}</span> : null;
 
 /** Date presets + From/To form that keeps the view. */
 function Range({ sp, view }: { sp: SP; view: string }) {
   return (
-    <div className="mb-4 space-y-2">
-      <DatePresets from={sp.from} to={sp.to} href={(from, to) => urlWith(BASE, { view }, { from, to })} />
-      <form className="flex flex-wrap items-end gap-2">
+    <div className="mb-4">
+      <DatePresets className="mb-3" from={sp.from} to={sp.to} href={(from, to) => urlWith(BASE, { view }, { from, to })} />
+      <FilterBar reset={`${BASE}?view=${view}`} className="">
         <input type="hidden" name="view" value={view} />
         <DateFields from={sp.from} to={sp.to} />
-        <button className="btn-ghost">Apply</button>
-      </form>
+      </FilterBar>
     </div>
   );
 }
@@ -46,8 +44,8 @@ export async function FunnelView({ sb, sp }: { sb: SupabaseClient; sp: SP }) {
         {rows.map(([label, g]) => {
           const x = g ?? { installs: 0, tried: 0, paid: 0, not_paid: 0, waiting: 0 };
           return (
-            <section key={label} className="card">
-              <h2 className="h2">{label}</h2>
+            <Card key={label}>
+              <h2 className="mb-3 font-semibold">{label}</h2>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
                 <Tile label="Downloaded" value={count(x.installs)} />
                 <Tile label="Tried to pay" value={count(x.tried)} hint={`${pc(x.tried, x.installs)} of downloads`} />
@@ -62,11 +60,11 @@ export async function FunnelView({ sb, sp }: { sb: SupabaseClient; sp: SP }) {
                   <div className="h-full bg-amber-500" style={{ width: `${(x.waiting / x.tried) * 100}%` }} />
                 </div>
               )}
-            </section>
+            </Card>
           );
         })}
-        <section className="card">
-          <h2 className="h2 mb-1">Payment attempts in this period</h2>
+        <Card>
+          <h2 className="mb-1 font-semibold">Payment attempts in this period</h2>
           <p className="mb-3 text-sm text-muted">Every order started in this period (one person can try more than once).</p>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
             <Tile label="Started" value={count(o.total)} />
@@ -84,7 +82,7 @@ export async function FunnelView({ sb, sp }: { sb: SupabaseClient; sp: SP }) {
             </>
           )}
           <Link href={urlWith(BASE, {}, { f: 'failed', from: sp.from, to: sp.to })} className="mt-3 inline-block text-sm text-accent underline">See the orders that did not go through</Link>
-        </section>
+        </Card>
       </div>
     </>
   );
@@ -104,9 +102,9 @@ export async function PlansView({ sb, sp, fallback }: { sb: SupabaseClient; sp: 
       <Range sp={sp} view="plans" />
       {error && <Note>{isMissing(error) ? `Plan summary for dates: ${MISSING_NOTE} Showing all-time sales per plan instead.` : `Could not load plan sales: ${error.message}`}</Note>}
       {error ? (
-        <section className="card overflow-x-auto"><h2 className="h2">Sales per plan (all time)</h2>
-          <table className="table"><thead><tr><th>Plan</th><th className="text-right">Paid orders</th><th className="text-right">Revenue</th></tr></thead>
-            <tbody>{fallback.map((r) => <tr key={r.name}><td>{r.name}</td><td className="text-right">{count(r.orders)}</td><td className="text-right">{paise(r.revenue * 100)}</td></tr>)}</tbody></table>
+        <section><h2 className="mb-3 font-semibold">Sales per plan (all time)</h2>
+          <Table><thead><tr><th>Plan</th><th className="text-right">Paid orders</th><th className="text-right">Revenue</th></tr></thead>
+            <tbody>{fallback.map((r) => <tr key={r.name}><td>{r.name}</td><td className="text-right">{count(r.orders)}</td><td className="text-right">{paise(r.revenue * 100)}</td></tr>)}</tbody></Table>
         </section>
       ) : (
         <>
@@ -115,14 +113,13 @@ export async function PlansView({ sb, sp, fallback }: { sb: SupabaseClient; sp: 
             <Tile label="Revenue" value={paise(total.revenue)} />
             <Tile label="Best-selling plan" value={best?.purchases ? best.plan_name : '—'} />
           </div>
-          <div className="card overflow-x-auto">
-            <table className="table min-w-[860px]">
+          <Table className="min-w-[860px]">
               <thead><tr><th>Plan</th><th className="text-right">Price</th><th className="text-right">Purchases</th><th className="text-right">Buyers</th><th className="text-right">Bought it again</th>
                 <th className="text-right">Revenue</th><th className="text-right">Pending</th><th className="text-right">Failed / cancelled</th><th>Last purchase</th><th /></tr></thead>
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.plan_id}>
-                    <td><span className="font-medium">{r.plan_name}</span>{!r.active && <span className="badge ml-1 bg-slate-100 text-slate-500">Inactive</span>}</td>
+                    <td><span className="font-medium">{r.plan_name}</span>{!r.active && <span className="ml-1"><Badge>Inactive</Badge></span>}</td>
                     <td className="text-right">{paise(r.price_inr * 100)}</td>
                     <td className="text-right font-semibold">{count(r.purchases)}</td><td className="text-right">{count(r.buyers)}</td>
                     <td className="text-right">{count(r.repeat_buyers)}</td><td className="text-right font-semibold">{paise(r.revenue_paise)}</td>
@@ -133,8 +130,7 @@ export async function PlansView({ sb, sp, fallback }: { sb: SupabaseClient; sp: 
                 ))}
                 {!rows.length && <tr><td colSpan={10} className="text-muted">No plans.</td></tr>}
               </tbody>
-            </table>
-          </div>
+          </Table>
         </>
       )}
     </>
@@ -157,41 +153,37 @@ export async function BuyersView({ sb, sp, fallback }: { sb: SupabaseClient; sp:
   const pager = <Pager total={all.length} size={pg.size} page={pg.page} href={(patch) => urlWith(BASE, keep, patch)} />;
   return (
     <>
-      <div className="mb-3 flex flex-wrap gap-1">
-        {[['1', 'All paying customers'], ['2', 'Repeat buyers (2+)'], ['3', 'Loyal (3+)']].map(([v, l]) => (
-          <Link key={v} href={urlWith(BASE, { ...keep, page: undefined }, { min: v })} className={v === min ? 'btn-primary' : 'btn-ghost'}>{l}</Link>))}
-      </div>
-      <form className="card mb-4 flex flex-wrap items-end gap-2">
+      <SegmentTabs className="mb-3" items={[['1', 'All paying customers'], ['2', 'Repeat buyers (2+)'], ['3', 'Loyal (3+)']].map(([v, l]) => (
+        { href: urlWith(BASE, { ...keep, page: undefined }, { min: v }), label: l, active: v === min }))} />
+      <FilterBar reset={`${BASE}?view=buyers`} apply="Search" className="mb-4">
         <input type="hidden" name="view" value="buyers" /><input type="hidden" name="min" value={min} />
         {sp.per && <input type="hidden" name="per" value={sp.per} />}
-        <div className="min-w-48 flex-1"><label className="label" htmlFor="b-q">Search email or name</label><input id="b-q" name="q" className="input" defaultValue={q} placeholder="name@gmail.com" /></div>
-        <button className="btn-ghost">Search</button>
-      </form>
+        <FilterField label="Search email or name" grow><input name="q" className="input" defaultValue={q} placeholder="name@gmail.com" /></FilterField>
+      </FilterBar>
       {error ? (
         <>
           <Note>{isMissing(error) ? `Customer list: ${MISSING_NOTE} Showing repeat buyers (all time) instead.` : `Could not load customers: ${error.message}`}</Note>
-          <section className="card overflow-x-auto"><h2 className="h2">Repeat buyers</h2>
-            <table className="table"><thead><tr><th>User</th><th className="text-right">Orders</th><th className="text-right">Total</th></tr></thead>
+          <section><h2 className="mb-3 font-semibold">Repeat buyers</h2>
+            <Table><thead><tr><th>User</th><th className="text-right">Orders</th><th className="text-right">Total</th></tr></thead>
               <tbody>{fallback.map((r) => <tr key={r.email}><td className="text-xs">{r.email}</td><td className="text-right">{r.orders}</td><td className="text-right">{paise(r.total * 100)}</td></tr>)}
-                {!fallback.length && <tr><td colSpan={3} className="text-muted">None yet.</td></tr>}</tbody></table>
+                {!fallback.length && <tr><td colSpan={3} className="text-muted">None yet.</td></tr>}</tbody></Table>
           </section>
         </>
       ) : (
         <>
           <p className="mb-2 text-sm text-muted">{count(all.length)} customer{all.length === 1 ? '' : 's'} · {count(all.filter((b) => b.purchases > 1).length)} bought more than once</p>
-          {!list.length ? <p className="text-sm text-muted">No customers match.</p> : (
+          {!list.length ? <Empty>No customers match.</Empty> : (
             <>
               {pager}
               <div className="space-y-3">
                 {list.map((b) => (
-                  <section key={b.user_id} className="card">
+                  <Card key={b.user_id}>
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
                         <p className="font-semibold">{b.display_name ?? '—'} {b.purchases > 1
-                          ? <span className="badge bg-violet-100 text-violet-700">Repeat buyer · {b.purchases} purchases</span>
-                          : <span className="badge bg-slate-100 text-slate-700">1 purchase</span>}</p>
+                          ? <Badge tone="purple">Repeat buyer · {b.purchases} purchases</Badge> : <Badge>1 purchase</Badge>}</p>
                         <p className="text-sm text-muted">{b.email ?? 'Guest'}</p>
-                        {sourceBadge(b.source)}
+                        <SourceBadge source={b.source} />
                       </div>
                       <div className="text-right text-sm">
                         <p className="text-lg font-semibold">{paise(b.total_paise)}</p>
@@ -211,7 +203,7 @@ export async function BuyersView({ sb, sp, fallback }: { sb: SupabaseClient; sp:
                       </ol>
                       <Link href={urlWith(BASE, {}, { f: 'all', user: b.user_id })} className="mt-2 inline-block text-xs text-muted underline">All orders of this user (incl. failed / pending)</Link>
                     </details>
-                  </section>
+                  </Card>
                 ))}
               </div>
               {pager}

@@ -5,6 +5,7 @@ import { count, dateTime, paise, rupees } from '@/lib/format';
 import { dayEnd, dayStart, isDate } from '@/lib/dates';
 import { isMissing } from '@/lib/rpc';
 import { DateFields, DatePresets, Note, Pager, pageParams, urlWith } from '@/components/report';
+import { Badge, Card, Empty, FilterBar, FilterField, PageHeader, SectionTitle, SegmentTabs, Stat, Table, type Tone } from '@/components/admin';
 import { clearUpi, orderAction, savePaymentMode, saveUpi } from './actions';
 import { BASE, BuyersView, FunnelView, PlansView, type SP } from './views';
 
@@ -26,10 +27,8 @@ type OrderEvent = { order_id: string; old_status: string | null; new_status: str
 
 const SOURCE: Record<string, string> = { upi_app: 'from UPI app', buyer: 'typed by buyer', admin: 'entered by you', provider: 'bank webhook' };
 
-const STATUS_COLOR: Record<string, string> = { paid: 'bg-emerald-100 text-emerald-700', review: 'bg-amber-100 text-amber-800',
-  submitted: 'bg-amber-100 text-amber-800', pending: 'bg-slate-100 text-slate-700', failed: 'bg-red-100 text-red-700',
-  expired: 'bg-slate-100 text-slate-500',
-  rejected: 'bg-red-100 text-red-700', revoked: 'bg-red-100 text-red-700', cancelled: 'bg-slate-100 text-slate-500' };
+const STATUS_TONE: Record<string, Tone> = { paid: 'green', review: 'amber', submitted: 'amber', pending: 'gray', failed: 'red',
+  expired: 'gray', rejected: 'red', revoked: 'red', cancelled: 'gray' };
 
 export default async function Payments({ searchParams }: { searchParams: Promise<SP> }) {
   await requireAdmin(true);
@@ -37,15 +36,14 @@ export default async function Payments({ searchParams }: { searchParams: Promise
   const view = VIEWS.some(([k]) => k === sp.view) ? sp.view! : 'orders';
   const sb = await supabaseServer();
   const tabs = (
-    <div className="mb-4 flex flex-wrap gap-1">
-      {VIEWS.map(([k, l]) => <Link key={k} href={k === 'orders' ? BASE : `${BASE}?view=${k}`} className={k === view ? 'btn-primary' : 'btn-ghost'}>{l}</Link>)}
-    </div>
+    <SegmentTabs className="mb-5" label="Views" items={VIEWS.map(([k, l]) => ({ href: k === 'orders' ? BASE : `${BASE}?view=${k}`, label: l, active: k === view }))} />
   );
+  const header = <PageHeader title="Payments" subtitle="UPI orders from the app. Check every success against your bank statement." />;
   if (view !== 'orders') {
     const { data: sales } = await sb.rpc('admin_sales');
     return (
       <>
-        <h1 className="h1">Payments</h1>
+        {header}
         {tabs}
         {view === 'funnel' && <FunnelView sb={sb} sp={sp} />}
         {view === 'plans' && <PlansView sb={sb} sp={sp} fallback={sales?.per_plan ?? []} />}
@@ -120,173 +118,189 @@ export default async function Payments({ searchParams }: { searchParams: Promise
   const shotUrl = new Map(shots);
   const eventsFor = (id: string) => ((events ?? []) as OrderEvent[]).filter((e) => e.order_id === id);
 
+  const open = (st: string) => ['pending', 'submitted', 'review', 'failed', 'expired'].includes(st);
+
   return (
     <>
-      <h1 className="h1">Payments</h1>
+      {header}
+      <details className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <summary className="font-semibold">How payments are verified</summary>
+        <ol className="mt-2 list-decimal space-y-1 pl-5">
+          {ps?.activation_mode === 'instant' ? (<>
+            <li>The buyer pays in their UPI app. When the app answers <b>SUCCESS</b> for that exact order (right reference, a new transaction id/UTR),
+              the plan turns on <b>instantly</b>. At most 3 instant activations per buyer per day; more go to <b>To verify</b>.</li>
+            <li>Every instant activation appears under <b>Paid today — bank not ticked</b>. Find it in your bank → <b>Bank verified</b>. Not there → <b>Revoke</b>.</li>
+          </>) : (<>
+            <li>The buyer pays in their UPI app. The app&apos;s answer is only a hint — no plan is activated from the phone.</li>
+            <li>Orders with a valid UPI answer, or a 12-digit UTR typed by the buyer (plus optional screenshot), appear under <b>To verify</b>.</li>
+          </>)}
+          <li>Find the credit in your bank (same amount + UTR) → <b>Approve</b>. Not there → <b>Reject</b>. No UTR yet → type it from your bank and <b>Mark paid</b>.</li>
+          <li>Unpaid orders expire after 30 minutes. A buyer can still send proof for 24 hours.</li>
+        </ol>
+      </details>
       {tabs}
-      <div className="mb-6 grid gap-4 lg:grid-cols-2">
-        <section className="card">
-          <div className="mb-2 flex items-center justify-between">
-            <h2 className="h2 mb-0">UPI settings</h2>
-            <span className={`badge ${live ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>{live ? 'Payments live' : 'Payments off'}</span>
+
+      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="Revenue today" value={rupees(stats?.revenue_today)} icon="₹" tone="green" />
+        <Stat label="Revenue this month" value={rupees(stats?.revenue_month)} icon="₹" tone="accent" />
+        <Stat label="To verify today" value={count(stats?.verify_today)} icon="✓" tone="amber" href={urlWith(BASE, { f: 'verify_today' })} />
+        <Stat label="In review" value={count(stats?.review_orders)} icon="⏳" tone="amber" href={urlWith(BASE, { f: 'review' })} />
+      </div>
+
+      <SegmentTabs className="mb-3" items={FILTERS.map(([k, l]) => ({ href: urlWith(BASE, { ...keep, f: k, page: undefined }), label: l, active: k === f }))} />
+      <DatePresets className="mb-3" from={from} to={to} href={(a, b) => urlWith(BASE, { ...keep, from: a, to: b })} />
+      <FilterBar reset={`${BASE}?f=${f}`}>
+        <input type="hidden" name="f" value={f} />
+        {user && <input type="hidden" name="user" value={user} />}
+        {sp.per && <input type="hidden" name="per" value={sp.per} />}
+        <FilterField label="Plan">
+          <select name="plan" className="input w-48" defaultValue={plan ?? ''}><option value="">All plans</option>
+            {plans.map((p) => <option key={p.id} value={p.id}>{p.name} ({rupees(p.price_inr)})</option>)}</select></FilterField>
+        <FilterField label="Sort by">
+          <select name="sort" className="input w-48" defaultValue={sort}>{SORTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></FilterField>
+        <DateFields from={from} to={to} />
+      </FilterBar>
+      {user && <p className="mb-3 text-sm">Showing the orders of <b>{list[0]?.email ?? 'this user'}</b> · <Link href={urlWith(BASE, { ...keep, user: undefined })} className="text-accent underline">show everyone</Link></p>}
+      {fallbackNote && <Note>Filters and pages apply to the latest 300 orders in this tab until the database update is deployed.</Note>}
+      {loadError && <Note>Could not load orders: {loadError}</Note>}
+      {totals && (
+        <div className="mb-4 grid grid-cols-3 gap-3">
+          {[['Orders', count(totals.orders)], ['Successful', count(totals.successful)], ['Received', paise(totals.received_paise)]].map(([l, v]) => (
+            <div key={l} className="rounded-xl border border-line bg-white px-4 py-3 shadow-sm"><p className="text-xs font-medium text-muted">{l}</p>
+              <p className="mt-0.5 text-xl font-semibold tabular-nums text-ink">{v}</p></div>))}
+        </div>
+      )}
+      {!list.length ? <Empty>No orders.</Empty> : (
+        <>
+          {pager}
+          <Table className="min-w-[980px]">
+            <thead><tr><th>Order</th><th>User</th><th>Plan · amount</th><th>Status</th><th>UTR / proof</th><th>Action</th></tr></thead>
+            <tbody>
+              {list.map((o) => (
+                <tr key={o.id} className={['review', 'submitted'].includes(o.status) ? 'bg-amber-50/60' : ''}>
+                  <td><p className="font-mono text-xs font-semibold">{o.reference}</p>
+                    <p className="mt-0.5 whitespace-nowrap text-[11px] text-muted">{dateTime(o.created_at)}</p>
+                    {o.upi_id_used && <p className="text-[11px] text-muted">to {o.upi_id_used}</p>}</td>
+                  <td><p className="text-sm">{o.email ?? 'deleted user'}</p>
+                    {!!o.user_purchases && o.user_purchases > 1 && <Link href={urlWith(BASE, { view: 'buyers', q: o.email ?? undefined })} className="mt-1 inline-block"><Badge tone="purple">Repeat · {o.user_purchases} purchases</Badge></Link>}</td>
+                  <td><p className="whitespace-nowrap font-semibold tabular-nums">{paise(o.amount_paise)}</p><p className="text-xs text-muted">{o.plan_name}</p></td>
+                  <td><div className="flex flex-wrap gap-1"><Badge tone={STATUS_TONE[o.status] ?? 'gray'}>{o.status}</Badge>{o.bank_verified && <Badge tone="green">bank ✓</Badge>}</div>
+                    <details className="mt-1 text-xs"><summary className="cursor-pointer font-medium text-accent">Details</summary>
+                      {o.raw_response && <pre className="max-w-xs whitespace-pre-wrap break-all">{o.raw_response}</pre>}{o.admin_note && <p>Note: {o.admin_note}</p>}
+                      <ul className="mt-1 space-y-0.5">{eventsFor(o.id).map((e, i) => (
+                        <li key={i}>{dateTime(e.created_at)}: {e.old_status ?? 'new'} → <b>{e.new_status}</b>{e.note ? ` (${e.note})` : ''}</li>))}</ul></details></td>
+                  <td className="text-xs"><span className="font-mono">{o.utr ?? o.txn_id ?? '—'}</span>
+                    {o.utr && o.utr_source && <span className="block text-muted">{SOURCE[o.utr_source] ?? o.utr_source}</span>}
+                    {shotUrl.get(o.id) && <a href={shotUrl.get(o.id)} target="_blank" rel="noopener noreferrer" className="block text-accent underline">Screenshot</a>}</td>
+                  <td className="min-w-48">
+                    <form action={orderAction} className="flex flex-wrap items-start gap-1">
+                      <input type="hidden" name="id" value={o.id} /><input type="hidden" name="f" value={f} /><input type="hidden" name="back" value={back} />
+                      {open(o.status) && <>
+                        {['review', 'submitted', 'expired'].includes(o.status) && (o.utr || o.txn_id) && <Submit name="op" value="approve" className="btn-success" confirm={`Approve ${o.reference} (${paise(o.amount_paise)}, UTR ${o.utr ?? o.txn_id})? Check it is in your bank first.`}>Approve</Submit>}
+                        <Submit name="op" value="reject" className="btn-danger" confirm={`Reject ${o.reference}?`}>Reject</Submit>
+                        <details className="w-full">
+                          <summary className="inline-flex cursor-pointer list-none items-center whitespace-nowrap rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 [&::-webkit-details-marker]:hidden">Mark as paid…</summary>
+                          <div className="mt-2 flex w-56 flex-col gap-2 rounded-lg border border-line bg-bg p-2">
+                            <input name="utr" className="input" placeholder="12-digit UTR" pattern="[0-9]{12}" aria-label="UTR" />
+                            <input name="amount" className="input" inputMode="decimal" placeholder={`₹ received (${o.amount_paise / 100})`} aria-label="Amount received" />
+                            <Submit name="op" value="mark_paid" className="btn-success" confirm={`Mark ${o.reference} as paid? Only if the UTR and amount are in your bank.`}>Mark paid</Submit>
+                          </div>
+                        </details>
+                      </>}
+                      {o.status === 'paid' && <>
+                        {!o.bank_verified && <Submit name="op" value="bank" className="btn-ghost">Bank verified</Submit>}
+                        <Submit name="op" value="revoke" className="btn-danger" confirm={`Revoke ${o.reference}? The user's plan ends now.`}>Revoke</Submit>
+                      </>}
+                    </form>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+          {pager}
+        </>
+      )}
+
+      <SectionTitle className="mb-4 mt-10">Settings</SectionTitle>
+      <div className="mb-6 grid gap-5 lg:grid-cols-2">
+        <Card>
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-semibold">UPI settings</h2>
+            <Badge tone={live ? 'green' : 'red'}>{live ? 'Payments live' : 'Payments off'}</Badge>
           </div>
-          <p className="mb-3 text-sm">Current: <b>{ps?.upi_id ?? 'no UPI ID'}</b> · {ps?.payee_name ?? 'no payee name'}</p>
-          <form action={saveUpi} className="grid gap-2 sm:grid-cols-2">
+          <p className="mb-3 text-xs text-muted">Current: <b className="text-ink">{ps?.upi_id || 'no UPI ID'}</b> · {ps?.payee_name ?? 'no payee name'}</p>
+          <form action={saveUpi} className="grid gap-3 sm:grid-cols-2">
             <div><label className="label" htmlFor="upi">UPI ID (name@bank)</label>
               <input id="upi" name="upi_id" className="input" required pattern="[A-Za-z0-9._\-]{2,255}@[A-Za-z][A-Za-z0-9]{1,63}" defaultValue={ps?.upi_id ?? ''} /></div>
             <div><label className="label" htmlFor="payee">Payee name (exactly as your bank shows it)</label>
               <input id="payee" name="payee_name" className="input" required maxLength={100} defaultValue={ps?.payee_name ?? ''} /></div>
-            <div className="flex gap-2 sm:col-span-2">
-              <Submit confirm="New payments will go to the UPI ID you entered. Pending orders for the old UPI ID will be cancelled. Continue?">Save UPI</Submit>
-            </div>
+            <div className="sm:col-span-2"><Submit confirm="New payments will go to the UPI ID you entered. Pending orders for the old UPI ID will be cancelled. Continue?">Save UPI</Submit></div>
           </form>
-          <form action={clearUpi} className="mt-2"><Submit className="btn-danger" confirm="Clear the UPI ID? Payments will turn OFF in the app immediately.">Clear UPI ID</Submit></form>
-        </section>
-        <section className="card">
-          <h2 className="h2">How payments are verified</h2>
-          <ol className="mb-3 list-decimal space-y-1 pl-5 text-sm">
-            {ps?.activation_mode === 'instant' ? (<>
-              <li>The buyer pays in their UPI app. When the app answers <b>SUCCESS</b> for that exact order (right reference, a new transaction id/UTR),
-                the plan turns on <b>instantly</b>. At most 3 instant activations per buyer per day; more go to <b>To verify</b>.</li>
-              <li>Every instant activation appears under <b>Activated today — verify against bank</b>. Find it in your bank → <b>Bank verified</b>. Not there → <b>Revoke</b>.</li>
-            </>) : (<>
-              <li>The buyer pays in their UPI app. The app&apos;s answer is only a hint — no plan is activated from the phone.</li>
-              <li>Orders with a valid UPI answer, or a 12-digit UTR typed by the buyer (plus optional screenshot), appear under <b>To verify</b>.</li>
-            </>)}
-            <li>Find the credit in your bank (same amount + UTR) → <b>Approve</b>. Not there → <b>Reject</b>. No UTR yet → type it from your bank and <b>Mark paid</b>.</li>
-            <li>Unpaid orders expire after 30 minutes. A buyer can still send proof for 24 hours.</li>
-          </ol>
-          <form action={savePaymentMode} className="flex flex-wrap items-center gap-3 text-sm">
+          <form action={clearUpi} className="mt-3"><Submit className="btn-danger" confirm="Clear the UPI ID? Payments will turn OFF in the app immediately.">Clear UPI ID</Submit></form>
+        </Card>
+        <Card>
+          <h2 className="mb-1 font-semibold">Payments and activation</h2>
+          <p className="mb-3 text-xs text-muted">Turn payments off to hide buying in every app. Instant activation turns the plan on as soon as the UPI app says SUCCESS (check those in your bank the same day).</p>
+          <form action={savePaymentMode} className="space-y-3 text-sm">
             <label className="flex items-center gap-2"><input type="checkbox" name="enabled" defaultChecked={ps?.enabled} /> Payments enabled</label>
             <label className="flex items-center gap-2"><input type="checkbox" name="instant" defaultChecked={ps?.activation_mode === 'instant'} /> Activate instantly when the UPI app says SUCCESS</label>
             <Submit>Save</Submit>
           </form>
-        </section>
+        </Card>
       </div>
 
-      <section className="card mb-6 overflow-x-auto">
-        <div className="mb-2 flex items-center justify-between">
-          <h2 className="h2 mb-0">Bank SMS auto-verify</h2>
-          <span className={`badge ${credits?.length ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
-            {credits?.length ? `Last SMS ${dateTime(credits[0].received_at)}` : 'No bank SMS received yet'}</span>
+      <Card className="mb-6">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold">Bank SMS auto-verify</h2>
+          <Badge tone={credits?.length ? 'green' : 'gray'}>{credits?.length ? `Last SMS ${dateTime(credits[0].received_at)}` : 'No bank SMS received yet'}</Badge>
         </div>
         <p className="mb-2 text-sm text-muted">
           When your bank texts a UPI credit, an SMS-forwarder app on that phone sends it here. A plan turns on automatically only when the
           bank&apos;s amount and UTR match an order (or the amount matches exactly one open order). Anything unclear stays under <b>To verify</b>.
         </p>
-        <p className="mb-3 break-all rounded bg-slate-50 p-2 font-mono text-xs">{smsUrl}?key=YOUR_BANK_SMS_KEY</p>
-        <table className="table">
-          <thead><tr><th>Received</th><th>Amount</th><th>UTR</th><th>Matched order</th><th>Result</th></tr></thead>
-          <tbody>
-            {(credits ?? []).map((c: { id: number; received_at: string; amount_paise: number; utr: string | null; reference: string | null; order_status: string | null; note: string | null }) => (
-              <tr key={c.id}>
-                <td className="whitespace-nowrap text-xs">{dateTime(c.received_at)}</td>
-                <td className="whitespace-nowrap">{paise(c.amount_paise)}</td>
-                <td className="font-mono text-xs">{c.utr ?? '—'}</td>
-                <td className="font-mono text-xs">{c.reference ?? '—'}{c.order_status && <span className={`badge ml-1 ${STATUS_COLOR[c.order_status] ?? ''}`}>{c.order_status}</span>}</td>
-                <td className="text-xs">{c.note}</td>
-              </tr>))}
-            {!credits?.length && <tr><td colSpan={5} className="text-muted">Nothing yet. Set it up with docs/payments.md › Automatic verification.</td></tr>}
-          </tbody>
-        </table>
-      </section>
+        <p className="mb-3 break-all rounded-lg bg-bg p-2 font-mono text-xs">{smsUrl}?key=YOUR_BANK_SMS_KEY</p>
+        {!credits?.length ? <Empty>Nothing yet. Set it up with docs/payments.md › Automatic verification.</Empty> : (
+          <Table>
+            <thead><tr><th>Received</th><th>Amount</th><th>UTR</th><th>Matched order</th><th>Result</th></tr></thead>
+            <tbody>
+              {credits.map((c: { id: number; received_at: string; amount_paise: number; utr: string | null; reference: string | null; order_status: string | null; note: string | null }) => (
+                <tr key={c.id}>
+                  <td className="whitespace-nowrap text-xs">{dateTime(c.received_at)}</td>
+                  <td className="whitespace-nowrap">{paise(c.amount_paise)}</td>
+                  <td className="font-mono text-xs">{c.utr ?? '—'}</td>
+                  <td className="font-mono text-xs">{c.reference ?? '—'}{c.order_status && <span className="ml-1"><Badge tone={STATUS_TONE[c.order_status] ?? 'gray'}>{c.order_status}</Badge></span>}</td>
+                  <td className="text-xs">{c.note}</td>
+                </tr>))}
+            </tbody>
+          </Table>
+        )}
+      </Card>
 
-      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {[['Revenue today', rupees(stats?.revenue_today)], ['Revenue this month', rupees(stats?.revenue_month)],
-          ['To verify today', count(stats?.verify_today)], ['In review', count(stats?.review_orders)]].map(([l, v]) => (
-          <div key={l} className="card"><p className="text-xs text-muted">{l}</p><p className="mt-1 text-xl font-semibold">{v}</p></div>))}
-      </div>
-
-      <div className="mb-3 flex flex-wrap gap-1">
-        {FILTERS.map(([k, l]) => <Link key={k} href={urlWith(BASE, { ...keep, f: k })} className={k === f ? 'btn-primary' : 'btn-ghost'}>{l}</Link>)}
-      </div>
-      <div className="mb-3"><DatePresets from={from} to={to} href={(a, b) => urlWith(BASE, { ...keep, from: a, to: b })} /></div>
-      <form className="card mb-3 flex flex-wrap items-end gap-2">
-        <input type="hidden" name="f" value={f} />
-        {user && <input type="hidden" name="user" value={user} />}
-        {sp.per && <input type="hidden" name="per" value={sp.per} />}
-        <div><label className="label" htmlFor="o-plan">Plan</label>
-          <select id="o-plan" name="plan" className="input w-48" defaultValue={plan ?? ''}><option value="">All plans</option>
-            {plans.map((p) => <option key={p.id} value={p.id}>{p.name} ({rupees(p.price_inr)})</option>)}</select></div>
-        <div><label className="label" htmlFor="o-sort">Sort by</label>
-          <select id="o-sort" name="sort" className="input w-48" defaultValue={sort}>{SORTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
-        <DateFields from={from} to={to} />
-        <button className="btn-ghost">Apply</button>
-        <Link href={`${BASE}?f=${f}`} className="btn-ghost">Reset</Link>
-      </form>
-      {user && <p className="mb-3 text-sm">Showing the orders of <b>{list[0]?.email ?? 'this user'}</b> · <Link href={urlWith(BASE, { ...keep, user: undefined })} className="text-accent underline">show everyone</Link></p>}
-      {fallbackNote && <Note>Filters and pages apply to the latest 300 orders in this tab until the database update is deployed.</Note>}
-      {loadError && <Note>Could not load orders: {loadError}</Note>}
-      {totals && (
-        <div className="mb-3 grid grid-cols-3 gap-3">
-          {[['Orders', count(totals.orders)], ['Successful', count(totals.successful)], ['Received', paise(totals.received_paise)]].map(([l, v]) => (
-            <div key={l} className="card"><p className="text-xs text-muted">{l}</p><p className="mt-1 text-xl font-semibold">{v}</p></div>))}
-        </div>
-      )}
-      {pager}
-      <div className="card mb-2 overflow-x-auto">
-        <table className="table">
-          <thead><tr><th>Date</th><th>User</th><th>Plan</th><th>Amount</th><th>Reference</th><th>UTR / proof</th><th>UPI ID used</th><th>Status</th><th>Actions</th></tr></thead>
-          <tbody>
-            {list.map((o) => (
-              <tr key={o.id}>
-                <td className="whitespace-nowrap text-xs">{dateTime(o.created_at)}</td>
-                <td className="text-xs">{o.email ?? 'deleted user'}
-                  {!!o.user_purchases && o.user_purchases > 1 && <Link href={urlWith(BASE, { view: 'buyers', q: o.email ?? undefined })} className="badge mt-1 block w-fit bg-violet-100 text-violet-700">Repeat · {o.user_purchases} purchases</Link>}</td>
-                <td>{o.plan_name}</td><td className="whitespace-nowrap">{paise(o.amount_paise)}</td>
-                <td className="font-mono text-xs">{o.reference}</td>
-                <td className="text-xs"><span className="font-mono">{o.utr ?? o.txn_id ?? '—'}</span>
-                  {o.utr && o.utr_source && <span className="block text-muted">{SOURCE[o.utr_source] ?? o.utr_source}</span>}
-                  {shotUrl.get(o.id) && <a href={shotUrl.get(o.id)} target="_blank" rel="noopener noreferrer" className="block text-blue-700 underline">Screenshot</a>}</td>
-                <td className="text-xs">{o.upi_id_used}</td>
-                <td><span className={`badge ${STATUS_COLOR[o.status] ?? ''}`}>{o.status}</span>{o.bank_verified && <span className="badge ml-1 bg-emerald-50 text-emerald-700">bank ✓</span>}
-                  <details className="mt-1 text-xs"><summary className="cursor-pointer text-muted">Details</summary>
-                    {o.raw_response && <pre className="max-w-xs whitespace-pre-wrap break-all">{o.raw_response}</pre>}{o.admin_note && <p>Note: {o.admin_note}</p>}
-                    <ul className="mt-1 space-y-0.5">{eventsFor(o.id).map((e, i) => (
-                      <li key={i}>{dateTime(e.created_at)}: {e.old_status ?? 'new'} → <b>{e.new_status}</b>{e.note ? ` (${e.note})` : ''}</li>))}</ul></details></td>
-                <td className="min-w-48">
-                  <form action={orderAction} className="flex flex-wrap gap-1">
-                    <input type="hidden" name="id" value={o.id} /><input type="hidden" name="f" value={f} /><input type="hidden" name="back" value={back} />
-                    {['pending', 'submitted', 'review', 'failed', 'expired'].includes(o.status) && <>
-                      {['review', 'submitted', 'expired'].includes(o.status) && (o.utr || o.txn_id) && <Submit name="op" value="approve" className="btn-success" confirm={`Approve ${o.reference} (${paise(o.amount_paise)}, UTR ${o.utr ?? o.txn_id})? Check it is in your bank first.`}>Approve</Submit>}
-                      <input name="utr" className="input w-32" placeholder="12-digit UTR" pattern="[0-9]{12}" aria-label="UTR" />
-                      <input name="amount" className="input w-32" inputMode="decimal" placeholder={`₹ received (${o.amount_paise / 100})`} aria-label="Amount received" />
-                      <Submit name="op" value="mark_paid" className="btn-success" confirm={`Mark ${o.reference} as paid? Only if the UTR and amount are in your bank.`}>Mark paid</Submit>
-                      <Submit name="op" value="reject" className="btn-danger" confirm={`Reject ${o.reference}?`}>Reject</Submit>
-                    </>}
-                    {o.status === 'paid' && <>
-                      {!o.bank_verified && <Submit name="op" value="bank" className="btn-ghost">Bank verified</Submit>}
-                      <Submit name="op" value="revoke" className="btn-danger" confirm={`Revoke ${o.reference}? The user's plan ends now.`}>Revoke</Submit>
-                    </>}
-                  </form>
-                </td>
-              </tr>
-            ))}
-            {!list.length && <tr><td colSpan={9} className="text-muted">No orders.</td></tr>}
-          </tbody>
-        </table>
-      </div>
-      <div className="mb-6">{pager}</div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <section className="card overflow-x-auto"><h2 className="h2">Sales per plan</h2>
-          <table className="table"><thead><tr><th>Plan</th><th className="text-right">Paid orders</th><th className="text-right">Revenue</th></tr></thead>
+      <div className="grid gap-5 lg:grid-cols-2">
+        <section>
+          <SectionTitle>Sales per plan</SectionTitle>
+          <Table><thead><tr><th>Plan</th><th className="text-right">Paid orders</th><th className="text-right">Revenue</th></tr></thead>
             <tbody>{(sales?.per_plan ?? []).map((r: { name: string; orders: number; revenue: number }) => (
-              <tr key={r.name}><td>{r.name}</td><td className="text-right">{count(r.orders)}</td><td className="text-right">{rupees(r.revenue)}</td></tr>))}</tbody></table>
+              <tr key={r.name}><td>{r.name}</td><td className="text-right tabular-nums">{count(r.orders)}</td><td className="text-right tabular-nums">{rupees(r.revenue)}</td></tr>))}
+              {!sales?.per_plan?.length && <tr><td colSpan={3} className="text-muted">None yet.</td></tr>}</tbody></Table>
         </section>
-        <section className="card overflow-x-auto"><h2 className="h2">Repeat buyers</h2>
-          <table className="table"><thead><tr><th>User</th><th className="text-right">Orders</th><th className="text-right">Total</th></tr></thead>
+        <section>
+          <SectionTitle>Repeat buyers</SectionTitle>
+          <Table><thead><tr><th>User</th><th className="text-right">Orders</th><th className="text-right">Total</th></tr></thead>
             <tbody>{(sales?.repeat_buyers ?? []).map((r: { email: string; orders: number; total: number }) => (
-              <tr key={r.email}><td className="text-xs">{r.email}</td><td className="text-right">{r.orders}</td><td className="text-right">{rupees(r.total)}</td></tr>))}
-              {!sales?.repeat_buyers?.length && <tr><td colSpan={3} className="text-muted">None yet.</td></tr>}</tbody></table>
+              <tr key={r.email}><td className="text-xs">{r.email}</td><td className="text-right tabular-nums">{r.orders}</td><td className="text-right tabular-nums">{rupees(r.total)}</td></tr>))}
+              {!sales?.repeat_buyers?.length && <tr><td colSpan={3} className="text-muted">None yet.</td></tr>}</tbody></Table>
         </section>
       </div>
 
-      <section className="card mt-6 overflow-x-auto"><h2 className="h2">Change history</h2>
-        <table className="table"><thead><tr><th>When</th><th>What</th><th>Field</th><th>Old → New</th></tr></thead>
-          <tbody>{(audit ?? []).map((a) => (
-            <tr key={a.id}><td className="whitespace-nowrap text-xs">{dateTime(a.changed_at)}</td><td className="text-xs">{a.table_name} {a.row_ref && a.row_ref !== 'true' ? `(${a.row_ref})` : ''}</td>
-              <td className="text-xs">{a.field}</td><td className="break-all text-xs">{a.old_value ?? '∅'} → <b>{a.new_value ?? '∅'}</b></td></tr>))}</tbody></table>
+      <section className="mt-6">
+        <SectionTitle>Change history</SectionTitle>
+        {!audit?.length ? <Empty>No changes yet.</Empty> : (
+          <Table><thead><tr><th>When</th><th>What</th><th>Field</th><th>Old → New</th></tr></thead>
+            <tbody>{audit.map((a) => (
+              <tr key={a.id}><td className="whitespace-nowrap text-xs">{dateTime(a.changed_at)}</td><td className="text-xs">{a.table_name} {a.row_ref && a.row_ref !== 'true' ? `(${a.row_ref})` : ''}</td>
+                <td className="text-xs">{a.field}</td><td className="break-all text-xs">{a.old_value ?? '∅'} → <b>{a.new_value ?? '∅'}</b></td></tr>))}</tbody></Table>
+        )}
       </section>
     </>
   );

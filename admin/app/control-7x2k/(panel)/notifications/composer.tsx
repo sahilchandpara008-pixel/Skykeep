@@ -54,8 +54,8 @@ export function PushComposer({ action, posts, channels, myPhones }: {
   }
 
   return (
-    <form action={action} className="card space-y-3">
-      <h2 className="h2 mb-0">Send a message</h2>
+    <form action={action} className="min-w-0 space-y-4 rounded-2xl border border-line bg-white p-5 shadow-sm">
+      <h2 className="font-semibold">Send a message</h2>
       <div><label className="label" htmlFor="p-title">Title · {title.length} / 80</label>
         <input id="p-title" name="title" className="input" maxLength={80} required placeholder="New videos are waiting" value={title} onChange={(e) => setTitle(e.target.value)} /></div>
       <div><label className="label" htmlFor="p-body">Message (optional)</label><textarea id="p-body" name="body" className="input" maxLength={240} rows={2} /></div>

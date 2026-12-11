@@ -5,6 +5,7 @@ import { count, dateTime } from '@/lib/format';
 import { ADS_APK_URL, APK_URL, APP_NAME, SITE_URL } from '@/lib/site';
 import { ApkUpload } from '@/components/apk-upload';
 import { MISSING_NOTE } from '@/lib/rpc';
+import { Badge, Card, Empty, PageHeader, SectionTitle, StatusBadge, Table } from '@/components/admin';
 
 const BACK = '/control-7x2k/meta';
 
@@ -92,113 +93,127 @@ export default async function Meta() {
 
   return (
     <>
-      <h1 className="h1">Meta Pixel</h1>
-      <p className="-mt-2 mb-4 text-sm text-muted">One place for the website Pixel and the server-side app events (Conversions API). Changing the IDs or token here needs no app update.</p>
-      <section className="card mb-4 space-y-2">
-        <h2 className="h2 mb-0">Your Meta ad link</h2>
-        <p className="break-all text-sm"><a className="text-accent underline" href={adLink} target="_blank" rel="noreferrer">{adLink}</a></p>
-        <p className="text-sm text-muted">Use this landing-page link in your ads. Visitors from a paid Meta link (or with a Meta click ID) get the Ads APK; everyone else gets the normal APK.
-          Change only <code>skykeep_meta</code> for separate campaign reporting.</p>
-      </section>
+      <PageHeader title="Meta Pixel" subtitle="One place for the website Pixel and the server-side app events (Conversions API). Changing the IDs or token here needs no app update." />
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <section className="card">
-          <h2 className="h2">Setup checklist</h2>
-          <ul className="space-y-1.5 text-sm">
-            {steps.map(([ok, label]) => (
-              <li key={label} className="flex items-center gap-2"><span className={ok ? 'text-emerald-600' : 'text-slate-300'} aria-hidden>{ok ? '✔' : '○'}</span><span className={ok ? '' : 'text-muted'}>{label}</span></li>
-            ))}
-          </ul>
-        </section>
-        <form action={save} className="card space-y-3 lg:col-span-2">
-          <div className="flex items-center justify-between"><h2 className="h2 mb-0">Pixel & Conversions API</h2>
-            <span className={`badge ${healthy ? 'bg-emerald-100 text-emerald-700' : m?.last_error ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-700'}`}>{healthy ? 'Healthy' : m?.last_error ? 'Error' : 'Not sending yet'}</span></div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div><label className="label" htmlFor="pixel">Dataset / Pixel ID</label><input id="pixel" name="pixel_id" className="input" inputMode="numeric" pattern="[0-9]{5,20}" defaultValue={m?.pixel_id ?? ''} /></div>
-            {hasAppId && <div><label className="label" htmlFor="app">Meta App ID</label><input id="app" name="app_id" className="input" inputMode="numeric" pattern="[0-9]{5,20}" defaultValue={m?.app_id ?? ''} /></div>}
-            <div className="sm:col-span-2"><label className="label" htmlFor="tok">Conversions API token {masked && <span className="text-muted">(saved: {masked})</span>}</label>
-              <input id="tok" name="capi_token" type="password" autoComplete="off" className="input" placeholder={masked ? 'Leave empty to keep the saved token' : 'Paste the token from Events Manager'} /></div>
-            <div><label className="label" htmlFor="tc">Test event code (remove it when you finish testing)</label><input id="tc" name="test_code" className="input" defaultValue={m?.test_code ?? ''} placeholder="TEST12345" /></div>
-          </div>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="enabled" defaultChecked={m?.enabled} /> Send events</label>
-          <p className="text-xs text-muted">Last success: {dateTime(m?.last_success_at)}{m?.last_error && <> · Last error: <span className="text-red-700">{m.last_error}</span></>}</p>
-          <Submit>Save</Submit>
-        </form>
-      </div>
-
-      <div className="my-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
-        {[['Waiting to send', count(by('queued'))], ['Sent (30 days)', count(by('sent'))], ['Failed (30 days)', count(by('failed'))],
-          ['Skipped (30 days)', count(by('skipped'))], ['Last sent', lastSent ? dateTime(lastSent) : 'Never']].map(([label, v]) => (
-          <div key={label} className="card"><p className="text-xs text-muted">{label}</p><p className={`mt-1 font-semibold ${label === 'Last sent' ? 'text-sm' : 'text-xl'}`}>{v}</p></div>
-        ))}
-      </div>
-      <div className="mb-4 flex flex-wrap gap-2">
-        <form action={test}><Submit className="btn-ghost">Send test event</Submit></form>
-        <form action={flush}><Submit className="btn-ghost">Send waiting events now</Submit></form>
-      </div>
-
-      <div className="card mb-4 overflow-x-auto">
-        <h2 className="h2">Event status (last 30 days)</h2>
-        <table className="table min-w-[640px]">
-          <thead><tr><th>Event</th><th>What it means</th>{STATUSES.map((s) => <th key={s} className="text-right">{s}</th>)}</tr></thead>
-          <tbody>
-            {names.map((n) => (
-              <tr key={n}>
-                <td className="font-medium">{n}</td><td className="text-muted">{LABEL[n] ?? n}</td>
-                {STATUSES.map((s) => {
-                  const c = events.filter((e) => e.event_name === n && e.status === s).length;
-                  return <td key={s} className={`text-right ${s === 'failed' && c ? 'text-red-700' : ''}`}>{count(c)}</td>;
-                })}
-              </tr>
-            ))}
-            {!names.length && <tr><td colSpan={6} className="text-muted">No events yet. They appear once sending is on and someone uses the app or the website.</td></tr>}
-          </tbody>
-        </table>
-      </div>
-
-      {problems.length > 0 && (
-        <div className="card mb-4 overflow-x-auto">
-          <h2 className="h2">Latest problems</h2>
-          <table className="table min-w-[560px]">
-            <thead><tr><th>Time</th><th>Event</th><th>Status</th><th>Problem</th></tr></thead>
-            <tbody>{problems.map((e, i) => (
-              <tr key={i}><td className="whitespace-nowrap text-xs text-muted">{dateTime(e.created_at)}</td><td>{e.event_name}</td><td>{e.status}</td><td className="text-xs text-red-700">{e.last_error}</td></tr>
-            ))}</tbody>
-          </table>
+      <Card className="mb-6">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-semibold">Connect your Pixel</h2>
+          <Badge tone={healthy ? 'green' : m?.last_error ? 'red' : 'amber'}>{healthy ? 'Connected · sending' : m?.last_error ? 'Error' : 'Not sending yet'}</Badge>
         </div>
-      )}
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <section className="card space-y-2">
-          <h2 className="h2 mb-0">Before starting ads</h2>
-          <p className="text-sm text-muted">Link this dataset to your Meta app in Events Manager once. Enter a test event code, send a test, check Events Manager, then remove the code for live campaigns.
+        <div className="grid gap-6 lg:grid-cols-3">
+          <form action={save} className="space-y-4 lg:col-span-2">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div><label className="label" htmlFor="pixel">Dataset / Pixel ID</label><input id="pixel" name="pixel_id" className="input" inputMode="numeric" pattern="[0-9]{5,20}" defaultValue={m?.pixel_id ?? ''} placeholder="e.g. 123456789012345" /></div>
+              {hasAppId && <div><label className="label" htmlFor="app">Meta App ID</label><input id="app" name="app_id" className="input" inputMode="numeric" pattern="[0-9]{5,20}" defaultValue={m?.app_id ?? ''} /></div>}
+              <div className="sm:col-span-2"><label className="label" htmlFor="tok">Conversions API token {masked && <span className="text-muted">(saved: {masked})</span>}</label>
+                <input id="tok" name="capi_token" type="password" autoComplete="off" className="input" placeholder={masked ? 'Leave empty to keep the saved token' : 'Paste the token from Events Manager'} /></div>
+              <div><label className="label" htmlFor="tc">Test event code (remove it when you finish testing)</label><input id="tc" name="test_code" className="input" defaultValue={m?.test_code ?? ''} placeholder="TEST12345" /></div>
+              <label className="flex items-center gap-2 self-end pb-2 text-sm"><input type="checkbox" name="enabled" defaultChecked={m?.enabled} /> Send events</label>
+            </div>
+            <p className="text-xs text-muted">Last success: {dateTime(m?.last_success_at)}{m?.last_error && <> · Last error: <span className="text-red-700">{m.last_error}</span></>}</p>
+            <Submit>Save</Submit>
+          </form>
+          <div className="rounded-xl border border-line bg-bg p-4">
+            <h3 className="mb-2 text-sm font-semibold">Setup checklist</h3>
+            <ul className="space-y-1.5 text-sm">
+              {steps.map(([ok, label]) => (
+                <li key={label} className="flex items-center gap-2"><span className={ok ? 'text-emerald-600' : 'text-slate-300'} aria-hidden>{ok ? '✔' : '○'}</span><span className={ok ? '' : 'text-muted'}>{label}</span></li>
+              ))}
+            </ul>
+          </div>
+        </div>
+        <div className="mt-5 grid gap-3 border-t border-line pt-4 text-sm">
+          <p className="font-medium">Website URL for your Meta ads</p>
+          <a className="break-all font-mono text-xs text-accent underline" href={adLink} target="_blank" rel="noreferrer">{adLink}</a>
+          <p className="text-xs text-muted">Visitors from a paid Meta link (or with a Meta click ID) get the Ads APK; everyone else gets the normal APK. Change only <code>skykeep_meta</code> for separate campaign reporting.</p>
+        </div>
+        <details className="mt-4 text-sm text-slate-600">
+          <summary className="cursor-pointer font-medium text-ink">Before starting ads</summary>
+          <p className="mt-2">Link this dataset to your Meta app in Events Manager once. Enter a test event code, send a test, check Events Manager, then remove the code for live campaigns.
             A website Download tap is measured once (browser Pixel and server share one event ID, so Meta counts it once). Purchases are sent only after the payment is verified.</p>
-          <p className="text-sm text-muted">Never paste access tokens into chat or public pages.</p>
-        </section>
-        <section className="card space-y-2">
-          <h2 className="h2 mb-0">APK files</h2>
-          <p className="text-sm text-muted">Every build on main publishes the newest APKs automatically. /get gives ad visitors the Ads APK and others the normal APK; /d always gives the Ads APK.</p>
-          <p className="break-all text-xs">Ads APK: <a className="text-accent underline" href={m?.apk_url || ADS_APK_URL}>{m?.apk_url || ADS_APK_URL}</a>{m?.apk_url && <span className="text-muted"> (uploaded here)</span>}</p>
-          <p className="break-all text-xs">Normal APK: <a className="text-accent underline" href={APK_URL}>{APK_URL}</a></p>
-        </section>
-      </div>
+          <p className="mt-2">Never paste access tokens into chat or public pages.</p>
+        </details>
+      </Card>
 
-      <form action={saveDownload} className="card mt-4 space-y-3">
-        <h2 className="h2 mb-0">Download page</h2>
-        <p className="text-sm text-muted">Title and text on /get and /d, and an Ads APK uploaded here instead of the automatic build. Leave empty to use the defaults.</p>
-        {!hasDownload ? <p className="text-sm text-amber-800">{MISSING_NOTE}</p> : (
-          <>
-            <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <h2 className="mb-1 font-semibold">Download page and testing</h2>
+          <p className="mb-4 text-sm text-muted">Title and text on /get and /d, and an Ads APK uploaded here instead of the automatic build. Leave empty to use the defaults.</p>
+          {!hasDownload ? <p className="mb-4 text-sm text-amber-800">{MISSING_NOTE}</p> : (
+            <form action={saveDownload} className="mb-4 grid gap-4">
+              <ApkUpload defaultValue={m?.apk_url} />
               <div><label className="label" htmlFor="pt">Download page title</label>
                 <input id="pt" name="page_title" className="input" maxLength={60} defaultValue={m?.page_title ?? ''} placeholder={`Get ${APP_NAME}`} /></div>
               <div><label className="label" htmlFor="ps">Download page text</label>
                 <input id="ps" name="page_subtitle" className="input" maxLength={160} defaultValue={m?.page_subtitle ?? ''} placeholder="15 GB free private cloud storage…" /></div>
+              <div><Submit>Save</Submit></div>
+            </form>
+          )}
+          <div className="flex flex-wrap gap-2 border-t border-line pt-4">
+            <form action={test}><Submit className="btn-ghost">Send test event</Submit></form>
+            <form action={flush}><Submit className="btn-ghost">Send waiting events now</Submit></form>
+          </div>
+          <div className="mt-4 space-y-1 border-t border-line pt-4">
+            <p className="text-sm font-medium">APK files</p>
+            <p className="text-xs text-muted">Every build on main publishes the newest APKs automatically. /get gives ad visitors the Ads APK and others the normal APK; /d always gives the Ads APK.</p>
+            <p className="break-all text-xs">Ads APK: <a className="text-accent underline" href={m?.apk_url || ADS_APK_URL}>{m?.apk_url || ADS_APK_URL}</a>{m?.apk_url && <span className="text-muted"> (uploaded here)</span>}</p>
+            <p className="break-all text-xs">Normal APK: <a className="text-accent underline" href={APK_URL}>{APK_URL}</a></p>
+          </div>
+        </Card>
+
+        <div className="grid content-start gap-6">
+          <Card>
+            <h2 className="mb-3 font-semibold">Event health (last 30 days)</h2>
+            <div className="grid grid-cols-2 gap-3 text-sm">
+              <div><p className="text-2xl font-bold tabular-nums">{count(by('queued'))}</p><p className="text-muted">Waiting to send</p></div>
+              <div><p className="text-2xl font-bold tabular-nums">{count(by('sent'))}</p><p className="text-muted">Sent</p></div>
+              <div><p className={`text-2xl font-bold tabular-nums ${by('failed') ? 'text-red-700' : ''}`}>{count(by('failed'))}</p><p className="text-muted">Failed</p></div>
+              <div><p className="text-2xl font-bold tabular-nums">{count(by('skipped'))}</p><p className="text-muted">Skipped</p></div>
             </div>
-            <ApkUpload defaultValue={m?.apk_url} />
-            <Submit>Save</Submit>
-          </>
+            <p className="mt-3 text-xs text-muted">Last sent: {lastSent ? dateTime(lastSent) : 'Never'}</p>
+          </Card>
+          <Card>
+            <h2 className="mb-3 font-semibold">Events sent automatically</h2>
+            <ul className="space-y-2 text-sm">
+              {Object.entries(LABEL).map(([name, text]) => (
+                <li key={name} className="flex gap-3"><code className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold">{name}</code><span className="text-slate-600">{text}</span></li>
+              ))}
+            </ul>
+          </Card>
+        </div>
+      </div>
+
+      <section className="mt-8">
+        <SectionTitle className="mb-3">Event status (last 30 days)</SectionTitle>
+        {!names.length ? <Empty>No events yet. They appear once sending is on and someone uses the app or the website.</Empty> : (
+          <Table className="min-w-[640px]">
+            <thead><tr><th>Event</th><th>What it means</th>{STATUSES.map((s) => <th key={s} className="text-right">{s}</th>)}</tr></thead>
+            <tbody>
+              {names.map((n) => (
+                <tr key={n}>
+                  <td className="font-medium">{n}</td><td className="text-muted">{LABEL[n] ?? n}</td>
+                  {STATUSES.map((s) => {
+                    const c = events.filter((e) => e.event_name === n && e.status === s).length;
+                    return <td key={s} className={`text-right tabular-nums ${s === 'failed' && c ? 'text-red-700' : ''}`}>{count(c)}</td>;
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </Table>
         )}
-      </form>
+      </section>
+
+      {problems.length > 0 && (
+        <section className="mt-8">
+          <SectionTitle className="mb-3">Latest problems</SectionTitle>
+          <Table className="min-w-[560px]">
+            <thead><tr><th>Time</th><th>Event</th><th>Status</th><th>Problem</th></tr></thead>
+            <tbody>{problems.map((e, i) => (
+              <tr key={i}><td className="whitespace-nowrap text-xs text-muted">{dateTime(e.created_at)}</td><td>{e.event_name}</td><td><StatusBadge status={e.status} /></td><td className="text-xs text-red-700">{e.last_error}</td></tr>
+            ))}</tbody>
+          </Table>
+        </section>
+      )}
     </>
   );
 }

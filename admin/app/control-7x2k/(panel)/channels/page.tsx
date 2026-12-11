@@ -1,20 +1,43 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { requireAdmin, supabaseServer } from '@/lib/supabase/server';
 import { Submit } from '@/components/ui';
-import { FileUpload } from '@/components/file-upload';
+import { AudienceBadge, Badge, Count, Empty, FilterBar, FilterField, PageHeader, SegmentTabs, StatusBadge, Table } from '@/components/admin';
+import { DateFields, DatePresets, urlWith } from '@/components/report';
 import { count, dateTime } from '@/lib/format';
-import { reviewChannel, saveChannel, toggleHidden, deleteChannel } from './actions';
+import { dayEnd, dayStart, isDate, rangeLabel } from '@/lib/dates';
+import { reviewChannel } from './actions';
+import { AUDIENCES } from './form';
 
+const BASE = '/control-7x2k/channels';
 type Channel = {
   id: string; name: string; description: string | null; category: string | null; tags: string[]; icon_url: string | null;
   audience: string; status: string; review_status: string; created_by: string | null; members_count: number; hidden: boolean; created_at: string;
 };
+type SP = { edit?: string; view?: string; q?: string; audience?: string; status?: string; by?: string; sort?: string; from?: string; to?: string };
 
-const AUDIENCES = ['all', 'organic', 'ads'];
+const SORTS = [['newest', 'Newest first'], ['oldest', 'Oldest first'], ['name', 'Name A–Z'], ['members', 'Most members']] as const;
+const REQ_STATUSES = [['pending', 'Waiting'], ['approved', 'Approved'], ['rejected', 'Rejected'], ['all', 'All requests']] as const;
 
-export default async function Channels({ searchParams }: { searchParams: Promise<{ edit?: string }> }) {
+function Icon({ src, size }: { src?: string; size: 'sm' | 'lg' }) {
+  const cls = size === 'lg' ? 'h-12 w-12 rounded-full' : 'h-9 w-9 rounded-lg';
+  // eslint-disable-next-line @next/next/no-img-element
+  return src ? <img src={src} alt="" loading="lazy" className={`${cls} shrink-0 object-cover`} /> : <div className={`${cls} shrink-0 bg-slate-100`} />;
+}
+
+export default async function Channels({ searchParams }: { searchParams: Promise<SP> }) {
   const me = await requireAdmin();
-  const { edit } = await searchParams;
+  const sp = await searchParams;
+  // Old ?edit= links open the channel's own page now.
+  if (sp.edit) redirect(sp.edit === 'new' ? `${BASE}/new` : `${BASE}/${encodeURIComponent(sp.edit)}`);
+  const owner = me.role === 'owner';
+  const view = owner && sp.view === 'requests' ? 'requests' : 'channels';
+  const from = isDate(sp.from) ? sp.from : undefined;
+  const to = isDate(sp.to) ? sp.to : undefined;
+  const term = (sp.q ?? '').trim().toLowerCase();
+  const reqStatus = REQ_STATUSES.some(([k]) => k === sp.status) ? sp.status! : 'pending';
+  const sort = SORTS.some(([k]) => k === sp.sort) ? sp.sort! : 'newest';
+  const keep = { view: view === 'requests' ? 'requests' : undefined, q: sp.q, audience: sp.audience, status: sp.status, by: sp.by, sort: sp.sort, from, to };
   const sb = await supabaseServer();
 
   let q = sb.from('channels').select('*').order('created_at', { ascending: false }).limit(500);
@@ -24,108 +47,135 @@ export default async function Channels({ searchParams }: { searchParams: Promise
   }
   const { data: all = [] } = await q;
   const channels = (all ?? []) as Channel[];
-  const requests = me.role === 'owner' ? channels.filter((c) => c.review_status === 'pending') : [];
+  const pendingCount = owner ? channels.filter((c) => c.review_status === 'pending').length : 0;
+
+  // Filters run on the loaded list (same query as before).
+  const lo = dayStart(from), hi = dayEnd(to);
+  const t = (c: Channel) => Date.parse(c.created_at);
+  let rows = channels.filter((c) => (!term || c.name.toLowerCase().includes(term))
+    && (!lo || t(c) >= Date.parse(lo)) && (!hi || t(c) < Date.parse(hi)));
+  if (view === 'requests') {
+    rows = rows.filter((c) => c.created_by && (reqStatus === 'all' || c.review_status === reqStatus));
+  } else {
+    rows = rows.filter((c) => c.review_status !== 'pending'
+      && (!sp.audience || c.audience === sp.audience)
+      && (!sp.status || (sp.status === 'hidden' ? c.hidden : sp.status === 'rejected' ? c.review_status === 'rejected' : c.status === sp.status && !c.hidden))
+      && (!sp.by || (sp.by === 'admin' ? !c.created_by : !!c.created_by)));
+    if (sort === 'oldest') rows.reverse();
+    if (sort === 'name') rows.sort((a, b) => a.name.localeCompare(b.name));
+    if (sort === 'members') rows.sort((a, b) => b.members_count - a.members_count);
+  }
 
   // signed icon URLs + creator info for requests
   const icons = new Map<string, string>();
-  const withIcons = channels.filter((c) => c.icon_url);
+  const withIcons = rows.filter((c) => c.icon_url);
   if (withIcons.length) {
     const { data } = await sb.storage.from('channel-icons').createSignedUrls(withIcons.map((c) => c.icon_url!), 3600);
     data?.forEach((d, i) => d.signedUrl && icons.set(withIcons[i].id, d.signedUrl));
   }
   const creators = new Map<string, { email: string | null; source: string }>();
-  for (const c of requests) {
-    if (!c.created_by || creators.has(c.created_by)) continue;
-    const { data: u } = await sb.rpc('admin_users', { p_search: c.created_by, p_limit: 1 });
-    creators.set(c.created_by, { email: u?.[0]?.email ?? null, source: u?.[0]?.source ?? 'organic' });
+  if (view === 'requests') {
+    for (const c of rows.slice(0, 60)) {
+      if (!c.created_by || creators.has(c.created_by)) continue;
+      const { data: u } = await sb.rpc('admin_users', { p_search: c.created_by, p_limit: 1 });
+      creators.set(c.created_by, { email: u?.[0]?.email ?? null, source: u?.[0]?.source ?? 'organic' });
+    }
   }
-  const editing = edit === 'new' ? ({} as Partial<Channel>) : channels.find((c) => c.id === edit);
+  const back = urlWith(BASE, keep);
 
   return (
     <>
-      <div className="mb-4 flex items-center justify-between">
-        <h1 className="h1 mb-0">Channels</h1>
-        {me.role === 'owner' && <Link href="/control-7x2k/channels?edit=new" className="btn-primary">New channel</Link>}
-      </div>
+      <PageHeader title="Channels" subtitle="Channels hold posts. Users can ask for their own channel; you approve or reject it here."
+        action={<Link href={`${BASE}/new`} className="btn-primary">New channel</Link>} />
 
-      {editing && (
-        <form action={saveChannel} className="card mb-6 grid gap-3 sm:grid-cols-2">
-          <h2 className="h2 sm:col-span-2">{editing.id ? `Edit ${editing.name}` : 'New channel (approved immediately)'}</h2>
-          <input type="hidden" name="id" value={editing.id ?? ''} />
-          <div><label className="label" htmlFor="name">Name</label><input id="name" name="name" className="input" required minLength={2} maxLength={80} defaultValue={editing.name} /></div>
-          <div><label className="label" htmlFor="category">Category</label><input id="category" name="category" className="input" defaultValue={editing.category ?? ''} /></div>
-          <div className="sm:col-span-2"><label className="label" htmlFor="description">Description</label><textarea id="description" name="description" className="input" rows={3} maxLength={2000} defaultValue={editing.description ?? ''} /></div>
-          <div><label className="label" htmlFor="tags">Tags (comma separated)</label><input id="tags" name="tags" className="input" defaultValue={editing.tags?.join(', ')} /></div>
-          <div className="grid grid-cols-2 gap-2">
-            <div><label className="label" htmlFor="audience">Audience</label>
-              <select id="audience" name="audience" className="input" defaultValue={editing.audience ?? 'all'}>{AUDIENCES.map((a) => <option key={a}>{a}</option>)}</select></div>
-            <div><label className="label" htmlFor="status">Status</label>
-              <select id="status" name="status" className="input" defaultValue={editing.status ?? 'published'}>{['draft', 'published', 'active'].map((a) => <option key={a}>{a}</option>)}</select></div>
-          </div>
-          <FileUpload name="icon_url" bucket="channel-icons" folder="admin" accept="image/*" initial={editing.icon_url} label="Icon" />
-          <div className="flex items-end gap-2 sm:col-span-2">
-            <Submit>Save</Submit><Link href="/control-7x2k/channels" className="btn-ghost">Cancel</Link>
-          </div>
-        </form>
+      {owner && (
+        <SegmentTabs items={[
+          { href: BASE, label: 'Channels', active: view === 'channels' },
+          { href: `${BASE}?view=requests`, label: 'Requests', count: pendingCount, active: view === 'requests' },
+        ]} />
       )}
 
-      {me.role === 'owner' && (
-        <section className="mb-6">
-          <h2 className="h2">Channel requests ({requests.length})</h2>
-          {!requests.length && <p className="text-sm text-muted">No channel requests.</p>}
-          <div className="grid gap-3 md:grid-cols-2">
-            {requests.map((c) => {
+      <DatePresets className="mb-3" from={from} to={to} href={(f, t) => urlWith(BASE, keep, { from: f, to: t })} />
+      <FilterBar reset={view === 'requests' ? `${BASE}?view=requests` : BASE}>
+        {view === 'requests' && <input type="hidden" name="view" value="requests" />}
+        <FilterField label="Search" grow><input name="q" className="input" defaultValue={sp.q ?? ''} placeholder="Channel name" /></FilterField>
+        {view === 'channels' ? (
+          <>
+            <FilterField label="Who sees it">
+              <select name="audience" className="input w-44" defaultValue={sp.audience ?? ''}>
+                <option value="">Any audience</option>{AUDIENCES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></FilterField>
+            <FilterField label="Status">
+              <select name="status" className="input w-36" defaultValue={sp.status ?? ''}>
+                <option value="">Any</option><option value="published">Published</option><option value="active">Active</option>
+                <option value="draft">Draft</option><option value="hidden">Hidden</option><option value="rejected">Rejected</option></select></FilterField>
+            <FilterField label="Created by">
+              <select name="by" className="input w-36" defaultValue={sp.by ?? ''}>
+                <option value="">Anyone</option><option value="admin">Admin panel</option><option value="users">App users</option></select></FilterField>
+            <FilterField label="Sort by">
+              <select name="sort" className="input w-36" defaultValue={sort}>{SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></FilterField>
+          </>
+        ) : (
+          <FilterField label="Status">
+            <select name="status" className="input w-36" defaultValue={reqStatus}>{REQ_STATUSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></FilterField>
+        )}
+        <DateFields from={from} to={to} />
+      </FilterBar>
+
+      <Count n={rows.length} one={view === 'requests' ? 'request' : 'channel'}> · {rangeLabel(from, to)}</Count>
+
+      {view === 'requests' ? (
+        !rows.length ? <Empty icon="✓">No channel requests here.</Empty> : (
+          <div className="space-y-3">
+            {rows.map((c) => {
               const cr = c.created_by ? creators.get(c.created_by) : undefined;
+              const pending = c.review_status === 'pending';
               return (
-                <form key={c.id} action={reviewChannel} className="card flex gap-3">
-                  <input type="hidden" name="id" value={c.id} />
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  {icons.get(c.id) ? <img src={icons.get(c.id)} alt="" className="h-14 w-14 rounded-lg object-cover" /> : <div className="h-14 w-14 rounded-lg bg-slate-100" />}
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <p className="font-medium">{c.name} <span className={`badge ${cr?.source === 'ads' ? 'bg-violet-100 text-violet-700' : 'bg-slate-100 text-slate-700'}`}>{cr?.source ?? 'organic'}</span></p>
-                    <p className="text-xs text-muted">{cr?.email ?? 'unknown creator'} · {dateTime(c.created_at)}</p>
-                    {c.description && <p className="line-clamp-3 text-sm">{c.description}</p>}
-                    <div className="flex flex-wrap items-center gap-2 pt-1">
-                      <label className="sr-only" htmlFor={`aud-${c.id}`}>Audience</label>
-                      <select id={`aud-${c.id}`} name="audience" className="input w-auto" defaultValue="all">{AUDIENCES.map((a) => <option key={a}>{a}</option>)}</select>
+                <form key={c.id} action={reviewChannel}
+                  className={`flex flex-wrap items-center gap-4 rounded-xl border p-4 ${pending ? 'border-amber-200 bg-amber-50/60' : 'border-line bg-white'}`}>
+                  <input type="hidden" name="id" value={c.id} /><input type="hidden" name="back" value={back} />
+                  <Icon src={icons.get(c.id)} size="lg" />
+                  <div className="min-w-[200px] flex-1">
+                    <p className="font-medium">{pending ? c.name : <Link href={`${BASE}/${c.id}`} className="hover:text-accent">{c.name}</Link>}</p>
+                    {c.description && <p className="line-clamp-3 text-sm text-slate-600">{c.description}</p>}
+                    <p className="mt-1 text-xs text-muted">by {cr?.email ?? 'unknown creator'} · {cr?.source === 'ads' ? 'ads user' : 'organic user'} · requested {dateTime(c.created_at)}</p>
+                  </div>
+                  {pending ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="sr-only" htmlFor={`aud-${c.id}`}>Audience for {c.name}</label>
+                      <select id={`aud-${c.id}`} name="audience" className="input w-auto" defaultValue="all">{AUDIENCES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
                       <Submit name="decision" value="approve" className="btn-success">Approve</Submit>
                       <Submit name="decision" value="reject" className="btn-danger" confirm={`Reject “${c.name}”?`}>Reject</Submit>
                     </div>
-                  </div>
+                  ) : c.review_status === 'approved'
+                    ? <div className="flex items-center gap-2"><Badge tone="green">Approved</Badge><AudienceBadge audience={c.audience} /></div>
+                    : <Badge tone="red">Rejected</Badge>}
                 </form>
               );
             })}
           </div>
-        </section>
-      )}
-
-      <div className="card overflow-x-auto">
-        <table className="table">
-          <thead><tr><th>Channel</th><th>Audience</th><th>Status</th><th>Review</th><th className="text-right">Members</th><th /></tr></thead>
+        )
+      ) : !rows.length ? <Empty>No channels match. Change the filters or create a channel.</Empty> : (
+        <Table className="min-w-[760px]">
+          <thead><tr><th>Channel</th><th>Created by</th><th>Audience</th><th>Status</th><th className="text-right">Members</th><th>Created</th></tr></thead>
           <tbody>
-            {channels.map((c) => (
-              <tr key={c.id} className={c.hidden ? 'opacity-50' : ''}>
-                <td><div className="flex items-center gap-2">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  {icons.get(c.id) ? <img src={icons.get(c.id)} alt="" className="h-8 w-8 rounded object-cover" /> : <div className="h-8 w-8 rounded bg-slate-100" />}
-                  <div><p className="font-medium">{c.name}</p><p className="text-xs text-muted">{c.category}</p></div></div></td>
-                <td>{c.audience}</td><td>{c.status}{c.hidden && ' · hidden'}</td>
-                <td><span className={`badge ${c.review_status === 'approved' ? 'bg-emerald-100 text-emerald-700' : c.review_status === 'pending' ? 'bg-amber-100 text-amber-800' : 'bg-red-100 text-red-700'}`}>{c.review_status}</span></td>
-                <td className="text-right">{count(c.members_count)}</td>
-                <td className="whitespace-nowrap text-right">
-                  <Link href={`/control-7x2k/channels?edit=${c.id}`} className="btn-ghost">Edit</Link>{' '}
-                  <Link href={`/control-7x2k/posts?channel=${c.id}`} className="btn-ghost">Posts</Link>{' '}
-                  <form action={toggleHidden} className="inline"><input type="hidden" name="id" value={c.id} /><input type="hidden" name="hidden" value={String(!c.hidden)} />
-                    <Submit className="btn-ghost" confirm={c.hidden ? undefined : `Hide “${c.name}” from the app?`}>{c.hidden ? 'Unhide' : 'Hide'}</Submit></form>{' '}
-                  {me.role === 'owner' && <form action={deleteChannel} className="inline"><input type="hidden" name="id" value={c.id} />
-                    <Submit className="btn-danger" confirm={`Delete “${c.name}” and all its posts? This cannot be undone.`}>Delete</Submit></form>}
+            {rows.map((c) => (
+              <tr key={c.id} className={`hover:bg-slate-50 ${c.hidden ? 'opacity-60' : ''}`}>
+                <td>
+                  <Link href={`${BASE}/${c.id}`} className="flex items-center gap-3 font-medium text-ink hover:text-accent">
+                    <Icon src={icons.get(c.id)} size="sm" />
+                    <span>{c.name}{c.category && <span className="block text-xs font-normal text-muted">{c.category}</span>}</span>
+                  </Link>
                 </td>
+                <td className="text-xs text-muted">{c.created_by ? 'App user' : 'Admin panel'}</td>
+                <td><AudienceBadge audience={c.audience} /></td>
+                <td>{c.review_status === 'rejected' ? <Badge tone="red">Rejected</Badge> : c.hidden ? <Badge tone="red">Hidden</Badge> : <StatusBadge status={c.status} />}</td>
+                <td className="text-right tabular-nums">{count(c.members_count)}</td>
+                <td className="whitespace-nowrap text-xs text-muted">{dateTime(c.created_at)}</td>
               </tr>
             ))}
-            {!channels.length && <tr><td colSpan={6} className="text-muted">No channels yet.</td></tr>}
           </tbody>
-        </table>
-      </div>
+        </Table>
+      )}
     </>
   );
 }

@@ -1,75 +1,89 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { requireAdmin, supabaseServer } from '@/lib/supabase/server';
-import { dateTime } from '@/lib/format';
-import { PostEditor } from './editor';
+import { AudienceBadge, Badge, Count, Empty, FilterBar, FilterField, PageHeader, StatusBadge, Table } from '@/components/admin';
+import { DateFields, DatePresets, urlWith } from '@/components/report';
+import { count, dateTime } from '@/lib/format';
+import { dayEnd, dayStart, isDate, rangeLabel } from '@/lib/dates';
+import { postChannels } from './channels';
 
-type SP = { channel?: string; status?: string; audience?: string; edit?: string };
+const BASE = '/control-7x2k/posts';
+type SP = { channel?: string; status?: string; audience?: string; edit?: string; q?: string; sort?: string; from?: string; to?: string };
+const SORTS = [['newest', 'Newest first'], ['oldest', 'Oldest first'], ['publish', 'Publish time'], ['title', 'Title A–Z']] as const;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default async function Posts({ searchParams }: { searchParams: Promise<SP> }) {
   const me = await requireAdmin();
   const sp = await searchParams;
+  // Old ?edit= links open the post's own page now.
+  if (sp.edit) redirect(sp.edit === 'new' ? `${BASE}/new${sp.channel ? `?channel=${encodeURIComponent(sp.channel)}` : ''}` : `${BASE}/${encodeURIComponent(sp.edit)}`);
   const sb = await supabaseServer();
+  const channels = await postChannels(sb, me);
+  const ids = channels.map((c) => c.id);
+  const channel = sp.channel && UUID.test(sp.channel) ? sp.channel : undefined;
+  const from = isDate(sp.from) ? sp.from : undefined;
+  const to = isDate(sp.to) ? sp.to : undefined;
+  const sort = SORTS.some(([k]) => k === sp.sort) ? sp.sort! : 'newest';
+  const term = (sp.q ?? '').replace(/[%_,()\\]/g, ' ').trim();
+  const keep = { channel, status: sp.status, audience: sp.audience, q: term || undefined, sort: sort === 'newest' ? undefined : sort, from, to };
 
-  let cq = sb.from('channels').select('id,name').order('name');
-  if (me.role === 'content') {
-    const { data: acc } = await sb.from('admin_channel_access').select('channel_id').eq('user_id', me.userId);
-    cq = cq.in('id', (acc ?? []).map((a) => a.channel_id));
-  }
-  const { data: channels = [] } = await cq;
-  const ids = (channels ?? []).map((c) => c.id);
-
-  let q = sb.from('posts').select('id,title,status,audience,publish_at,hidden,created_at,channel_id,post_items(count)')
-    .order('created_at', { ascending: false }).limit(300);
-  if (sp.channel) q = q.eq('channel_id', sp.channel); else if (me.role === 'content') q = q.in('channel_id', ids);
+  let q = sb.from('posts').select('id,title,status,audience,publish_at,hidden,created_at,channel_id,post_items(count)').limit(300);
+  if (sort === 'oldest') q = q.order('created_at', { ascending: true });
+  else if (sort === 'publish') q = q.order('publish_at', { ascending: false, nullsFirst: false });
+  else if (sort === 'title') q = q.order('title', { ascending: true });
+  else q = q.order('created_at', { ascending: false });
+  if (channel) q = q.eq('channel_id', channel); else if (me.role === 'content') q = q.in('channel_id', ids);
   if (sp.status) q = q.eq('status', sp.status);
   if (sp.audience) q = q.eq('audience', sp.audience);
+  if (term) q = q.ilike('title', `%${term}%`);
+  if (dayStart(from)) q = q.gte('created_at', dayStart(from)!);
+  if (dayEnd(to)) q = q.lt('created_at', dayEnd(to)!);
   const { data: posts = [] } = await q;
-  const name = new Map((channels ?? []).map((c) => [c.id, c.name]));
-
-  let editing = null;
-  if (sp.edit && sp.edit !== 'new') {
-    const { data } = await sb.from('posts').select('*, post_items(*)').eq('id', sp.edit).maybeSingle();
-    editing = data;
-  }
+  const name = new Map(channels.map((c) => [c.id, c.name]));
+  const newHref = channel ? `${BASE}/new?channel=${channel}` : `${BASE}/new`;
 
   return (
     <>
-      <div className="mb-4 flex items-center justify-between">
-        <h1 className="h1 mb-0">Posts</h1>
-        {!!channels?.length && <Link href={`/control-7x2k/posts?edit=new${sp.channel ? `&channel=${sp.channel}` : ''}`} className="btn-primary">New post</Link>}
-      </div>
+      <PageHeader title="Posts" subtitle="Everything posted to your channels. Published posts appear in the app."
+        action={channels.length ? <Link href={newHref} className="btn-primary">New post</Link> : <Link href="/control-7x2k/channels/new" className="btn-primary">Create a channel first</Link>} />
 
-      {(sp.edit === 'new' || editing) && (
-        <PostEditor key={sp.edit} channels={channels ?? []} post={editing} defaultChannel={sp.channel} />
-      )}
+      <DatePresets className="mb-3" from={from} to={to} href={(f, t) => urlWith(BASE, keep, { from: f, to: t })} />
+      <FilterBar reset={BASE}>
+        <FilterField label="Search" grow><input name="q" className="input" defaultValue={term} placeholder="Post title" /></FilterField>
+        <FilterField label="Channel">
+          <select name="channel" className="input w-44" defaultValue={channel ?? ''}><option value="">All channels</option>
+            {channels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></FilterField>
+        <FilterField label="Audience">
+          <select name="audience" className="input w-36" defaultValue={sp.audience ?? ''}><option value="">Any audience</option>
+            <option value="all">Everyone</option><option value="organic">Organic only</option><option value="ads">Ads only</option></select></FilterField>
+        <FilterField label="Status">
+          <select name="status" className="input w-36" defaultValue={sp.status ?? ''}><option value="">Any status</option>
+            {['draft', 'published', 'scheduled'].map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}</select></FilterField>
+        <FilterField label="Sort by">
+          <select name="sort" className="input w-36" defaultValue={sort}>{SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></FilterField>
+        <DateFields from={from} to={to} fromLabel="Uploaded from" toLabel="to" />
+      </FilterBar>
 
-      <form className="card mb-4 flex flex-wrap items-end gap-2">
-        <div><label className="label" htmlFor="f-ch">Channel</label>
-          <select id="f-ch" name="channel" className="input" defaultValue={sp.channel ?? ''}><option value="">All</option>{channels?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
-        <div><label className="label" htmlFor="f-st">Status</label>
-          <select id="f-st" name="status" className="input" defaultValue={sp.status ?? ''}><option value="">All</option>{['draft', 'published', 'scheduled'].map((s) => <option key={s}>{s}</option>)}</select></div>
-        <div><label className="label" htmlFor="f-au">Audience</label>
-          <select id="f-au" name="audience" className="input" defaultValue={sp.audience ?? ''}><option value="">All</option>{['all', 'organic', 'ads'].map((s) => <option key={s}>{s}</option>)}</select></div>
-        <button className="btn-ghost">Filter</button>
-      </form>
+      <Count n={posts?.length ?? 0} one="post">{` · ${rangeLabel(from, to)}`}{(posts?.length ?? 0) >= 300 ? ' · newest 300 shown' : ''}</Count>
 
-      <div className="card overflow-x-auto">
-        <table className="table">
-          <thead><tr><th>Title</th><th>Channel</th><th>Status</th><th>Audience</th><th>Items</th><th>Created</th><th /></tr></thead>
+      {!posts?.length ? <Empty>No posts match. {channels.length ? 'Create a post to get started.' : 'Create a channel first.'}</Empty> : (
+        <Table className="min-w-[760px]">
+          <thead><tr><th>Post</th><th>Channel</th><th>Audience</th><th>Status</th><th className="text-right">Media</th><th>Created</th></tr></thead>
           <tbody>
-            {(posts ?? []).map((p) => (
-              <tr key={p.id} className={p.hidden ? 'opacity-50' : ''}>
-                <td className="font-medium">{p.title}</td><td>{name.get(p.channel_id) ?? '—'}</td>
-                <td>{p.status}{p.status === 'scheduled' && <span className="block text-xs text-muted">{dateTime(p.publish_at)}</span>}</td>
-                <td>{p.audience}</td><td>{(p.post_items as unknown as { count: number }[])?.[0]?.count ?? 0}</td>
-                <td className="whitespace-nowrap text-xs">{dateTime(p.created_at)}</td>
-                <td><Link className="btn-ghost" href={`/control-7x2k/posts?edit=${p.id}${sp.channel ? `&channel=${sp.channel}` : ''}`}>Edit</Link></td>
+            {posts.map((p) => (
+              <tr key={p.id} className={`hover:bg-slate-50 ${p.hidden ? 'opacity-60' : ''}`}>
+                <td><Link href={`${BASE}/${p.id}`} className="font-medium text-ink hover:text-accent">{p.title}</Link>
+                  {p.hidden && <span className="ml-2"><Badge tone="red">Hidden</Badge></span>}</td>
+                <td>{name.get(p.channel_id) ?? '—'}</td>
+                <td><AudienceBadge audience={p.audience} /></td>
+                <td><StatusBadge status={p.status} />{p.status === 'scheduled' && <span className="mt-1 block text-xs text-muted">{dateTime(p.publish_at)}</span>}</td>
+                <td className="text-right tabular-nums">{count((p.post_items as unknown as { count: number }[])?.[0]?.count ?? 0)}</td>
+                <td className="whitespace-nowrap text-xs text-muted">{dateTime(p.created_at)}</td>
               </tr>
             ))}
-            {!posts?.length && <tr><td colSpan={7} className="text-muted">No posts.</td></tr>}
           </tbody>
-        </table>
-      </div>
+        </Table>
+      )}
     </>
   );
 }

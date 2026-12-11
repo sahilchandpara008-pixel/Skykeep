@@ -80,7 +80,7 @@ export function PostEditor({ channels, post, defaultChannel }: { channels: { id:
       }
       const rows = items.map(({ id: itemId, ...x }, position) => ({ ...(itemId ? { id: itemId } : {}), ...x, post_id: id, position }));
       if (rows.length) { const { error } = await sb.from('post_items').upsert(rows); if (error) throw error; }
-      router.replace(`/control-7x2k/posts?edit=${id}&msg=${encodeURIComponent('Post saved')}`);
+      router.replace(`/control-7x2k/posts/${id}?msg=${encodeURIComponent('Post saved')}`);
       router.refresh();
     } catch (e) { setMsg({ ok: false, text: (e as Error).message }); }
     setBusy(false);
@@ -96,52 +96,72 @@ export function PostEditor({ channels, post, defaultChannel }: { channels: { id:
     router.refresh();
   }
 
+  const card = 'min-w-0 rounded-2xl border border-line bg-white p-5 shadow-sm';
   return (
-    <div className="card mb-6 space-y-3">
-      <h2 className="h2">{post ? 'Edit post' : 'New post'}</h2>
-      {msg && <p role={msg.ok ? 'status' : 'alert'} className={`rounded px-3 py-2 text-sm ${msg.ok ? 'bg-emerald-50 text-emerald-700' : 'error-alert bg-red-50 text-red-700'}`}>{msg.text}</p>}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div><label className="label" htmlFor="p-ch">Channel</label>
-          <select id="p-ch" className="input" value={channelId} onChange={(e) => setChannelId(e.target.value)} disabled={!!post}>
-            {channels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
-        <div><label className="label" htmlFor="p-title">Title</label><input id="p-title" className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} /></div>
-        <div className="sm:col-span-2"><label className="label" htmlFor="p-desc">Description</label><textarea id="p-desc" className="input" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} /></div>
-        <div><label className="label" htmlFor="p-aud">Audience</label>
-          <select id="p-aud" className="input" value={audience} onChange={(e) => setAudience(e.target.value)}>{['all', 'organic', 'ads'].map((a) => <option key={a}>{a}</option>)}</select></div>
-        <div className="grid grid-cols-2 gap-2">
-          <div><label className="label" htmlFor="p-st">Status</label>
-            <select id="p-st" className="input" value={status} onChange={(e) => setStatus(e.target.value)}>{['draft', 'published', 'scheduled'].map((a) => <option key={a}>{a}</option>)}</select></div>
-          {status === 'scheduled' && <div><label className="label" htmlFor="p-at">Publish at (IST)</label>
-            <input id="p-at" type="datetime-local" className="input" value={publishAt} onChange={(e) => setPublishAt(e.target.value)} /></div>}
+    <div className="space-y-6">
+      {msg && <p role={msg.ok ? 'status' : 'alert'} className={`rounded-xl border px-4 py-3 text-sm ${msg.ok ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'error-alert border-red-200 bg-red-50 text-red-700'}`}>{msg.text}</p>}
+
+      <section className={card}>
+        <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-semibold">Videos &amp; images</h2>
+          <p className="text-sm text-muted">{items.length} item{items.length === 1 ? '' : 's'} · tick Premium for paid-only items</p>
         </div>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} /> Hidden from app</label>
-      </div>
+        {!items.length ? <p className="mb-4 text-sm text-muted">No media yet. Add videos or images below.</p> : (
+          <ul className="mb-4 space-y-2">
+            {items.map((it, i) => (
+              <li key={it.id ?? it.media_key} className="flex flex-wrap items-center gap-2 rounded-xl border border-line p-3 text-sm">
+                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-accent/10 text-xs font-semibold text-accent">{i + 1}</span>
+                <span className="min-w-0 flex-1 truncate">{it.mime ?? 'file'} · {it.media_key.split('/').pop()}{it.duration_s ? ` · ${it.duration_s}s` : ''}{it.thumbnail_key ? ' · thumb ✓' : ''}</span>
+                <label className="flex items-center gap-1"><input type="checkbox" checked={it.is_premium}
+                  onChange={(e) => setItems((xs) => xs.map((x, j) => (j === i ? { ...x, is_premium: e.target.checked } : x)))} /> Premium</label>
+                <label className="text-xs">Trailer {it.trailer_key ? '✓' : ''} <input type="file" accept="video/*" className="w-40 text-xs" aria-label="Trailer" onChange={(e) => addTrailer(i, e.target.files?.[0])} /></label>
+                <button type="button" className="btn-ghost" aria-label="Move up" onClick={() => move(i, -1)}>↑</button>
+                <button type="button" className="btn-ghost" aria-label="Move down" onClick={() => move(i, 1)}>↓</button>
+                <button type="button" className="btn-danger" onClick={() => { if (window.confirm('Remove this item?')) { setRemoved((r) => [...r, it]); setItems((xs) => xs.filter((_, j) => j !== i)); } }}>Remove</button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <label className="flex cursor-pointer flex-col items-center gap-1 rounded-xl border-2 border-dashed border-line bg-bg px-4 py-6 text-center text-sm text-muted hover:border-accent/50">
+          <span className="font-medium text-accent">Add videos or images</span>
+          <span className="text-xs">Choose one or more files. They upload now; press Save to keep them.</span>
+          <input type="file" multiple accept="video/*,image/*" className="sr-only" aria-label="Add media" onChange={(e) => addMedia(e.target.files)} />
+        </label>
+        {progress && <p className="mt-2 text-xs text-muted" aria-live="polite">Uploading {progress}</p>}
+      </section>
 
-      <div>
-        <p className="label">Media ({items.length})</p>
-        <ul className="space-y-2">
-          {items.map((it, i) => (
-            <li key={it.id ?? it.media_key} className="flex flex-wrap items-center gap-2 rounded-lg border border-line p-2 text-sm">
-              <span className="w-6 text-muted">{i + 1}</span>
-              <span className="min-w-0 flex-1 truncate">{it.mime ?? 'file'} · {it.media_key.split('/').pop()}{it.duration_s ? ` · ${it.duration_s}s` : ''}{it.thumbnail_key ? ' · thumb ✓' : ''}</span>
-              <label className="flex items-center gap-1"><input type="checkbox" checked={it.is_premium}
-                onChange={(e) => setItems((xs) => xs.map((x, j) => (j === i ? { ...x, is_premium: e.target.checked } : x)))} /> Premium</label>
-              <label className="text-xs">Trailer {it.trailer_key ? '✓' : ''} <input type="file" accept="video/*" className="w-40 text-xs" aria-label="Trailer" onChange={(e) => addTrailer(i, e.target.files?.[0])} /></label>
-              <button type="button" className="btn-ghost" aria-label="Move up" onClick={() => move(i, -1)}>↑</button>
-              <button type="button" className="btn-ghost" aria-label="Move down" onClick={() => move(i, 1)}>↓</button>
-              <button type="button" className="btn-danger" onClick={() => { if (window.confirm('Remove this item?')) { setRemoved((r) => [...r, it]); setItems((xs) => xs.filter((_, j) => j !== i)); } }}>Remove</button>
-            </li>
-          ))}
-        </ul>
-        <input type="file" multiple accept="video/*,image/*" className="mt-2 text-sm" aria-label="Add media" onChange={(e) => addMedia(e.target.files)} />
-        {progress && <p className="mt-1 text-xs text-muted" aria-live="polite">Uploading {progress}</p>}
-      </div>
+      <section className={card}>
+        <h2 className="mb-4 font-semibold">Post details</h2>
+        <div className="grid gap-4 md:grid-cols-2">
+          <div><label className="label" htmlFor="p-ch">Channel</label>
+            <select id="p-ch" className="input" value={channelId} onChange={(e) => setChannelId(e.target.value)} disabled={!!post}>
+              {channels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
+          <div><label className="label" htmlFor="p-title">Title</label><input id="p-title" className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} /></div>
+          <div className="md:col-span-2"><label className="label" htmlFor="p-desc">Description</label><textarea id="p-desc" className="input" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} /></div>
+          <div><label className="label" htmlFor="p-aud">Who can see this post</label>
+            <select id="p-aud" className="input" value={audience} onChange={(e) => setAudience(e.target.value)}>
+              {[['all', 'Everyone'], ['organic', 'Organic users only'], ['ads', 'Ads users only']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
+          <div className="grid grid-cols-2 gap-2">
+            <div><label className="label" htmlFor="p-st">Status</label>
+              <select id="p-st" className="input" value={status} onChange={(e) => setStatus(e.target.value)}>{['draft', 'published', 'scheduled'].map((a) => <option key={a}>{a}</option>)}</select></div>
+            {status === 'scheduled' && <div><label className="label" htmlFor="p-at">Publish at (India time)</label>
+              <input id="p-at" type="datetime-local" className="input" value={publishAt} onChange={(e) => setPublishAt(e.target.value)} /></div>}
+          </div>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} /> Hidden from app</label>
+        </div>
+        <div className="mt-5 flex flex-wrap gap-2">
+          <button className="btn-primary" disabled={busy || !title || !!progress} onClick={save}>{busy ? 'Saving…' : post ? 'Save post' : 'Create post'}</button>
+          <button className="btn-ghost" onClick={() => router.push('/control-7x2k/posts')}>Close</button>
+        </div>
+      </section>
 
-      <div className="flex gap-2">
-        <button className="btn-primary" disabled={busy || !title || !!progress} onClick={save}>{busy ? 'Saving…' : 'Save'}</button>
-        <button className="btn-ghost" onClick={() => router.push('/control-7x2k/posts')}>Close</button>
-        {post && <button className="btn-danger ml-auto" disabled={busy} onClick={remove}>Delete post</button>}
-      </div>
+      {post && (
+        <section className="min-w-0 rounded-2xl border border-red-200 bg-white p-5 shadow-sm">
+          <h2 className="font-semibold text-red-700">Delete post</h2>
+          <p className="mb-3 text-sm text-muted">Removes the post and its media from the app. This cannot be undone.</p>
+          <button className="btn-danger" disabled={busy} onClick={remove}>{busy ? 'Please wait…' : 'Delete post'}</button>
+        </section>
+      )}
     </div>
   );
 }

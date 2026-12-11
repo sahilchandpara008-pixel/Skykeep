@@ -3,7 +3,8 @@ import { requireAdmin, supabaseServer } from '@/lib/supabase/server';
 import { count, date, paise, rupees } from '@/lib/format';
 import { dayEnd, dayStart, isDate, rangeLabel } from '@/lib/dates';
 import { isMissing, MISSING_NOTE } from '@/lib/rpc';
-import { DateFields, DatePresets, Note, Tile } from '@/components/report';
+import { DateFields, DatePresets, Note } from '@/components/report';
+import { Card, Empty, Notice, PageHeader, SectionTitle, SourceBadge, Stat, Table } from '@/components/admin';
 
 const BASE = '/control-7x2k';
 type Day = { day: string; installs_ads: number; installs_organic: number; purchases: number; revenue_paise: number | null };
@@ -60,9 +61,9 @@ function RateCard({ title, href, groups, base, good, bad, rest, labels, baseLabe
   labels: [string, string, string]; baseLabel: string;
 }) {
   return (
-    <section className="card">
+    <Card>
       <div className="mb-3 flex items-baseline justify-between gap-2">
-        <h2 className="h2 mb-0">{title}</h2>
+        <h2 className="text-sm font-semibold text-ink">{title}</h2>
         {href && <Link href={href} className="text-xs font-medium text-accent hover:underline">Details →</Link>}
       </div>
       <div className="space-y-3">
@@ -85,7 +86,7 @@ function RateCard({ title, href, groups, base, good, bad, rest, labels, baseLabe
           );
         })}
       </div>
-    </section>
+    </Card>
   );
 }
 
@@ -110,7 +111,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     owner ? sb.rpc('admin_payment_funnel', range) : none,
     owner ? sb.rpc('admin_notif_stats', range) : none,
   ]);
-  if (error || !s) return <p className="error-alert text-red-700">Could not load stats: {error?.message}</p>;
+  if (error || !s) return <><PageHeader title="Dashboard" /><p className="error-alert rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">Could not load stats: {error?.message}</p></>;
 
   const a = (an.data ?? null) as Analytics | null;
   const days = (a?.daily ?? []) as Day[];
@@ -126,7 +127,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const adsShare = installs > 0 ? (n(a?.installs_ads) / installs) * 100 : 0;
 
   const alerts = [
-    { n: s.channel_requests, text: 'channel requests waiting', href: '/control-7x2k/channels' },
+    { n: s.channel_requests, text: 'channel requests waiting', href: owner ? '/control-7x2k/channels?view=requests' : '/control-7x2k/channels' },
     ...(owner ? [
       { n: s.organic_waiting, text: 'organic buyers waiting for full access', href: '/control-7x2k/approvals' },
       { n: s.verify_today, text: 'payments activated today — verify against bank', href: '/control-7x2k/payments?f=verify_today' },
@@ -144,107 +145,102 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      <h1 className="h1">Dashboard</h1>
+      <PageHeader title="Dashboard" subtitle="Installs, users, subscriptions and content for the dates you pick."
+        action={<Link href="/control-7x2k/posts/new" className="btn-primary">+ New post</Link>} />
       {alerts.length > 0 && (
-        <div className="mb-4 space-y-2">
-          {alerts.map((x) => (
-            <Link key={x.href} href={x.href} className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 hover:bg-amber-100">
-              <span className="rounded-full bg-red-600 px-2 text-xs font-bold text-white">{x.n}</span> {x.text} →
-            </Link>
-          ))}
+        <div className="mb-5 space-y-2">
+          {alerts.map((x) => <Notice key={x.href} href={x.href} count={x.n}>{x.text}</Notice>)}
         </div>
       )}
 
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
           <DatePresets from={from} to={to} href={dashUrl} />
           <p className="mt-2 text-xs text-muted">Showing <b className="text-ink">{label}</b> · India time</p>
         </div>
         <form className="flex flex-wrap items-end gap-2">
           <DateFields from={from} to={to} />
-          <button className="btn-ghost">Apply</button>
+          <button className="btn-primary">Apply</button>
         </form>
       </div>
       {missing && <Note>Some reports for the chosen dates are not available yet. {MISSING_NOTE}</Note>}
       {otherErr && <Note>Could not load part of the report: {otherErr.message}</Note>}
 
       {a && (
-        <div className="mb-6 grid gap-3 lg:grid-cols-3">
-          <section className="card">
-            <div className="flex items-baseline justify-between"><h2 className="h2 mb-0">Installs</h2><span className="text-2xl font-semibold">{count(installs)}</span></div>
+        <div className="grid gap-4 lg:grid-cols-3">
+          <Card>
+            <div className="flex items-baseline justify-between"><h2 className="text-sm font-semibold text-ink">Installs</h2><span className="text-2xl font-semibold tabular-nums tracking-tight">{count(installs)}</span></div>
             <div className="mt-4 flex h-2.5 overflow-hidden rounded-full bg-accent" role="img" aria-label={`${Math.round(adsShare)}% of installs came from ads`}>
               <div className="h-full bg-accent-2" style={{ width: `${adsShare}%` }} />
             </div>
             <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
               <div><dt className="flex items-center gap-1.5 text-xs text-muted"><span className="h-2 w-2 rounded-full bg-accent-2" /> From ads</dt>
-                <dd className="font-semibold">{count(a.installs_ads)} <span className="text-xs font-normal text-muted">{pct(a.installs_ads, installs)}</span></dd></div>
+                <dd className="font-semibold tabular-nums">{count(a.installs_ads)} <span className="text-xs font-normal text-muted">{pct(a.installs_ads, installs)}</span></dd></div>
               <div><dt className="flex items-center gap-1.5 text-xs text-muted"><span className="h-2 w-2 rounded-full bg-accent" /> Organic</dt>
-                <dd className="font-semibold">{count(a.installs_organic)} <span className="text-xs font-normal text-muted">{pct(a.installs_organic, installs)}</span></dd></div>
+                <dd className="font-semibold tabular-nums">{count(a.installs_organic)} <span className="text-xs font-normal text-muted">{pct(a.installs_organic, installs)}</span></dd></div>
             </dl>
             {a.installs_ads_content != null && (
               <p className="mt-3 border-t border-line pt-2 text-xs text-muted">{count(a.installs_ads_content)} ads installs get ads content · {count(a.installs_ads_geo)} blocked (Gujarat / Maharashtra)</p>
             )}
-          </section>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:col-span-2">
-            <Tile label="New users" value={count(a.users)} hint={`${count(a.registered)} logged in · ${count(a.guests)} guests`}
+          </Card>
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:col-span-2">
+            <Stat label="New users" value={count(a.users)} icon="♙" tone="blue" hint={`${count(a.registered)} logged in · ${count(a.guests)} guests`}
               href={owner ? `/control-7x2k/users?filter=all${rq}` : undefined} />
-            <Tile label="New subscribers" value={count(a.new_subscribers)} hint={`${count(a.purchases)} plans sold · ${count(a.active_subscribers)} active now`}
+            <Stat label="New subscribers" value={count(a.new_subscribers)} icon="★" tone="amber" hint={`${count(a.purchases)} plans sold · ${count(a.active_subscribers)} active now`}
               href={owner ? '/control-7x2k/users?filter=premium' : undefined} />
             {owner
-              ? <Tile label="Sales" value={paise(a.revenue_paise)} hint={`${count(a.purchases)} payments`} href={`/control-7x2k/payments?view=plans${rq}`} />
-              : <Tile label="Plans sold" value={count(a.purchases)} />}
-            <Tile label="Channel requests" value={count(a.channels_requested)}
-              hint={`${count(a.channels_approved)} approved · ${count(a.channels_rejected)} rejected · ${count(a.channels_pending)} waiting`} href="/control-7x2k/channels" />
-            <Tile label="Posts published" value={count(a.posts_published)} href="/control-7x2k/posts" />
-            <Tile label="Video views" value={count(a.video_views)} hint={`${count(a.preview_views)} preview views`} />
+              ? <Stat label="Sales" value={paise(a.revenue_paise)} icon="₹" tone="green" hint={`${count(a.purchases)} payments`} href={`/control-7x2k/payments?view=plans${rq}`} />
+              : <Stat label="Plans sold" value={count(a.purchases)} icon="₹" tone="green" />}
+            <Stat label="Channel requests" value={count(a.channels_requested)} icon="▦" tone="accent"
+              hint={`${count(a.channels_approved)} approved · ${count(a.channels_rejected)} rejected · ${count(a.channels_pending)} waiting`}
+              href={owner ? `/control-7x2k/channels?view=requests${rq}` : '/control-7x2k/channels'} />
+            <Stat label="Posts published" value={count(a.posts_published)} icon="▶" tone="purple" href="/control-7x2k/posts?status=published" />
+            <Stat label="Video views" value={count(a.video_views)} icon="◉" tone="gray" hint={`${count(a.preview_views)} preview views`} />
           </div>
         </div>
       )}
 
       {owner && (payGroups || notifGroups) && (
-        <div className="mb-6 grid gap-3 lg:grid-cols-2">
+        <div className="mt-6 grid gap-4 lg:grid-cols-2">
           {payGroups && <RateCard title="Payment success" href={`/control-7x2k/payments?view=funnel${rq}`} groups={payGroups} base="tried" good="paid"
             bad="not_paid" rest="waiting" labels={['Paid', "Didn't pay", 'Waiting']} baseLabel="tried to pay" />}
-          {notifGroups && <RateCard title="Notifications" groups={notifGroups} base="installs" good="allowed" bad="denied" rest="unknown"
+          {notifGroups && <RateCard title="Notifications" href="/control-7x2k/notifications?tab=history" groups={notifGroups} base="installs" good="allowed" bad="denied" rest="unknown"
             labels={['Allowed', 'Not allowed', 'Not asked yet']} baseLabel="installs" />}
         </div>
       )}
 
       {a && (
-        <section className="card mb-6">
-          <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="h2 mb-0">Installs per day</h2>
-            <span className="text-xs text-muted">{from || to ? label : 'Last 30 days'} · up to 120 days shown</span>
-          </div>
-          {days.length ? <DailyChart days={days} money={owner} /> : <p className="text-sm text-muted">No days in this range.</p>}
-        </section>
+        <Card className="mt-6">
+          <SectionTitle className="mb-3" action={<span className="text-xs text-muted">{from || to ? label : 'Last 30 days'} · up to 120 days shown</span>}>Installs per day</SectionTitle>
+          {days.length ? <DailyChart days={days} money={owner} /> : <Empty>No days in this range.</Empty>}
+        </Card>
       )}
 
-      <h2 className="h2">All time</h2>
-      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        {tiles.map(([l, v]) => <Tile key={l} label={l} value={v} />)}
-      </div>
+      <section className="mt-8">
+        <SectionTitle action={<span className="text-xs text-muted">{newReport ? label : 'All time'}</span>}>Installs by source and campaign</SectionTitle>
+        {!report.length ? <Empty>No installs {newReport ? 'in this range' : 'yet'}.</Empty> : (
+          <Table>
+            <thead><tr><th>Source</th><th>Campaign</th><th className="text-right">Installs</th>
+              {newReport && <><th className="text-right">Logged in</th><th className="text-right">Buyers</th></>}</tr></thead>
+            <tbody>
+              {report.map((r) => (
+                <tr key={r.source + r.campaign}>
+                  <td><SourceBadge source={r.source} /></td>
+                  <td>{r.campaign || '—'}</td><td className="text-right tabular-nums">{count(r.installs)}</td>
+                  {newReport && <><td className="text-right tabular-nums">{count(r.registrations)}</td><td className="text-right tabular-nums">{count(r.buyers)}</td></>}
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
+      </section>
 
-      <div className="card overflow-x-auto">
-        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="h2 mb-0">Installs by source / campaign</h2>
-          <span className="text-xs text-muted">{newReport ? label : 'All time'}</span>
+      <section className="mt-8">
+        <SectionTitle>All time</SectionTitle>
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+          {tiles.map(([l, v]) => <Stat key={l} label={l} value={v} />)}
         </div>
-        <table className="table">
-          <thead><tr><th>Source</th><th>Campaign</th><th className="text-right">Installs</th>
-            {newReport && <><th className="text-right">Logged in</th><th className="text-right">Buyers</th></>}</tr></thead>
-          <tbody>
-            {report.map((r) => (
-              <tr key={r.source + r.campaign}>
-                <td><span className={`badge ${r.source === 'ads' || r.source === 'meta' ? 'bg-violet-100 text-violet-700' : 'bg-slate-100 text-slate-700'}`}>{r.source}</span></td>
-                <td>{r.campaign || '—'}</td><td className="text-right">{count(r.installs)}</td>
-                {newReport && <><td className="text-right">{count(r.registrations)}</td><td className="text-right">{count(r.buyers)}</td></>}
-              </tr>
-            ))}
-            {!report.length && <tr><td colSpan={newReport ? 5 : 3} className="text-muted">No installs {newReport ? 'in this range' : 'yet'}.</td></tr>}
-          </tbody>
-        </table>
-      </div>
+      </section>
     </>
   );
 }

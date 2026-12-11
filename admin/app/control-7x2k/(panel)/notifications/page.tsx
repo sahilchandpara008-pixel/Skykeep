@@ -6,6 +6,8 @@ import { APP_NAME } from '@/lib/site';
 import { isMissing, MISSING_NOTE } from '@/lib/rpc';
 import { PushComposer } from './composer';
 import { AUDIENCES } from './audiences';
+import { Badge, Empty, PageHeader, SectionTitle, SegmentTabs, Stat, StatusBadge, Table } from '@/components/admin';
+import { Note } from '@/components/report';
 
 const BACK = '/control-7x2k/notifications';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -120,7 +122,6 @@ const REPORT_LABEL: Record<string, string> = {
   new_videos: 'New videos', new_video: 'New videos', nonbuyer: 'Daily (not paid yet)',
 };
 const tapRate = (opened: number, sent: number) => (sent > 0 ? `${((opened / sent) * 100).toFixed(1)}%` : '—');
-const STATUS: Record<string, string> = { sent: 'bg-emerald-100 text-emerald-700', cancelled: 'bg-slate-100 text-slate-500', queued: 'bg-amber-100 text-amber-800', sending: 'bg-amber-100 text-amber-800' };
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 const OnOff = ({ name, on, id }: { name: string; on: boolean; id?: string }) => (
   <select id={id} name={name} className="input" defaultValue={on ? '1' : '0'}><option value="1">On</option><option value="0">Off</option></select>
@@ -134,8 +135,10 @@ async function firebaseStatus(): Promise<{ key: boolean; login?: string } | null
   } catch { return null; }
 }
 
-export default async function Notifications() {
+export default async function Notifications({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   await requireAdmin(true);
+  const sp = await searchParams;
+  const tab = sp.tab === 'auto' || sp.tab === 'history' ? sp.tab : 'send';
   const sb = await supabaseServer();
   const [{ data, error }, fb, { data: posts }, { data: chans }, report, autoGet] = await Promise.all([
     sb.rpc('admin_push_overview'),
@@ -157,35 +160,37 @@ export default async function Notifications() {
   reportRows.sort((a, b) => reportOrder.indexOf(a.kind) - reportOrder.indexOf(b.kind));
   const channelModes = ((autoGet.data as { channels?: ChannelMode[] } | null)?.channels ?? null);
   const nvMode = (autoGet.data as { kinds?: Record<string, { nv_mode?: string }> } | null)?.kinds?.new_videos?.nv_mode;
-  const tiles = [
-    ['Phones that can receive', count(o?.reachable ?? o?.phones)], ['Users', count(o?.users)],
-    ['Tap rate', tapRate(openedTotal, sentTotal)],
-    ['Automatic messages on', `${autos.filter((a) => a.enabled).length} of ${autos.length}`],
-    ['Firebase key', fb?.key ? (fbOk ? 'Working' : 'Check key') : 'Not set'],
-  ];
-
+  const subtitle = tab === 'send' ? `Send a message to ${APP_NAME} phones — new videos, offers and announcements. All times are India time (IST).`
+    : tab === 'auto' ? 'Messages the app sends by itself. Turn each one on or off and edit its text.'
+      : 'Every message sent or scheduled, and how many people tapped it.';
   return (
     <>
-      <h1 className="h1">Notifications</h1>
-      <p className="-mt-2 mb-4 text-sm text-muted">Send messages to {APP_NAME} phones, or let {APP_NAME} announce new videos automatically. All times are India time (IST).</p>
-      {error && <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">Could not load notifications: {error.message}</p>}
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
-        {tiles.map(([label, v]) => (
-          <div key={label} className="card"><p className="text-xs text-muted">{label}</p>
-            <p className={`mt-1 text-xl font-semibold ${label === 'Firebase key' && !fbOk ? 'text-amber-700' : ''}`}>{v}</p></div>
-        ))}
-      </div>
+      <PageHeader title="Notifications" subtitle={subtitle} />
+      {error && <Note>Could not load notifications: {error.message}</Note>}
       {!fb?.key && (
-        <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">Add the Firebase service-account key in Supabase › Edge Functions › Secrets as <code>FCM_SERVICE_ACCOUNT</code>. Until then messages are kept but not delivered.</p>
+        <Note>Firebase key missing: messages are kept but not delivered. Add the Firebase service-account key in Supabase › Edge Functions › Secrets as <code>FCM_SERVICE_ACCOUNT</code>.</Note>
+      )}
+      {fb?.key && !fbOk && <Note>The Firebase key is set but could not log in. Check the key in Supabase › Edge Functions › Secrets.</Note>}
+      <SegmentTabs className="mb-6" label="Sections" items={[['send', 'New message'], ['auto', 'Automatic'], ['history', 'History']].map(([k, l]) => (
+        { href: k === 'send' ? BACK : `${BACK}?tab=${k}`, label: l, active: k === tab }))} />
+
+      {tab === 'send' && (
+        <div className="max-w-3xl">
+          <PushComposer action={sendPush} myPhones={o?.my_phones ?? null}
+            posts={(posts ?? []).map((p) => ({ id: p.id as string, name: p.title as string }))}
+            channels={(chans ?? []).map((c) => ({ id: c.id as string, name: c.name as string }))} />
+        </div>
       )}
 
-      <div className="mb-6 grid gap-4 lg:grid-cols-2">
-        <PushComposer action={sendPush} myPhones={o?.my_phones ?? null}
-          posts={(posts ?? []).map((p) => ({ id: p.id as string, name: p.title as string }))}
-          channels={(chans ?? []).map((c) => ({ id: c.id as string, name: c.name as string }))} />
-
-        <form action={saveSettings} className="card space-y-3">
-          <h2 className="h2 mb-0">New-video announcements</h2>
+      {tab === 'auto' && (
+        <div className="space-y-6">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <Stat label="Automatic messages on" value={`${autos.filter((a) => a.enabled).length} of ${autos.length}`} icon="⟳" tone="accent" />
+            <Stat label="Phones that can receive" value={count(o?.reachable ?? o?.phones)} icon="📱" tone="blue" />
+            <Stat label="Firebase key" value={fb?.key ? (fbOk ? 'Working' : 'Check key') : 'Not set'} icon="🔑" tone={fbOk ? 'green' : 'amber'} />
+          </div>
+          <form action={saveSettings} className="min-w-0 space-y-3 rounded-2xl border border-line bg-white p-5 shadow-sm">
+          <h2 className="font-semibold">New-video announcements and quiet hours</h2>
           <p className="text-sm text-muted">Announce each new Flixvault video to everyone allowed to see it. Quiet hours apply to all automatic messages.</p>
           <div><label className="label" htmlFor="s-auto">New-video announcements</label><OnOff id="s-auto" name="auto" on={!!s?.auto_enabled} /></div>
           <div className="grid gap-3 sm:grid-cols-3">
@@ -199,14 +204,12 @@ export default async function Notifications() {
           <p className="text-xs text-muted">No messages are sent in quiet hours. Turning this on never announces videos that already exist.</p>
           <Submit>Save</Submit>
         </form>
-      </div>
-
-      <section id="channels" className="card mb-6 overflow-x-auto">
-        <h2 className="h2 mb-1">New videos, per channel</h2>
+      <section id="channels" className="min-w-0 rounded-2xl border border-line bg-white p-5 shadow-sm">
+        <h2 className="mb-1 font-semibold">New videos, per channel</h2>
         <p className="mb-3 text-xs text-muted">Choose for each Flixvault channel who hears about its new videos. Default follows the setting above
           {nvMode ? ` (${nvMode === 'members' ? 'channel followers only' : 'everyone allowed to see it'})` : ''}.</p>
         {!channelModes ? <p className="text-sm text-amber-800">{isMissing(autoGet.error) ? MISSING_NOTE : `Could not load channels: ${autoGet.error?.message ?? 'no data'}`}</p> : (
-          <table className="table min-w-[560px]">
+          <div className="overflow-x-auto rounded-xl border border-line"><table className="table min-w-[560px]">
             <thead><tr><th>Channel</th><th className="text-right">Followers</th><th>Tell about new videos</th></tr></thead>
             <tbody>
               {channelModes.map((c) => (
@@ -226,15 +229,14 @@ export default async function Notifications() {
               ))}
               {!channelModes.length && <tr><td colSpan={3} className="text-muted">No channels.</td></tr>}
             </tbody>
-          </table>
+          </table></div>
         )}
       </section>
-
-      <section className="card mb-6 overflow-x-auto">
-        <h2 className="h2 mb-1">Results · last 7 days</h2>
+      <section className="min-w-0 rounded-2xl border border-line bg-white p-5 shadow-sm">
+        <h2 className="mb-1 font-semibold">Results · last 7 days</h2>
         <p className="mb-3 text-xs text-muted">“Sent” counts phones that got the message. “Paid within 24 h” counts people who bought a plan in the 24 hours after it, and the money they paid.</p>
         {report.error ? <p className="text-sm text-amber-800">{isMissing(report.error) ? MISSING_NOTE : `Could not load results: ${report.error.message}`}</p> : (
-          <table className="table min-w-[560px]">
+          <div className="overflow-x-auto rounded-xl border border-line"><table className="table min-w-[560px]">
             <thead><tr><th>Message</th><th className="text-right">Sent</th><th className="text-right">Tapped</th><th className="text-right">Paid within 24 h</th><th className="text-right">Money from it</th></tr></thead>
             <tbody>
               {reportRows.map((r) => (
@@ -248,22 +250,22 @@ export default async function Notifications() {
               ))}
               {!reportRows.length && <tr><td colSpan={5} className="text-muted">No automatic messages delivered in the last 7 days yet.</td></tr>}
             </tbody>
-          </table>
+          </table></div>
         )}
       </section>
-
-      <h2 className="h2 mb-1">Automatic messages</h2>
+          <section>
+      <SectionTitle className="mb-1">Automatic messages</SectionTitle>
       <p className="mb-3 text-xs text-muted">Each person only gets videos they are allowed to see (ads/organic). Nothing is sent in quiet hours, at most one of these every 2 hours per person,
         never to admins. Words in {'{'}braces{'}'} are filled in automatically.</p>
-      <div className="mb-6 grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-2">
         {autos.filter((a) => a.kind !== 'daily').map((a) => {
           const meta = AUTO[a.kind] ?? { name: a.kind, when: () => '' };
           return (
-            <form key={a.kind} action={saveAuto} className="card space-y-3">
+            <form key={a.kind} action={saveAuto} className="min-w-0 space-y-3 rounded-2xl border border-line bg-white p-5 shadow-sm">
               <input type="hidden" name="kind" value={a.kind} />
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-semibold">{meta.name}</h3>
-                <span className={`badge ${a.enabled ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>{a.enabled ? 'On' : 'Off'}</span>
+                <Badge tone={a.enabled ? 'green' : 'gray'}>{a.enabled ? 'On' : 'Off'}</Badge>
               </div>
               <p className="text-xs text-muted">{meta.when(a)} · sent {count(a.sent_7d)} in 7 days · tapped {count(a.opened_7d)}</p>
               <div><label className="label" htmlFor={`en-${a.kind}`}>Status</label><OnOff id={`en-${a.kind}`} name="enabled" on={a.enabled} /></div>
@@ -291,11 +293,11 @@ export default async function Notifications() {
         })}
         {!autos.length && <p className="text-sm text-muted">No automatic messages yet.</p>}
       </div>
-
+          </section>
       {autos.filter((a) => a.kind === 'daily').map((a) => (
-        <section key="daily" className="card mb-6 space-y-4">
+        <section key="daily" className="min-w-0 space-y-4 rounded-2xl border border-line bg-white p-5 shadow-sm">
           <div>
-            <h2 className="h2 mb-0">Daily messages</h2>
+            <h2 className="font-semibold">Daily messages</h2>
             <p className="text-xs text-muted">{AUTO.daily.when(a)}. One per time, rotating through the list · sent {count(a.sent_7d)} in 7 days · tapped {count(a.opened_7d)}</p>
           </div>
           <form action={saveAuto} className="flex flex-wrap items-end gap-3">
@@ -328,18 +330,27 @@ export default async function Notifications() {
           </form>
         </section>
       ))}
+        </div>
+      )}
 
-      <div className="card overflow-x-auto">
-        <h2 className="h2">Recent messages</h2>
-        <table className="table min-w-[760px]">
+      {tab === 'history' && (
+        <div className="space-y-5">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Stat label="Phones that can receive" value={count(o?.reachable ?? o?.phones)} icon="📱" tone="accent" hint="allowed notifications" />
+            <Stat label="Users" value={count(o?.users)} icon="♙" tone="green" />
+            <Stat label="Messages below" value={count(real.length)} icon="✉" tone="blue" hint="not counting tests" />
+            <Stat label="Tap rate" value={tapRate(openedTotal, sentTotal)} icon="👆" tone="purple" hint="of the messages below" />
+          </div>
+          {!o?.messages?.length ? <Empty icon="🔔">No messages yet. Write one in “New message”.</Empty> : (
+        <Table className="min-w-[760px]">
           <thead><tr><th>Message</th><th>To</th><th>Status</th><th className="text-right">Phones</th><th className="text-right">Delivered</th><th className="text-right">Tapped</th><th>When</th><th /></tr></thead>
           <tbody>
             {(o?.messages ?? []).map((m) => (
               <tr key={m.id}>
                 <td><div className="font-medium">{m.title}</div>{m.body && <div className="text-xs text-muted">{m.body}</div>}
-                  {m.auto && <span className="badge mt-1 bg-accent/10 text-accent">Automatic</span>}</td>
+                  {m.auto && <Badge tone="accent" className="mt-1">Automatic</Badge>}</td>
                 <td>{AUD[m.audience] ?? m.audience}</td>
-                <td><span className={`badge ${STATUS[m.status] ?? 'bg-slate-100 text-slate-700'}`}>{m.status}</span></td>
+                <td><StatusBadge status={m.status} /></td>
                 <td className="text-right">{count(m.recipients)}</td>
                 <td className="text-right">{count(m.sent)}{m.failed ? <span className="text-xs text-red-700"> · {m.failed} failed</span> : null}</td>
                 <td className="whitespace-nowrap text-right">{count(m.opened)}{m.sent > 0 && <span className="text-xs text-muted"> ({tapRate(m.opened, m.sent)})</span>}</td>
@@ -349,10 +360,12 @@ export default async function Notifications() {
                 )}</td>
               </tr>
             ))}
-            {!o?.messages?.length && <tr><td colSpan={8} className="text-muted">No notifications yet.</td></tr>}
           </tbody>
-        </table>
-      </div>
+        </Table>
+          )}
+          <p className="text-xs text-muted">“Delivered” means Firebase accepted the message for that phone. “Tapped” counts people who opened the app from it.</p>
+        </div>
+      )}
     </>
   );
 }

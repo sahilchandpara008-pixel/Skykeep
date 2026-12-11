@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabaseBrowser } from '@/lib/supabase/client';
+import { PasswordInput } from '@/components/ui';
 import { SHORT_CODE, APP_NAME } from '@/lib/site';
 
 export default function Login() {
@@ -34,22 +35,31 @@ export default function Login() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-4">
-      <form onSubmit={submit} className="card w-full max-w-sm space-y-3">
-        <div className="mb-2 flex items-center gap-2">
-          <span className="grid h-9 w-9 place-items-center rounded-lg bg-accent font-bold text-white">{SHORT_CODE}</span>
-          <span className="text-lg font-semibold">{APP_NAME} admin</span>
+    <main className="flex min-h-screen items-center justify-center px-4 py-10">
+      <div className="w-full max-w-sm">
+        <div className="mb-7 text-center">
+          <span className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-2xl bg-accent text-lg font-bold text-white">{SHORT_CODE}</span>
+          <h1 className="text-2xl font-bold text-ink">{APP_NAME} Admin</h1>
+          <p className="mt-1 text-sm text-muted">Sign in to manage content and users</p>
         </div>
-        {info && <p role="status" className="rounded bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{info}</p>}
-        {err && <p role="alert" className="error-alert rounded bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p>}
-        <div><label className="label" htmlFor="email">Email</label>
-          <input id="email" className="input" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></div>
-        <div><label className="label" htmlFor="password">Password</label>
-          <input id="password" className="input" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></div>
-        <button className="btn-primary w-full" disabled={busy}>{busy ? 'Please wait…' : 'Sign in'}</button>
-        <button type="button" onClick={forgot} disabled={busy} className="w-full text-sm text-accent underline">Forgot password?</button>
-        <p className="text-xs text-muted">Admins only. Ask the owner for an invite.</p>
-      </form>
+        <form onSubmit={submit} className="space-y-4 rounded-2xl border border-line bg-white p-6 shadow-xl">
+          {info && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{info}</p>}
+          {err && <p role="alert" className="error-alert rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p>}
+          <div className="flex flex-col gap-1.5">
+            <label className="text-sm font-medium text-slate-700" htmlFor="email">Email</label>
+            <input id="email" className="input" type="email" autoComplete="username" placeholder="you@example.com" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-baseline justify-between gap-2">
+              <label className="text-sm font-medium text-slate-700" htmlFor="password">Password</label>
+              <button type="button" onClick={forgot} disabled={busy} className="text-xs font-medium text-accent hover:underline">Forgot password?</button>
+            </div>
+            <PasswordInput id="password" autoComplete="current-password" placeholder="Your password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+          </div>
+          <button className="btn-primary w-full" disabled={busy}>{busy ? 'Please wait…' : 'Sign in'}</button>
+        </form>
+        <p className="mt-6 text-center text-xs text-muted">For approved {APP_NAME} administrators only. Ask the owner for an invite.</p>
+      </div>
     </main>
   );
 }

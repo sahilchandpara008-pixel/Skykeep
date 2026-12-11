@@ -2,7 +2,8 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabaseBrowser } from '@/lib/supabase/client';
-import { APP_NAME } from '@/lib/site';
+import { APP_NAME, SHORT_CODE } from '@/lib/site';
+import { PasswordInput } from '@/components/ui';
 
 /** Opened from the password-reset email: the link signs you in, then you choose a new password. */
 export default function Reset() {
@@ -38,19 +39,25 @@ export default function Reset() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-4">
-      <form onSubmit={save} className="card w-full max-w-sm space-y-3">
-        <h1 className="text-lg font-semibold">{APP_NAME} — set a new password</h1>
-        {err && <p role="alert" className="error-alert rounded bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p>}
+    <main className="flex min-h-screen items-center justify-center px-4 py-10">
+      <div className="w-full max-w-sm">
+      <div className="mb-7 text-center">
+        <span className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-2xl bg-accent text-lg font-bold text-white">{SHORT_CODE}</span>
+        <h1 className="text-2xl font-bold text-ink">{APP_NAME} Admin</h1>
+        <p className="mt-1 text-sm text-muted">Set a new password</p>
+      </div>
+      <form onSubmit={save} className="space-y-4 rounded-2xl border border-line bg-white p-6 shadow-xl">
+        {err && <p role="alert" className="error-alert rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{err}</p>}
         {ready && <>
-          <div><label className="label" htmlFor="password">New password (8+ characters)</label>
-            <input id="password" className="input" type="password" autoComplete="new-password" required minLength={8}
+          <div className="flex flex-col gap-1.5"><label className="text-sm font-medium text-slate-700" htmlFor="password">New password (8+ characters)</label>
+            <PasswordInput id="password" autoComplete="new-password" required minLength={8}
               value={password} onChange={(e) => setPassword(e.target.value)} /></div>
           <button className="btn-primary w-full" disabled={busy}>{busy ? 'Saving…' : 'Save new password'}</button>
         </>}
         {!ready && !err && <p className="text-sm text-muted">Checking your link…</p>}
-        <a href="/control-7x2k/login" className="block text-sm text-muted underline">Back to login</a>
+        <a href="/control-7x2k/login" className="block text-center text-sm text-muted underline">Back to login</a>
       </form>
+      </div>
     </main>
   );
 }

@@ -5,7 +5,8 @@ import { Submit } from '@/components/ui';
 import { bytes, count, dateTime, paise } from '@/lib/format';
 import { dayEnd, dayStart, isDate, rangeLabel } from '@/lib/dates';
 import { isMissing, MISSING_NOTE } from '@/lib/rpc';
-import { DateFields, DatePresets, Note, Pager, pageParams, Tile, urlWith } from '@/components/report';
+import { DateFields, DatePresets, Note, Pager, pageParams, urlWith } from '@/components/report';
+import { Badge, Count, Empty, FilterBar, FilterField, PageHeader, SourceBadge, Stat, Table } from '@/components/admin';
 
 const BASE = '/control-7x2k/users';
 type SP = { q?: string; filter?: string; sort?: string; from?: string; to?: string; per?: string; page?: string;
@@ -16,7 +17,7 @@ type U = { id: string; email: string | null; display_name: string | null; is_gue
   total_count?: number | null; ads_content?: boolean | null };
 type Stats = { new_users: number; registered: number; guests: number; from_ads: number; organic: number; purchases: number;
   revenue_paise: number; paying_customers: number; new_customers: number; repeat_customers: number; active_subscribers: number;
-  all_users: number; by_plan: { plan: string; price_inr: number; active_now: number; sold: number; revenue_paise: number }[] };
+  all_users: number; by_plan: { plan: string; price_inr?: number | null; active_now: number; sold: number; revenue_paise: number }[] };
 
 const FILTERS = [['all', 'All users'], ['registered', 'Logged in'], ['guest', 'Guests'], ['ads', 'Ads'], ['organic', 'Organic'],
   ['premium', 'Active plan'], ['expired', 'Plan expired'], ['paying', 'Paid at least once'], ['repeat', 'Repeat buyers (2+)'],
@@ -90,92 +91,106 @@ export default async function Users({ searchParams }: { searchParams: Promise<SP
 
   return (
     <>
-      <h1 className="h1">Users</h1>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <PageHeader title="Users" subtitle="App users, where they came from, their plans and their access." />
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <DatePresets from={from} to={to} href={(a, b) => urlWith(BASE, { ...keep, from: a, to: b })} />
         <p className="text-xs text-muted">Showing <b className="text-ink">{range}</b> · sign-up date for users, payment date for sales · India time</p>
       </div>
 
       {stats ? (
-        <section className="mb-4" aria-label="Summary">
+        <section className="mb-6" aria-label="Summary">
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Tile label="New users" value={count(stats.new_users)} hint={`${count(stats.registered)} logged in · ${count(stats.guests)} guests`} href={urlWith(BASE, { ...keep, filter: undefined })} />
-            <Tile label="From ads / organic" value={`${count(stats.from_ads)} / ${count(stats.organic)}`}
+            <Stat label="New users" value={count(stats.new_users)} icon="♙" tone="accent" hint={`${count(stats.registered)} logged in · ${count(stats.guests)} guests`} href={urlWith(BASE, { ...keep, filter: undefined })} />
+            <Stat label="From ads / organic" value={`${count(stats.from_ads)} / ${count(stats.organic)}`} icon="📣" tone="blue"
               hint={stats.new_users ? `${Math.round((stats.from_ads / stats.new_users) * 100)}% from ads` : '—'} href={urlWith(BASE, { ...keep, filter: 'ads' })} />
-            <Tile label="Paying customers" value={count(stats.paying_customers)} hint={`${count(stats.new_customers)} first-time · ${count(stats.repeat_customers)} bought again`}
+            <Stat label="Paying customers" value={count(stats.paying_customers)} icon="💳" tone="green" hint={`${count(stats.new_customers)} first-time · ${count(stats.repeat_customers)} bought again`}
               href={urlWith(BASE, { ...keep, filter: 'paying', from: undefined, to: undefined })} />
-            <Tile label="Sales" value={paise(stats.revenue_paise)} hint={`${count(stats.purchases)} plan${stats.purchases === 1 ? '' : 's'} sold`}
+            <Stat label="Sales" value={paise(stats.revenue_paise)} icon="₹" tone="amber" hint={`${count(stats.purchases)} plan${stats.purchases === 1 ? '' : 's'} sold`}
               href={`/control-7x2k/payments?view=plans${from ? `&from=${from}` : ''}${to ? `&to=${to}` : ''}`} />
           </div>
-          <div className="card mt-3 overflow-x-auto">
-            <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="h2 mb-0">Subscribers now: {count(stats.active_subscribers)} <span className="text-sm font-normal text-muted">of {count(stats.all_users)} users</span></h2>
-              <Link href={urlWith(BASE, { filter: 'premium' })} className="text-sm text-accent hover:underline">See subscribers</Link>
+          <div className="mt-3 rounded-xl border border-line bg-white p-4 shadow-sm">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="font-semibold text-ink">Subscribers now: <span className="tabular-nums">{count(stats.active_subscribers)}</span>
+                <span className="ml-2 text-sm font-normal text-muted">of {count(stats.all_users)} users</span></h2>
+              <Link href={urlWith(BASE, { filter: 'premium' })} className="text-sm font-medium text-accent hover:underline">See subscribers</Link>
             </div>
-            <table className="table min-w-[480px]">
-              <thead><tr><th>Plan</th><th className="text-right">Active now</th><th className="text-right">Sold ({range})</th><th className="text-right">Revenue ({range})</th></tr></thead>
-              <tbody>{(stats.by_plan ?? []).map((p) => (
-                <tr key={p.plan}><td>{p.plan}</td><td className="text-right">{count(p.active_now)}</td><td className="text-right">{count(p.sold)}</td><td className="text-right">{paise(p.revenue_paise)}</td></tr>))}</tbody>
-            </table>
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full min-w-[480px] text-sm">
+                <thead><tr className="text-left text-xs uppercase tracking-wide text-muted">
+                  <th className="py-1.5 pr-3 font-semibold">Plan</th><th className="py-1.5 pr-3 text-right font-semibold">Active now</th>
+                  <th className="py-1.5 pr-3 text-right font-semibold">Sold ({range})</th><th className="py-1.5 text-right font-semibold">Revenue ({range})</th></tr></thead>
+                <tbody className="divide-y divide-line">{(stats.by_plan ?? []).map((p) => (
+                  <tr key={p.plan}><td className="py-1.5 pr-3">{p.plan} {p.price_inr != null && <span className="text-xs text-muted">₹{p.price_inr}</span>}</td>
+                    <td className="py-1.5 pr-3 text-right tabular-nums">{count(p.active_now)}</td><td className="py-1.5 pr-3 text-right tabular-nums">{count(p.sold)}</td>
+                    <td className="py-1.5 text-right tabular-nums">{paise(p.revenue_paise)}</td></tr>))}</tbody>
+              </table>
+            </div>
           </div>
         </section>
       ) : statsRes.error && <Note>{isMissing(statsRes.error) ? `User summary: ${MISSING_NOTE}` : `Could not load the summary: ${statsRes.error.message}`}</Note>}
 
-      <div className="mb-3 flex flex-wrap gap-1">
-        {FILTERS.map(([k, l]) => <Link key={k} href={urlWith(BASE, { ...keep, filter: k === 'all' ? undefined : k })} className={k === filter ? 'btn-primary' : 'btn-ghost'}>{l}</Link>)}
-      </div>
-      <form className="card mb-4 flex flex-wrap items-end gap-2">
-        {filter !== 'all' && <input type="hidden" name="filter" value={filter} />}
+      <FilterBar reset={BASE}>
         {sp.per && <input type="hidden" name="per" value={sp.per} />}
-        <div className="min-w-48 flex-1"><label className="label" htmlFor="q">Search email, name or id</label><input id="q" name="q" className="input" defaultValue={q} /></div>
-        <div><label className="label" htmlFor="u-sort">Sort by</label>
-          <select id="u-sort" name="sort" className="input" defaultValue={sort}>{SORTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
-        <DateFields from={from} to={to} />
-        <button className="btn-ghost">Filter</button>
-        <Link href={BASE} className="btn-ghost">Reset</Link>
-      </form>
+        <FilterField label="Search" grow><input name="q" className="input" defaultValue={q} placeholder="Email, name or user ID" /></FilterField>
+        <FilterField label="Show">
+          <select name="filter" className="input w-52" defaultValue={filter}>{FILTERS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></FilterField>
+        <FilterField label="Sort by">
+          <select name="sort" className="input w-48" defaultValue={sort}>{SORTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></FilterField>
+        <DateFields from={from} to={to} fromLabel="Joined from" toLabel="to" />
+      </FilterBar>
       {legacy && <Note>Sorting, dates, the extra filters and money columns: {MISSING_NOTE}</Note>}
-      {error && !isMissing(error) && <p className="error-alert text-red-700">{error.message}</p>}
-      {pager}
-      <div className="card overflow-x-auto">
-        <table className="table min-w-[860px]">
-          <thead><tr><th>User</th><th>Source</th><th>Plan</th>{hasMoney && <th className="text-right">Total paid</th>}<th>Access</th>{hasBytes && <th>Storage</th>}<th>Joined</th><th>Actions</th></tr></thead>
-          <tbody>
-            {users.map((u) => (
-              <tr key={u.id}>
-                <td><p className="font-medium">{u.is_guest ? 'Guest' : u.display_name ?? '—'}</p><p className="text-xs text-muted">{u.email ?? u.id.slice(0, 8)}</p></td>
-                <td><span className={`badge ${u.source === 'ads' ? 'bg-violet-100 text-violet-700' : 'bg-slate-100 text-slate-700'}`}>{u.source}</span>
-                  {u.campaign && <span className="block text-xs text-muted">{u.campaign}</span>}</td>
-                <td className="text-sm">{u.plan_name ? <>{u.plan_name}<span className="block text-xs text-muted">until {dateTime(u.plan_ends_at)}</span></> : '—'}</td>
-                {hasMoney && <td className="whitespace-nowrap text-right text-sm">{u.spent_paise ? <>{paise(u.spent_paise)}
-                  <Link href={`/control-7x2k/payments?f=all&user=${u.id}`} className="block text-xs text-accent underline">{count(u.purchases)} purchase{u.purchases === 1 ? '' : 's'}</Link>
-                  {u.last_purchase_at && <span className="block text-xs text-muted">last {dateTime(u.last_purchase_at)}</span>}</> : <span className="text-muted">—</span>}</td>}
-                <td className="text-sm">{u.source === 'ads' ? 'full (ads)' : u.ads_access_status}</td>
-                {hasBytes && <td className="text-xs">{bytes(u.used_bytes)}</td>}
-                <td className="whitespace-nowrap text-xs">{dateTime(u.created_at)}</td>
-                <td className="min-w-64">
-                  {!u.is_guest && (
-                    <form action={grant} className="mb-1 flex flex-wrap gap-1">
-                      <input type="hidden" name="user_id" value={u.id} /><input type="hidden" name="back" value={back} />
-                      <select name="plan_id" className="input w-28" aria-label="Plan">{(plans ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
-                      <input name="days" type="number" min={1} max={3660} defaultValue={30} className="input w-20" aria-label="Days" />
-                      <Submit className="btn-ghost" confirm="Grant premium to this user?">Grant</Submit>
-                    </form>)}
-                  {u.source === 'organic' && !u.is_guest && (
-                    <form action={access} className="flex gap-1">
-                      <input type="hidden" name="user_id" value={u.id} /><input type="hidden" name="back" value={back} />
-                      {u.ads_access_status !== 'approved'
-                        ? <Submit name="status" value="approved" className="btn-success">Approve access</Submit>
-                        : <Submit name="status" value="rejected" className="btn-danger" confirm="Revoke full access?">Revoke access</Submit>}
-                    </form>)}
-                </td>
-              </tr>
-            ))}
-            {!users.length && <tr><td colSpan={8} className="text-muted">No users match.</td></tr>}
-          </tbody>
-        </table>
-      </div>
-      {pager}
+      {error && !isMissing(error) && <p className="error-alert mb-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error.message}</p>}
+      <Count n={total} one="user">{filter !== 'all' || q || from || to ? ' match' : ''}</Count>
+      {!users.length ? <Empty>No users found.</Empty> : (
+        <>
+          {pager}
+          <Table className="min-w-[960px]">
+            <thead><tr><th>User</th><th>Source</th><th>Plan</th>{hasMoney && <th>Paid</th>}<th>Access</th>{hasBytes && <th>Storage</th>}<th>Joined</th><th>Grant premium</th></tr></thead>
+            <tbody>
+              {users.map((u) => (
+                <tr key={u.id}>
+                  <td><p className="font-medium">{u.is_guest ? 'Guest' : u.display_name ?? '—'}</p><p className="text-xs text-muted">{u.email ?? u.id.slice(0, 8)}</p></td>
+                  <td><SourceBadge source={u.source} />{u.campaign && <p className="mt-1 text-xs text-muted">{u.campaign}</p>}</td>
+                  <td>{u.plan_name ? <><Badge tone="amber">{u.plan_name}</Badge><p className="mt-1 text-xs text-muted">until {dateTime(u.plan_ends_at)}</p></> : <span className="text-muted">Free</span>}</td>
+                  {hasMoney && <td className="whitespace-nowrap">{u.spent_paise ? <>
+                    <p className="font-semibold tabular-nums">{paise(u.spent_paise)}</p>
+                    <Link href={`/control-7x2k/payments?f=all&user=${u.id}`} className="text-xs text-accent underline">{count(u.purchases)} purchase{u.purchases === 1 ? '' : 's'}</Link>
+                    {u.last_purchase_at && <p className="text-xs text-muted">last {dateTime(u.last_purchase_at)}</p>}</> : <span className="text-xs text-muted">—</span>}</td>}
+                  <td>
+                    {u.source === 'ads' ? <Badge tone="purple">Full (ads)</Badge> : <AccessBadge status={u.ads_access_status} />}
+                    {u.source === 'organic' && !u.is_guest && (
+                      <form action={access} className="mt-1.5">
+                        <input type="hidden" name="user_id" value={u.id} /><input type="hidden" name="back" value={back} />
+                        {u.ads_access_status !== 'approved'
+                          ? <Submit name="status" value="approved" className="btn-success">Approve access</Submit>
+                          : <Submit name="status" value="rejected" className="btn-danger" confirm="Revoke full access?">Revoke access</Submit>}
+                      </form>)}
+                  </td>
+                  {hasBytes && <td className="text-xs">{bytes(u.used_bytes)}</td>}
+                  <td className="whitespace-nowrap text-xs text-muted">{dateTime(u.created_at)}</td>
+                  <td>
+                    {u.is_guest ? <span className="text-xs text-muted">Must log in first</span> : (
+                      <form action={grant} className="flex flex-wrap gap-1">
+                        <input type="hidden" name="user_id" value={u.id} /><input type="hidden" name="back" value={back} />
+                        <select name="plan_id" className="input w-28" aria-label="Plan">{(plans ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+                        <input name="days" type="number" min={1} max={3660} defaultValue={30} className="input w-20" aria-label="Days" />
+                        <Submit className="btn-ghost" confirm="Grant premium to this user?">Grant</Submit>
+                      </form>)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+          {pager}
+        </>
+      )}
     </>
   );
+}
+
+function AccessBadge({ status }: { status: string | null | undefined }) {
+  if (status === 'approved') return <Badge tone="green">Approved</Badge>;
+  if (status === 'pending') return <Badge tone="amber">Waiting</Badge>;
+  if (status === 'rejected') return <Badge tone="red">Rejected</Badge>;
+  return <span className="text-xs text-muted">{status || 'Organic'}</span>;
 }

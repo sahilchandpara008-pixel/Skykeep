@@ -1,14 +1,14 @@
-import Link from 'next/link';
 import { requireAdmin, supabaseServer } from '@/lib/supabase/server';
 import { run, str } from '@/lib/action';
 import { Submit } from '@/components/ui';
 import { dateTime } from '@/lib/format';
-import { dayEnd, dayStart, isDate } from '@/lib/dates';
+import { dayEnd, dayStart, isDate, rangeLabel } from '@/lib/dates';
+import { Badge, Card, Count, Empty, FilterBar, FilterField, PageHeader, SegmentTabs } from '@/components/admin';
 import { isMissing } from '@/lib/rpc';
-import { DateFields, DatePresets, urlWith } from '@/components/report';
+import { DateFields, DatePresets, Note, urlWith } from '@/components/report';
 
 const BASE = '/control-7x2k/requests';
-const KINDS = [['deletion', 'Account deletion'], ['report', 'Content reports'], ['in_app', 'In-app reports'], ['all', 'All types']] as const;
+const KINDS = [['all', 'All types'], ['deletion', 'Account deletion'], ['report', 'Content report'], ['in_app', 'In-app report']] as const;
 const STATUSES = [['open', 'Open'], ['closed', 'Closed'], ['all', 'All']] as const;
 type SP = { kind?: string; closed?: string; status?: string; q?: string; sort?: string; from?: string; to?: string };
 
@@ -46,7 +46,7 @@ async function act(f: FormData) {
 export default async function Requests({ searchParams }: { searchParams: Promise<SP> }) {
   await requireAdmin(true);
   const sp = await searchParams;
-  const kind = KINDS.some(([k]) => k === sp.kind) ? sp.kind! : 'deletion';
+  const kind = KINDS.some(([k]) => k === sp.kind) ? sp.kind! : 'all';
   const status = STATUSES.some(([k]) => k === sp.status) ? sp.status! : sp.closed ? 'closed' : 'open';
   const from = isDate(sp.from) ? sp.from : undefined;
   const to = isDate(sp.to) ? sp.to : undefined;
@@ -63,56 +63,64 @@ export default async function Requests({ searchParams }: { searchParams: Promise
   if (dayEnd(to)) q = q.lt('created_at', dayEnd(to)!);
   const { data: rows = [], error } = await q;
 
+  const list = rows ?? [];
+  const kindBadge = (k: string) => k === 'deletion' ? <Badge tone="red">Delete account</Badge>
+    : <Badge tone="amber">{KINDS.find(([x]) => x === k)?.[1] ?? k}</Badge>;
+
   return (
     <>
-      <h1 className="h1">Requests</h1>
-      <div className="mb-3 flex flex-wrap gap-2">
-        {KINDS.map(([k, l]) => <Link key={k} href={urlWith(BASE, { ...keep, kind: k })} className={k === kind ? 'btn-primary' : 'btn-ghost'}>{l}</Link>)}
-        <span className="ml-auto flex flex-wrap gap-1">
-          {STATUSES.map(([k, l]) => <Link key={k} href={urlWith(BASE, { ...keep, status: k })} className={k === status ? 'btn-primary' : 'btn-ghost'}>{l}</Link>)}
-        </span>
-      </div>
-      <div className="mb-3"><DatePresets from={from} to={to} href={(a, b) => urlWith(BASE, { ...keep, from: a, to: b })} /></div>
-      <form className="card mb-4 flex flex-wrap items-end gap-2">
-        <input type="hidden" name="kind" value={kind} /><input type="hidden" name="status" value={status} />
-        <div className="min-w-48 flex-1"><label className="label" htmlFor="r-q">Search email, reason or text</label><input id="r-q" name="q" className="input" defaultValue={search} /></div>
-        <div><label className="label" htmlFor="r-sort">Sort</label>
-          <select id="r-sort" name="sort" className="input" defaultValue={sort}><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></div>
+      <PageHeader title="Requests" subtitle="Account deletion requests and content reports from the website and the app." />
+      <SegmentTabs items={STATUSES.map(([k, l]) => ({ href: urlWith(BASE, { ...keep, status: k }), label: l, active: k === status }))} />
+      <DatePresets className="mb-3" from={from} to={to} href={(a, b) => urlWith(BASE, { ...keep, from: a, to: b })} />
+      <FilterBar reset={BASE}>
+        <input type="hidden" name="status" value={status} />
+        <FilterField label="Search" grow><input name="q" className="input" defaultValue={search} placeholder="Email, reason or text" /></FilterField>
+        <FilterField label="Type">
+          <select name="kind" className="input w-44" defaultValue={kind}>{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></FilterField>
+        <FilterField label="Sort by">
+          <select name="sort" className="input w-36" defaultValue={sort}><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></FilterField>
         <DateFields from={from} to={to} />
-        <button className="btn-ghost">Apply</button>
-        <Link href={`${BASE}?kind=${kind}`} className="btn-ghost">Reset</Link>
-      </form>
-      {error && <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">Could not load requests: {error.message}</p>}
-      <div className="space-y-3">
-        {(rows ?? []).map((r) => (
-          <form key={r.id} action={act} className="card">
-            <input type="hidden" name="id" value={r.id} /><input type="hidden" name="back" value={back} />
-            <input type="hidden" name="user_id" value={r.user_id ?? ''} />
-            <input type="hidden" name="target_type" value={r.target_type ?? ''} /><input type="hidden" name="target_id" value={r.target_id ?? ''} />
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div className="min-w-0">
-                <p className="font-medium">{r.reason ?? (r.kind === 'deletion' ? 'Deletion request' : 'Report')}
-                  {kind === 'all' && <span className="badge ml-2 bg-slate-100 text-slate-700">{KINDS.find(([k]) => k === r.kind)?.[1] ?? r.kind}</span>}
-                  {r.target_type && <span className="ml-2 text-xs text-muted">{r.target_type} {r.target_id?.slice(0, 8)}</span>}
-                  {r.status !== 'open' && <span className="badge ml-2 bg-slate-100 text-slate-500">closed</span>}</p>
-                <p className="text-xs text-muted">{dateTime(r.created_at)} · {r.email ?? (r.user_id ? `user ${r.user_id.slice(0, 8)}` : 'anonymous')}</p>
-                {r.details && <p className="mt-1 whitespace-pre-wrap text-sm">{r.details}</p>}
-                {r.note && <p className="mt-1 text-xs text-muted">Note: {r.note}{r.closed_at ? ` · closed ${dateTime(r.closed_at)}` : ''}</p>}
-              </div>
-              {r.status === 'open' ? (
-                <div className="flex flex-wrap items-center gap-1">
-                  <input name="note" className="input w-48" maxLength={500} placeholder="Note (optional)" aria-label="Close note" />
-                  {r.target_id && <Submit name="op" value="hide" className="btn-danger" confirm="Hide this content from the app?">Hide content</Submit>}
-                  {r.kind === 'deletion' && r.user_id && <Submit name="op" value="delete_account" className="btn-danger" confirm="Permanently delete this account and its files? Payment records are kept for tax. This cannot be undone.">Delete account</Submit>}
-                  <Submit name="op" value="close" className="btn-ghost">Close</Submit>
+      </FilterBar>
+      <Count n={list.length} one="request">{` · ${rangeLabel(from, to)}`}</Count>
+      {error && <Note>Could not load requests: {error.message}</Note>}
+      <Card className="mb-4 text-sm text-slate-600">
+        <b>Delete account:</b> press <b>Delete account</b> (removes the account and its files; payment records are kept for tax), then reply to the user by email.{' '}
+        <b>Reports:</b> check the content, press <b>Hide content</b> or close the request with a note.
+      </Card>
+      {!list.length ? <Empty icon="✓">No requests match.</Empty> : (
+        <div className="space-y-3">
+          {list.map((r) => (
+            <form key={r.id} action={act} className="min-w-0 rounded-2xl border border-line bg-white p-5 shadow-sm">
+              <input type="hidden" name="id" value={r.id} /><input type="hidden" name="back" value={back} />
+              <input type="hidden" name="user_id" value={r.user_id ?? ''} />
+              <input type="hidden" name="target_type" value={r.target_type ?? ''} /><input type="hidden" name="target_id" value={r.target_id ?? ''} />
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {kindBadge(r.kind)}
+                    {r.status !== 'open' && <Badge>{r.status}</Badge>}
+                    {r.target_type && <span className="text-xs text-muted">{r.target_type} {r.target_id?.slice(0, 8)}</span>}
+                  </div>
+                  <p className="mt-2 font-semibold">{r.reason ?? (r.kind === 'deletion' ? 'Deletion request' : 'Report')}</p>
+                  <p className="text-xs text-muted">{r.email ?? (r.user_id ? `user ${r.user_id.slice(0, 8)}` : 'anonymous')}</p>
                 </div>
-              ) : <Submit name="op" value="reopen" className="btn-ghost">Reopen</Submit>}
-            </div>
-            {r.kind === 'deletion' && !r.user_id && r.status === 'open' && <p className="mt-2 text-xs text-muted">Web request by email — find the user in Users, then delete from the app account or reply to {r.email}.</p>}
-          </form>
-        ))}
-        {!rows?.length && <p className="text-sm text-muted">Nothing here.</p>}
-      </div>
+                <p className="text-xs text-muted">{dateTime(r.created_at)}</p>
+              </div>
+              {r.details && <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">{r.details}</p>}
+              {r.note && <p className="mt-2 text-xs text-muted">Note: {r.note}{r.closed_at ? ` · closed ${dateTime(r.closed_at)}` : ''}</p>}
+              {r.kind === 'deletion' && !r.user_id && r.status === 'open' && <p className="mt-2 text-xs text-muted">Web request by email — find the user in Users, then delete from the app account or reply to {r.email}.</p>}
+              {r.status === 'open' ? (
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <input name="note" className="input max-w-xs" maxLength={500} placeholder="Note (optional)" aria-label="Close note" />
+                  {r.kind === 'deletion' && r.user_id && <Submit name="op" value="delete_account" className="btn-danger" confirm="Permanently delete this account and its files? Payment records are kept for tax. This cannot be undone.">Delete account</Submit>}
+                  {r.target_id && <Submit name="op" value="hide" className="btn-danger" confirm="Hide this content from the app?">Hide content</Submit>}
+                  <Submit name="op" value="close" className="btn-success">Mark done</Submit>
+                </div>
+              ) : <div className="mt-3"><Submit name="op" value="reopen" className="btn-ghost">Reopen</Submit></div>}
+            </form>
+          ))}
+        </div>
+      )}
     </>
   );
 }

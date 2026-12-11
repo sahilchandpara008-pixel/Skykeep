@@ -2,6 +2,7 @@ import { requireAdmin, supabaseServer, supabaseSecret } from '@/lib/supabase/ser
 import { run, str } from '@/lib/action';
 import { Submit } from '@/components/ui';
 import { dateTime } from '@/lib/format';
+import { Badge, Card, PageHeader, Table } from '@/components/admin';
 import { SITE_URL } from '@/lib/site';
 
 async function invite(f: FormData) {
@@ -42,7 +43,7 @@ async function remove(f: FormData) {
 }
 
 export default async function Admins() {
-  await requireAdmin(true);
+  const me = await requireAdmin(true);
   const sb = await supabaseServer();
   const [{ data: admins = [] }, { data: access = [] }, { data: channels = [] }] = await Promise.all([
     sb.from('admins').select('*').order('created_at'),
@@ -53,28 +54,36 @@ export default async function Admins() {
 
   return (
     <>
-      <h1 className="h1">Admins</h1>
-      <div className="grid gap-4 lg:grid-cols-3">
-        <div className="card overflow-x-auto lg:col-span-2">
-          <table className="table">
+      <PageHeader title="Admins" subtitle="People who can sign in to this panel. Content admins only see the channels you give them." />
+      <div className="grid gap-6 xl:grid-cols-3">
+        <div className="xl:col-span-2">
+          <Table className="min-w-[560px]">
             <thead><tr><th>Email</th><th>Role</th><th>Channels</th><th>Added</th><th /></tr></thead>
             <tbody>{(admins ?? []).map((a) => (
-              <tr key={a.user_id}><td>{a.email ?? a.user_id.slice(0, 8)}</td><td>{a.role}</td>
-                <td className="text-xs">{a.role === 'owner' ? 'all' : (access ?? []).filter((x) => x.user_id === a.user_id).map((x) => cname.get(x.channel_id)).join(', ') || 'none'}</td>
-                <td className="whitespace-nowrap text-xs">{dateTime(a.created_at)}</td>
-                <td><form action={remove}><input type="hidden" name="user_id" value={a.user_id} />
-                  <Submit className="btn-danger" confirm={`Remove ${a.email ?? 'this admin'}? (The last owner cannot be removed.)`}>Remove</Submit></form></td></tr>))}</tbody>
-          </table>
+              <tr key={a.user_id}>
+                <td className="font-medium">{a.email ?? a.user_id.slice(0, 8)}</td>
+                <td>{a.role === 'owner' ? <Badge tone="accent">Owner</Badge> : <Badge>Content admin</Badge>}</td>
+                <td className="text-xs text-muted">{a.role === 'owner' ? 'All' : (access ?? []).filter((x) => x.user_id === a.user_id).map((x) => cname.get(x.channel_id)).join(', ') || 'None'}</td>
+                <td className="whitespace-nowrap text-xs text-muted">{dateTime(a.created_at)}</td>
+                <td className="text-right">{a.user_id !== me.userId && (
+                  <form action={remove}><input type="hidden" name="user_id" value={a.user_id} />
+                    <Submit className="btn-danger" confirm={`Remove ${a.email ?? 'this admin'}? (The last owner cannot be removed.)`}>Remove</Submit></form>)}</td>
+              </tr>))}</tbody>
+          </Table>
         </div>
-        <form action={invite} className="card space-y-2">
-          <h2 className="h2 mb-0">Invite admin</h2>
-          <div><label className="label" htmlFor="em">Email</label><input id="em" name="email" type="email" className="input" required /></div>
-          <div><label className="label" htmlFor="role">Role</label><select id="role" name="role" className="input"><option value="content">Content (assigned channels only)</option><option value="owner">Owner (everything)</option></select></div>
-          <fieldset><legend className="label">Channel access (content admins)</legend>
-            <div className="max-h-48 space-y-1 overflow-y-auto">{(channels ?? []).map((c) => (
-              <label key={c.id} className="flex items-center gap-2 text-sm"><input type="checkbox" name="channels" value={c.id} /> {c.name}</label>))}</div></fieldset>
-          <Submit confirm="Send this admin invite?">Send invite</Submit>
-        </form>
+        <Card>
+          <h2 className="mb-1 font-semibold">Invite an admin</h2>
+          <p className="mb-4 text-sm text-muted">They get an email to set their password. Someone who already has an account is added straight away.</p>
+          <form action={invite} className="space-y-3">
+            <div><label className="label" htmlFor="em">Email</label><input id="em" name="email" type="email" className="input" required /></div>
+            <div><label className="label" htmlFor="role">Role</label><select id="role" name="role" className="input"><option value="content">Content admin (assigned channels only)</option><option value="owner">Owner (everything)</option></select></div>
+            <fieldset><legend className="label">Channel access (content admins)</legend>
+              <div className="max-h-48 space-y-1 overflow-y-auto rounded-lg border border-line p-2">{(channels ?? []).map((c) => (
+                <label key={c.id} className="flex items-center gap-2 text-sm"><input type="checkbox" name="channels" value={c.id} /> {c.name}</label>))}
+                {!channels?.length && <p className="text-xs text-muted">No channels yet.</p>}</div></fieldset>
+            <Submit className="btn-primary w-full" confirm="Send this admin invite?">Send invite</Submit>
+          </form>
+        </Card>
       </div>
     </>
   );
