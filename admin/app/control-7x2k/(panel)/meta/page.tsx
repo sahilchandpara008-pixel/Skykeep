@@ -46,7 +46,25 @@ async function test() {
   await requireAdmin(true);
   await run(BACK, 'Test event sent — check Events Manager › Test events', async () => {
     const { error } = await (await supabaseServer()).functions.invoke('meta-send', { body: { test: true } });
-    return { error: error ? { message: error.message } : null };
+    if (!error) return { error: null };
+    const reason = await (error as { context?: Response }).context?.json?.().catch(() => null);
+    return { error: { message: reason?.error ?? error.message } };
+  });
+}
+async function testAll() {
+  'use server';
+  await requireAdmin(true);
+  await run(BACK, 'All test events sent and received — check Events Manager › Test events', async () => {
+    const { data, error } = await (await supabaseServer()).functions.invoke('meta-send', { body: { action: 'test_all' } });
+    if (error) {
+      // the function answers 400 with a plain reason when no test event code is saved
+      const reason = await (error as { context?: Response }).context?.json?.().catch(() => null);
+      return { error: { message: reason?.error ?? error.message } };
+    }
+    const d = data as { ok?: boolean; sent?: number; total?: number; results?: { event: string; ok: boolean; error?: string }[] };
+    if (d?.ok) return { error: null };
+    const failed = (d?.results ?? []).filter((r) => !r.ok).map((r) => `${r.event}: ${r.error ?? 'not received'}`);
+    return { error: { message: `${d?.sent ?? 0} of ${d?.total ?? 0} test events received. Not received — ${failed.join(' · ')}`.slice(0, 900) } };
   });
 }
 async function flush() {
@@ -107,7 +125,7 @@ export default async function Meta() {
               <div className="sm:col-span-2"><label className="label" htmlFor="tok">Conversions API token {masked && <span className="text-muted">(saved: {masked})</span>}</label>
                 <input id="tok" name="capi_token" type="password" autoComplete="off" className="input" placeholder={masked ? 'Leave empty to keep the saved token' : 'Paste the token from Events Manager'} /></div>
               <div><label className="label" htmlFor="tc">Test event code</label><input id="tc" name="test_code" className="input" defaultValue={m?.test_code ?? ''} placeholder="TEST12345" />
-                <p className="help">Remove it when you finish testing.</p></div>
+                <p className="help">Needed for the test buttons below. While a code is saved, real events also go to Test events only — remove it before you start ads.</p></div>
               <label className="flex items-center gap-2 self-start text-sm sm:pt-7"><input type="checkbox" name="enabled" defaultChecked={m?.enabled} /> Send events</label>
             </div>
             <p className="text-xs text-muted">Last success: {dateTime(m?.last_success_at)}{m?.last_error && <> · Last error: <span className="text-red-700">{m.last_error}</span></>}</p>
@@ -149,12 +167,13 @@ export default async function Meta() {
             </form>
           )}
           <div className="flex flex-wrap gap-2 border-t border-line pt-4">
-            <form action={test}><Submit className="btn-ghost">Send test event</Submit></form>
+            <form action={testAll}><Submit className="btn-ghost">Send all test events</Submit></form>
+            <form action={test}><Submit className="btn-ghost">Send one test event</Submit></form>
             <form action={flush}><Submit className="btn-ghost">Send waiting events now</Submit></form>
           </div>
           <div className="mt-4 space-y-1 border-t border-line pt-4">
             <p className="text-sm font-semibold text-ink">APK files</p>
-            <p className="text-xs text-muted">Every build on main publishes the newest APKs automatically. /get gives ad visitors the Ads APK and others the normal APK; /d always gives the Ads APK.</p>
+            <p className="text-xs text-muted">Every build on main publishes the newest APKs automatically. /get and /d give Meta ad visitors the Ads APK and everyone else the normal APK.</p>
             <p className="break-all text-xs">Ads APK: <a className="text-accent underline" href={m?.apk_url || ADS_APK_URL}>{m?.apk_url || ADS_APK_URL}</a>{m?.apk_url && <span className="text-muted"> (uploaded here)</span>}</p>
             <p className="break-all text-xs">Normal APK: <a className="text-accent underline" href={APK_URL}>{APK_URL}</a></p>
           </div>

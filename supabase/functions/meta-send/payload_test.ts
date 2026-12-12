@@ -1,4 +1,4 @@
-import { buildEvent, type QueuedEvent } from './payload.ts';
+import { buildEvent, TEST_EVENT_NAMES, testEvents, type QueuedEvent } from './payload.ts';
 const ext = ['a2', 'com.skykeep.app', '10', '1.0.5', '14', '', 'en_IN', '', '', '1080', '2400', '3', '8', '', '', ''];
 const base = (): QueuedEvent => ({
   event_name: 'Purchase', event_id: 'order_test', created_at: new Date().toISOString(), action_source: 'app',
@@ -36,4 +36,15 @@ Deno.test('Play build app events are accepted and carry the ad click ids', async
   const r = await buildEvent({ ...base(), app_data: { extinfo: play }, fbc: 'fb.1.1.abc', fbp: 'fb.1.1.999', client_ip: '203.0.113.50' });
   const u = r.user_data as Record<string, unknown>;
   ok(u.fbc === 'fb.1.1.abc' && u.fbp === 'fb.1.1.999' && u.client_ip_address === '203.0.113.50');
+});
+Deno.test('test events: one of each kind for both apps, all valid, never a real user', async () => {
+  const list = testEvents(Date.now(), 'https://skykeep-web.vercel.app/');
+  ok(list.length === 11);
+  for (const name of TEST_EVENT_NAMES) ok(list.some((t) => t.event.event_name === name));
+  for (const t of list) {
+    const r = await buildEvent(t.event);
+    ok(String(r.event_id).startsWith('test_'));
+    if (r.event_name === 'Purchase') ok((r.custom_data as Record<string, unknown>).value === 69);
+  }
+  ok(list.filter((t) => t.event.action_source === 'app').every((t) => String(t.event.user_id).startsWith('skykeep-test-')));
 });

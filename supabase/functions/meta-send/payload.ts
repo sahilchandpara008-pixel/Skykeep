@@ -74,3 +74,33 @@ export async function buildEvent(e: QueuedEvent, email?: string | null, now = Da
   if (Object.keys(custom).length) event.custom_data = custom;
   return event;
 }
+
+// One made-up event of every kind SkyKeep sends, for Events Manager › Test events.
+// Only ever sent together with a test event code (see index.ts); never queued, never tied to a real order.
+export const TEST_EVENT_NAMES = ['Lead', 'MobileAppInstall', 'CompleteRegistration', 'ViewContent', 'InitiateCheckout', 'Purchase'];
+export function testEvents(now: number, websiteUrl: string, appVersion = '1.0.5'): { label: string; event: QueuedEvent }[] {
+  const run = crypto.randomUUID().slice(0, 8);
+  const at = new Date(now).toISOString();
+  const user = `skykeep-test-${run}`;
+  const ext = (pkg: string) => ['a2', pkg, String(appVersion.replaceAll('.', '')), appVersion, '14', 'Test phone', 'en_IN', 'IST', '', '1080', '2400', '2.6', '8', '128', '64', 'Asia/Kolkata'];
+  const app = (name: string, pkg: string, extra: Partial<QueuedEvent> = {}): QueuedEvent => ({
+    event_name: name, event_id: `test_${run}_${name}_${pkg.endsWith('play') ? 'play' : 'apk'}`, created_at: at, action_source: 'app',
+    app_data: { extinfo: ext(pkg) }, anon_id: `test-install-${run}`, user_id: user, ...extra,
+  });
+  const out: { label: string; event: QueuedEvent }[] = [{
+    label: 'Lead (website download tap)',
+    event: { event_name: 'Lead', event_id: `test_${run}_Lead`, created_at: at, action_source: 'website', app_data: null, anon_id: null,
+      user_id: user, source_url: `${websiteUrl.replace(/\/$/, '')}/get`, client_ua: 'Mozilla/5.0 (Linux; Android 14) SkyKeep test' },
+  }];
+  for (const pkg of APP_PACKAGES) {
+    const where = pkg.endsWith('play') ? 'Play app' : 'website app';
+    out.push(
+      { label: `MobileAppInstall (${where})`, event: app('MobileAppInstall', pkg) },
+      { label: `CompleteRegistration (${where})`, event: app('CompleteRegistration', pkg) },
+      { label: `ViewContent (${where})`, event: app('ViewContent', pkg, { custom_data: { screen: 'Post', media_type: 'video', preview: true } }) },
+      { label: `InitiateCheckout (${where})`, event: app('InitiateCheckout', pkg, { value_inr: 69, content_name: 'Test plan' }) },
+      { label: `Purchase (${where})`, event: app('Purchase', pkg, { value_inr: 69, content_name: 'Test plan' }) },
+    );
+  }
+  return out;
+}

@@ -5,10 +5,11 @@
 // (old dashboard cron), or the signed-in owner (admin panel).
 // Body: {}                 send what is queued (default)
 //       {action:"verify"}  check dataset + token (no event sent)
-//       {test:true}        send one test Lead (with the admin's test event code)
+//       {test:true}        send one test Lead (only with the admin's test event code)
+//       {action:"test_all"} send one made-up event of every kind (only with a test event code); nothing is queued
 // The access token lives in private.meta_secrets; it is never logged or returned.
 import { admin, cronOrOwner, json, serve } from '../_shared/util.ts';
-import { buildEvent, hash, type QueuedEvent } from './payload.ts';
+import { buildEvent, hash, testEvents, type QueuedEvent } from './payload.ts';
 
 const GRAPH = 'https://graph.facebook.com/v21.0';
 
@@ -47,6 +48,26 @@ serve(async (req) => {
     }
   }
 
+  // test events must never reach live data: without a test event code they are refused
+  if ((action === 'test' || action === 'test_all') && !cfg.test_code) {
+    return json({ ok: false, error: 'Enter a test event code in Admin › Meta Pixel first (Events Manager › Test events).' }, 400);
+  }
+
+  if (action === 'test_all') {
+    const results: { event: string; ok: boolean; error?: string }[] = [];
+    for (const t of testEvents(Date.now(), cfg.website_url)) {
+      try {
+        const res = await graph('/events', { data: [await buildEvent(t.event)], test_event_code: cfg.test_code });
+        results.push({ event: t.label, ok: Number(res.events_received) === 1 });
+      } catch (e) {
+        results.push({ event: t.label, ok: false, error: redact(String(e instanceof Error ? e.message : e)) });
+      }
+    }
+    const okCount = results.filter((r) => r.ok).length;
+    if (okCount) await sb.from('meta_settings').update({ last_success_at: new Date().toISOString() }).eq('id', true);
+    return json({ ok: okCount === results.length, sent: okCount, total: results.length, results });
+  }
+
   if (action === 'test') {
     try {
       const res = await graph('/events', {
@@ -55,7 +76,7 @@ serve(async (req) => {
           action_source: 'website', event_source_url: cfg.website_url, user_data: { external_id: [await hash('skykeep-admin-test')] },
           custom_data: { content_name: 'apk_download' },
         }],
-        ...(cfg.test_code ? { test_event_code: cfg.test_code } : {}),
+        test_event_code: cfg.test_code,
       });
       await sb.from('meta_settings').update({ last_success_at: new Date().toISOString(), last_error: null }).eq('id', true);
       return json({ ok: true, res: { events_received: res.events_received, fbtrace_id: res.fbtrace_id } });
