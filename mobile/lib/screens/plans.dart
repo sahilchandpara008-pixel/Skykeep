@@ -4,6 +4,7 @@ import '../app_state.dart';
 import '../services/api.dart';
 import '../services/premium_web.dart';
 import '../theme.dart';
+import '../widgets/common.dart';
 import 'checkout.dart';
 import 'policies.dart';
 
@@ -108,7 +109,7 @@ class _PlanPickerState extends State<PlanPicker> {
     final s = app.status;
     final plans = app.plans;
     if (plans.isEmpty) {
-      return const Center(child: Padding(padding: EdgeInsets.all(32), child: Text('No plans right now.', style: TextStyle(color: C.muted))));
+      return const EmptyState(icon: Icons.workspace_premium_outlined, title: 'No plans right now', message: 'Please check back later.');
     }
     if (!plans.any((p) => p['id'] == _selected)) _selected = _defaultId(plans, s.recommendedPlanId);
     final deals = PlanDeals(plans, recommendedId: s.recommendedPlanId, freeIds: s.freePlanIds);
@@ -118,104 +119,147 @@ class _PlanPickerState extends State<PlanPicker> {
     final chips = (perks.length >= 3 ? perks : _defaultPerks).take(3).toList();
     final canPay = free || s.paymentsAvailable;
 
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
-      if (app.pendingOrder != null) ...[
-        Card(child: ListTile(
-          leading: const Icon(Icons.hourglass_top, color: C.warning),
-          title: Text('Payment ${app.pendingOrder!['reference']} is being checked'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PaymentStatusScreen(orderId: app.pendingOrder!['id'] as String))),
+    return Column(children: [
+      Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 16), children: [
+        if (app.pendingOrder != null) ...[
+          Card(clipBehavior: Clip.antiAlias, child: ListTile(
+            tileColor: C.warning.withValues(alpha: .12),
+            leading: const Icon(Icons.hourglass_top_rounded, color: C.warningText),
+            title: Text('Payment ${app.pendingOrder!['reference']} is being checked'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PaymentStatusScreen(orderId: app.pendingOrder!['id'] as String))),
+          )),
+          const SizedBox(height: 16),
+        ],
+        const Text('Go Premium', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: C.text, letterSpacing: -.4)),
+        const SizedBox(height: 4),
+        const Text('One-time UPI payment · No auto-renewal', style: TextStyle(fontSize: 13.5, color: C.muted)),
+        const SizedBox(height: 14),
+        Wrap(spacing: 8, runSpacing: 8, children: [for (final c in chips) _PerkChip(c)]),
+        const SizedBox(height: 22),
+        const Text('Choose your plan', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.text)),
+        const SizedBox(height: 16),
+        for (final p in plans)
+          PlanRow(plan: p, selected: p['id'] == _selected, free: s.freePlanIds.contains(p['id']), deal: deals.badge(p),
+              featured: deals.isRecommended(p), onTap: () => setState(() => _selected = p['id'] as String)),
+        const SizedBox(height: 4),
+        const PolicyLinks(),
+      ])),
+      // Sticky "Get <plan> · ₹<price>" bar, as on Flixvault's plans page.
+      DecoratedBox(
+        decoration: const BoxDecoration(color: C.surface, border: Border(top: BorderSide(color: C.border))),
+        child: SafeArea(top: false, child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (!canPay) const Padding(padding: EdgeInsets.only(bottom: 8),
+                child: Text('Payments are paused right now. Please try again later.', textAlign: TextAlign.center, style: TextStyle(color: C.muted))),
+            GradientButton(
+              label: _busy ? 'Please wait…' : 'Get ${plan['name']} · ${free ? 'Free' : '₹${_num(plan['price_inr'] as num)}'}',
+              onPressed: _busy || !canPay ? null : () => _buy(plan),
+            ),
+          ]),
         )),
-        const SizedBox(height: 8),
-      ],
-      Row(children: [
-        for (final (i, c) in chips.indexed) Expanded(child: Container(
-          margin: EdgeInsets.only(left: i == 0 ? 0 : 8),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-          decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(18), border: Border.all(color: C.border)),
-          child: Text(c, textAlign: TextAlign.center, maxLines: 2, style: const TextStyle(fontWeight: FontWeight.w600)),
-        )),
-      ]),
-      const SizedBox(height: 16),
-      const Text('Choose your plan', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-      const SizedBox(height: 12),
-      for (final p in plans)
-        PlanRow(plan: p, selected: p['id'] == _selected, free: s.freePlanIds.contains(p['id']), deal: deals.badge(p),
-            onTap: () => setState(() => _selected = p['id'] as String)),
-      const SizedBox(height: 8),
-      GradientButton(
-        label: _busy ? 'Please wait…' : 'Get ${plan['name']} · ${free ? 'Free' : '₹${_num(plan['price_inr'] as num)}'}',
-        onPressed: _busy || !canPay ? null : () => _buy(plan),
       ),
-      if (!canPay) const Padding(padding: EdgeInsets.only(top: 8),
-          child: Text('Payments are paused right now. Please try again later.', textAlign: TextAlign.center, style: TextStyle(color: C.muted))),
-      const SizedBox(height: 8),
-      const PolicyLinks(),
     ]);
   }
 }
 
+class _PerkChip extends StatelessWidget {
+  const _PerkChip(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(999), border: Border.all(color: C.border)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.check_circle_rounded, size: 15, color: C.primary),
+          const SizedBox(width: 5),
+          Flexible(child: Text(text, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: C.text))),
+        ]),
+      );
+}
+
+/// One plan: radio, name and length on the left, price and price per day on the right, and a floating
+/// MOST POPULAR / BEST VALUE / SAVE x% tag on the top edge.
 class PlanRow extends StatelessWidget {
-  const PlanRow({super.key, required this.plan, required this.selected, required this.onTap, this.free = false, this.deal});
+  const PlanRow({super.key, required this.plan, required this.selected, required this.onTap, this.free = false, this.deal, this.featured = false});
   final Json plan;
   final bool selected, free;
 
   /// MOST POPULAR / BEST VALUE / SAVE x% (see [PlanDeals]); shown in place of the plan's own badge.
   final String? deal;
+
+  /// The owner's recommended plan: its tag is solid brand blue.
+  final bool featured;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final fg = selected ? Colors.white : C.text;
-    final sub = selected ? const Color(0xE6FFFFFF) : C.muted;
     final badge = deal ?? plan['badge'] as String?;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Semantics(
-        selected: selected,
-        button: true,
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(20),
-            onTap: onTap,
-            child: Ink(
-              decoration: BoxDecoration(
-                gradient: selected ? C.gradient : null,
-                color: selected ? null : C.surface,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: selected ? C.primaryDark : C.border, width: selected ? 2 : 1),
-              ),
-              child: IntrinsicHeight(child: Row(children: [
-                SizedBox(width: 104, child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 8),
-                  child: FittedBox(fit: BoxFit.scaleDown, child: Text(free ? 'FREE' : '₹${_num(plan['price_inr'] as num)}',
-                      style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: fg))),
-                )),
-                VerticalDivider(width: 1, thickness: 1, color: selected ? const Color(0x66FFFFFF) : C.border),
-                Expanded(child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-                    Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                      Text('${plan['name']}', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: fg)),
-                      if (badge != null && badge.isNotEmpty)
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(color: selected ? const Color(0x33FFFFFF) : C.primarySoft, borderRadius: BorderRadius.circular(20)),
-                          child: Text(badge, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: selected ? Colors.white : C.primary)),
-                        ),
-                    ]),
-                    const SizedBox(height: 4),
-                    Text('${planDuration(plan)} · ${planUnitPrice(plan)}', style: TextStyle(color: sub)),
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Stack(clipBehavior: Clip.none, children: [
+        Semantics(
+          selected: selected,
+          button: true,
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: onTap,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                padding: const EdgeInsets.fromLTRB(14, 17, 16, 14),
+                decoration: BoxDecoration(
+                  color: selected ? C.primarySoft : C.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: selected ? C.primary : C.border, width: 1.6),
+                  boxShadow: selected ? const [BoxShadow(color: Color(0x262563EB), blurRadius: 20, offset: Offset(0, 6))] : null,
+                ),
+                child: Row(children: [
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    width: 22,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: C.surface,
+                      border: Border.all(color: selected ? C.primary : C.muted, width: selected ? 7 : 2),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('${plan['name']}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: C.text)),
+                    const SizedBox(height: 2),
+                    Text(planDuration(plan), style: const TextStyle(fontSize: 12.5, color: C.muted)),
+                  ])),
+                  const SizedBox(width: 8),
+                  Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                    Text(free ? 'FREE' : '₹${_num(plan['price_inr'] as num)}',
+                        style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: selected ? C.primary : C.text)),
+                    if (!free) Text(planUnitPrice(plan), style: const TextStyle(fontSize: 12, color: C.muted)),
                   ]),
-                )),
-                if (selected) const Padding(padding: EdgeInsets.only(right: 14),
-                    child: CircleAvatar(radius: 14, backgroundColor: Colors.white, child: Icon(Icons.check, size: 18, color: C.primary))),
-              ])),
+                ]),
+              ),
             ),
           ),
         ),
-      ),
+        if (badge != null && badge.isNotEmpty)
+          Positioned(
+            top: -10,
+            left: 14,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+              decoration: BoxDecoration(
+                color: featured ? C.primary : const Color(0xFFE7F8F1),
+                borderRadius: BorderRadius.circular(999),
+                border: featured ? null : Border.all(color: C.success.withValues(alpha: .5)),
+              ),
+              child: Text(badge, textScaler: TextScaler.noScaling, style: TextStyle(
+                  fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: .4, color: featured ? Colors.white : C.successText)),
+            ),
+          ),
+      ]),
     );
   }
 }
@@ -227,7 +271,7 @@ class PolicyLinks extends StatelessWidget {
   Widget build(BuildContext context) {
     final style = TextButton.styleFrom(
         minimumSize: const Size(48, 40), padding: const EdgeInsets.symmetric(horizontal: 10),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap, textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600));
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap, textStyle: const TextStyle(fontFamily: 'Roboto', fontSize: 13, fontWeight: FontWeight.w600));
     return Wrap(alignment: WrapAlignment.center, children: [
       for (final p in const [Policy.privacy, Policy.terms, Policy.refund])
         TextButton(style: style, onPressed: () => openPolicy(context, p), child: Text(p.title)),

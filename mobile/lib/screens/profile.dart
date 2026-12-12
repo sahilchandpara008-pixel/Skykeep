@@ -15,7 +15,7 @@ import 'measurement_preferences.dart';
 import 'policies.dart';
 import 'premium.dart';
 
-/// Round avatar in the top-right corner of every tab → opens the Profile page.
+/// Rounded-square avatar in the top-right corner of every tab → opens the Profile page.
 class ProfileButton extends StatelessWidget {
   const ProfileButton({super.key});
   @override
@@ -23,20 +23,27 @@ class ProfileButton extends StatelessWidget {
     final app = AppScope.of(context);
     final name = app.api.isGuest ? null : (app.status.displayName ?? app.api.user?.email);
     return Padding(
-      padding: const EdgeInsets.only(right: 12),
+      padding: const EdgeInsets.only(right: 8),
       child: IconButton(
         tooltip: 'Profile',
         onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfileScreen())),
-        icon: CircleAvatar(radius: 17, backgroundColor: C.primarySoft,
-            child: name == null || name.isEmpty
-                ? const Icon(Icons.person, color: C.primary, size: 20)
-                : Text(name.substring(0, 1).toUpperCase(), style: const TextStyle(color: C.primary, fontWeight: FontWeight.w700))),
+        icon: Container(
+          width: 40,
+          height: 40,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(13), border: Border.all(color: C.border)),
+          child: name == null || name.isEmpty
+              ? const Icon(Icons.person_outline_rounded, color: C.primary, size: 22)
+              : Text(name.substring(0, 1).toUpperCase(), textScaler: TextScaler.noScaling,
+                  style: const TextStyle(color: C.primary, fontWeight: FontWeight.w800, fontSize: 16)),
+        ),
       ),
     );
   }
 }
 
-/// Profile page: account card, "Link your email" (guests), Go Premium / My cloud, payment history, joined / blocked channels.
+/// Profile page: gradient header (avatar, name, Premium badge), account card, "Link your email" (guests),
+/// Go Premium / My cloud, payment history, joined / blocked channels.
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
 
@@ -52,78 +59,148 @@ class ProfileScreen extends StatelessWidget {
       HomeShellState.current?.go(HomeShellState.cloudTab);
     }
 
+    final rawEmail = app.api.user?.email;
+    final email = (rawEmail == null || rawEmail.isEmpty) ? null : rawEmail; // guests have an empty email
+    final name = guest ? 'Guest' : nonEmpty(s.displayName) ?? email ?? 'Your account';
+    final t = MediaQuery.textScalerOf(context);
+    final nameBlock = t.scale(21) * 1.25 + (s.isPremium && s.hasPlan ? 30 : 0);
+    final headerHeight = kToolbarHeight + 104 + (nameBlock > 70 ? nameBlock - 70 : 0);
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Profile'), actions: [
-        IconButton(tooltip: 'Settings', icon: const Icon(Icons.settings),
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen()))),
-        const SizedBox(width: 4),
-      ]),
       body: RefreshIndicator(
         onRefresh: app.refresh,
-        child: ListView(padding: const EdgeInsets.all(16), children: [
-          AccountCard(status: s, isGuest: guest),
-          if (guest) ...[
-            const SizedBox(height: 12),
-            Material(
-              color: C.primarySoft,
-              borderRadius: BorderRadius.circular(16),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(16),
-                onTap: () => requireMember(context, reason: 'Keep your plan and files if you change phones', signUp: true),
-                child: const Padding(padding: EdgeInsets.all(16), child: Row(children: [
-                  Icon(Icons.mail_outline, color: C.primary),
-                  SizedBox(width: 12),
-                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Link your email', style: TextStyle(fontWeight: FontWeight.w700, color: C.primary)),
-                    Text('Keep your plan and files if you change phones', style: TextStyle(color: C.text)),
-                  ])),
-                  Icon(Icons.chevron_right, color: C.primary),
-                ])),
+        child: CustomScrollView(slivers: [
+          SliverAppBar(
+            pinned: true,
+            expandedHeight: headerHeight,
+            backgroundColor: C.primary,
+            foregroundColor: Colors.white,
+            title: const Text('Profile', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700)),
+            actions: [
+              IconButton(tooltip: 'Settings', icon: const Icon(Icons.settings_outlined),
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen()))),
+              const SizedBox(width: 4),
+            ],
+            flexibleSpace: FlexibleSpaceBar(
+              collapseMode: CollapseMode.pin,
+              background: DecoratedBox(
+                decoration: const BoxDecoration(gradient: LinearGradient(
+                    begin: Alignment.topRight, end: Alignment.bottomLeft, colors: [C.accent, C.primary, C.primaryDark])),
+                child: Align(
+                  alignment: Alignment.bottomLeft,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 8, 18),
+                    child: Row(children: [
+                      Container(
+                        padding: const EdgeInsets.all(3),
+                        decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                        child: CircleAvatar(radius: 32, backgroundColor: C.primarySoft,
+                            child: Text(avatarInitial(guest ? null : s.displayName, guest ? null : email),
+                                style: const TextStyle(fontSize: 26, color: C.primary, fontWeight: FontWeight.w800))),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w800, letterSpacing: -.3)),
+                        if (s.isPremium && s.hasPlan) ...[const SizedBox(height: 6), const PremiumBadge()],
+                      ])),
+                      if (!guest)
+                        IconButton(
+                          tooltip: 'Edit name',
+                          icon: const Icon(Icons.edit_outlined, color: Colors.white),
+                          onPressed: () => editDisplayName(context, s.displayName ?? ''),
+                        ),
+                    ]),
+                  ),
+                ),
               ),
             ),
-          ],
-          const SizedBox(height: 12),
-          IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            if (sellsHere || s.hasPlan) ...[
-              Expanded(child: _Tile(
-                icon: Icons.workspace_premium, label: s.hasPlan ? 'My plan' : 'Go Premium', highlighted: !s.hasPlan, onTap: openPremium)),
-              const SizedBox(width: 12),
-            ],
-            Expanded(child: _Tile(icon: Icons.cloud_outlined, label: 'My cloud', onTap: openCloud)),
-          ])),
-          if (s.hasPlan || sellsHere) ...[
-            const SizedBox(height: 12),
-            Card(child: ListTile(
-              leading: const Icon(Icons.receipt_long, color: C.primary),
-              title: const Text('Payment history'),
-              subtitle: const Text('Your plans and receipts'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PaymentHistoryScreen())),
-            )),
-          ],
-          const Padding(
-            padding: EdgeInsets.only(top: 16, bottom: 8),
-            child: Text('My Channels', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
           ),
-          Card(child: Column(children: [
-            ListTile(
-              leading: const Icon(Icons.hub_outlined, color: C.primary),
-              title: const Text('Joined channels'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ChannelsScreen(joinedOnly: true))),
-            ),
-            const Divider(height: 1),
-            ListTile(
-              leading: const Icon(Icons.block, color: C.primary),
-              title: const Text('Blocked channels'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => openBlockedChannels(context),
-            ),
-          ])),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+            sliver: SliverList.list(children: [
+              AccountCard(status: s, isGuest: guest, email: email),
+              if (guest) ...[
+                const SizedBox(height: 12),
+                Material(
+                  color: C.primarySoft,
+                  borderRadius: BorderRadius.circular(16),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () => requireMember(context, reason: 'Keep your plan and files if you change phones', signUp: true),
+                    child: const Padding(padding: EdgeInsets.all(16), child: Row(children: [
+                      Icon(Icons.mail_outline_rounded, color: C.primary),
+                      SizedBox(width: 12),
+                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('Link your email', style: TextStyle(fontWeight: FontWeight.w700, color: C.primary)),
+                        Text('Keep your plan and files if you change phones', style: TextStyle(color: C.text)),
+                      ])),
+                      Icon(Icons.chevron_right_rounded, color: C.primary),
+                    ])),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                if (sellsHere || s.hasPlan) ...[
+                  Expanded(child: _Tile(
+                    icon: Icons.workspace_premium_rounded, label: s.hasPlan ? 'My plan' : 'Go Premium', highlighted: !s.hasPlan, onTap: openPremium)),
+                  const SizedBox(width: 12),
+                ],
+                Expanded(child: _Tile(icon: Icons.cloud_outlined, label: 'My cloud', onTap: openCloud)),
+              ])),
+              if (s.hasPlan || sellsHere) ...[
+                const SizedBox(height: 12),
+                Card(clipBehavior: Clip.antiAlias, child: ListTile(
+                  leading: const Icon(Icons.receipt_long_rounded, color: C.primary),
+                  title: const Text('Payment history', style: TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: const Text('Your plans and receipts', style: TextStyle(color: C.muted)),
+                  trailing: const Icon(Icons.chevron_right_rounded, color: C.muted),
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PaymentHistoryScreen())),
+                )),
+              ],
+              const Padding(
+                padding: EdgeInsets.fromLTRB(4, 22, 4, 10),
+                child: Text('My Channels', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: C.text, letterSpacing: -.3)),
+              ),
+              Card(clipBehavior: Clip.antiAlias, child: Column(children: [
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  leading: const _RoundIcon(Icons.hub_outlined),
+                  title: const Text('Joined channels', style: TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: const Text('Channels you follow', style: TextStyle(color: C.muted)),
+                  trailing: const Icon(Icons.chevron_right_rounded, color: C.muted),
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ChannelsScreen(joinedOnly: true))),
+                ),
+                const Divider(height: 1, indent: 16, endIndent: 16, color: C.border),
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  leading: const _RoundIcon(Icons.block_rounded),
+                  title: const Text('Blocked channels', style: TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: const Text('Unblock to see their videos again', style: TextStyle(color: C.muted)),
+                  trailing: const Icon(Icons.chevron_right_rounded, color: C.muted),
+                  onTap: () => openBlockedChannels(context),
+                ),
+              ])),
+            ]),
+          ),
         ]),
       ),
     );
   }
+}
+
+/// Icon on a soft blue circle (Profile's channel rows).
+class _RoundIcon extends StatelessWidget {
+  const _RoundIcon(this.icon);
+  final IconData icon;
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 44,
+        height: 44,
+        decoration: const BoxDecoration(color: C.primarySoft, shape: BoxShape.circle),
+        child: Icon(icon, color: C.primary, size: 22),
+      );
 }
 
 class _Tile extends StatelessWidget {
@@ -182,52 +259,39 @@ String avatarInitial(String? name, String? email) {
 
 String? nonEmpty(String? v) => v == null || v.isEmpty ? null : v;
 
+/// Under the profile header: email, plan line and storage (members), or the log-in button (guests).
 class AccountCard extends StatelessWidget {
-  const AccountCard({super.key, required this.status, required this.isGuest});
+  const AccountCard({super.key, required this.status, required this.isGuest, this.email});
   final AppStatus status;
   final bool isGuest;
+  final String? email;
   @override
   Widget build(BuildContext context) {
-    final rawEmail = AppScope.read(context).api.user?.email;
-    final email = (rawEmail == null || rawEmail.isEmpty) ? null : rawEmail; // guests have an empty email
     final String planLine;
     if (status.hasPlan) {
       planLine = '${status.planName ?? 'Premium'} active until ${formatPlanEnd(status.planEndsAt)}'; // guests can hold a plan too
     } else if (isGuest) {
       planLine = 'Not logged in';
-    } else if (status.freeMode && status.isOrganic) {
-      planLine = switch (status.accessStatus) { 'approved' => 'Full access', 'pending' => 'Full access requested', _ => 'Free account' };
-    } else if (status.freeMode) {
-      planLine = 'Full access';
     } else {
       planLine = 'Free account';
     }
-    return Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Row(children: [
-        CircleAvatar(radius: 30, backgroundColor: C.primarySoft, child: Text(avatarInitial(isGuest ? null : status.displayName, isGuest ? null : email),
-            style: const TextStyle(fontSize: 24, color: C.primary, fontWeight: FontWeight.w700))),
-        const SizedBox(width: 12),
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Flexible(child: Text(isGuest ? 'Guest' : nonEmpty(status.displayName) ?? email ?? 'Your account', maxLines: 1,
-                overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600))),
-            if (!isGuest)
-              IconButton(
-                tooltip: 'Edit name',
-                visualDensity: VisualDensity.compact,
-                icon: const Icon(Icons.edit_outlined, size: 18, color: C.primary),
-                onPressed: () => editDisplayName(context, status.displayName ?? ''),
-              ),
+    final premium = status.isPremium && status.hasPlan;
+    Widget row(IconData icon, Color color, String text) => Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Row(children: [
+            Icon(icon, color: color, size: 22),
+            const SizedBox(width: 10),
+            Expanded(child: Text(text, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, color: C.text))),
           ]),
-          if (!isGuest && email != null) Text(email, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: C.muted)),
-          const SizedBox(height: 4),
-          Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            if (status.isPremium && status.hasPlan) const PremiumBadge(),
-            Text(planLine, style: const TextStyle(color: C.muted)),
-          ]),
-        ])),
-      ]),
-      const SizedBox(height: 16),
+        );
+    return Card(child: Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 16), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (isGuest && !status.hasPlan) ...[
+        Text("You're using ${Config.appName} as a guest.", style: const TextStyle(fontSize: 15, color: C.muted)),
+        const SizedBox(height: 10),
+      ],
+      if (!isGuest && email != null) row(Icons.mail_outline_rounded, C.muted, email!),
+      row(premium ? Icons.workspace_premium_rounded : Icons.person_outline_rounded, premium ? C.goldText : C.muted, planLine),
+      const SizedBox(height: 4),
       if (isGuest)
         GradientButton(label: 'Log in or create account', onPressed: () => requireMember(context, reason: 'Log in to your account'))
       else

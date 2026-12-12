@@ -23,6 +23,7 @@ class HomeShell extends StatefulWidget {
 class HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   late int _tab = widget.initialTab;
   static const _pages = [ExploreScreen(), FeedScreen(), ChannelsScreen(), CloudScreen(), PremiumScreen()];
+  static const channelsTab = 2;
   static const cloudTab = 3;
   static const premiumTab = 4;
 

@@ -59,6 +59,7 @@ class ProPlayer extends StatefulWidget {
     this.resolveUrl,
     this.hls = false,
     this.autoPlay = false,
+    this.radius = 12,
   });
 
   final String itemId;
@@ -73,6 +74,9 @@ class ProPlayer extends StatefulWidget {
   final bool trailerOnly;
   final VoidCallback? onNext, onPrevious, onUpgrade;
   final String? title;
+
+  /// Corner radius of the inline player (0 = edge to edge).
+  final double radius;
 
   /// Where the playable link comes from. Default: a signed URL for [storageKey] in the `media` bucket.
   /// Flixvault videos pass a resolver that asks the flixvault-feed function (short-lived HLS links).
@@ -552,7 +556,7 @@ class _ProPlayerState extends State<ProPlayer> with WidgetsBindingObserver {
     }
     final ar = c.value.aspectRatio == 0 ? 16 / 9 : c.value.aspectRatio;
     return ClipRRect(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(widget.radius),
       child: AspectRatio(
         aspectRatio: ar < 1 ? 1 : ar, // tall phone videos stay a sensible height inline; full screen shows them whole
         child: _fullscreen ? const ColoredBox(color: Colors.black) : _surface(full: false),

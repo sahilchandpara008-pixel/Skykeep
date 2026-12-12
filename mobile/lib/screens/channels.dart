@@ -8,10 +8,13 @@ import '../services/flixvault.dart';
 import '../services/status.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/media.dart';
+import '../widgets/pro_player.dart' show clock;
 import '../widgets/report.dart';
-import 'explore.dart';
+import 'explore.dart' show TabPill;
 import 'home.dart' show HomeShellState;
 import 'login_sheet.dart';
+import 'post.dart';
 import 'profile.dart' show ProfileButton;
 import 'premium.dart';
 
@@ -29,6 +32,7 @@ class ChannelsScreen extends StatefulWidget {
 class _ChannelsScreenState extends State<ChannelsScreen> {
   late int _tab = widget.joinedOnly ? 1 : 0; // Discover | Joined
   String _sort = 'trending';
+  String _query = '';
   List<Json> _rows = const [];
   Set<String> _joined = {};
   bool _loading = true, _error = false;
@@ -67,31 +71,37 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
     if (changed && mounted) await _load();
   }
 
-  Future<void> _search() async {
-    final picked = await showSearch<Json?>(context: context,
-        delegate: ChannelSearch(rows: _rows, joined: _joined, onlyJoined: _tab == 1));
-    if (picked == null || !mounted) return;
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => ChannelPage(channelId: picked['id'] as String, name: picked['name'] as String?)));
+  Future<void> _pickSort(String v) async {
+    if (v == _sort) return;
+    setState(() { _sort = v; _loading = true; });
     await _load();
   }
 
   @override
   Widget build(BuildContext context) {
-    final rows = _tab == 1 ? _rows.where((r) => _joined.contains(r['id'])).toList() : _rows;
+    // The search box filters the channels already loaded (by name), as the search page did before.
+    final term = _query.trim().toLowerCase();
+    final rows = (_tab == 1 ? _rows.where((r) => _joined.contains(r['id'])) : _rows)
+        .where((r) => term.isEmpty || (r['name'] as String? ?? '').toLowerCase().contains(term))
+        .toList();
     Widget body;
     if (_loading) {
-      body = const SkeletonList();
+      body = const SkeletonList(count: 8, tiles: true);
     } else if (_error && _rows.isEmpty) {
       body = ErrorRetry(onRetry: _load);
     } else if (rows.isEmpty) {
-      body = EmptyState(icon: Icons.groups_outlined,
-          title: _tab == 1 ? 'You have not joined any channels' : 'No channels yet',
-          message: _tab == 1 ? 'Channels you join show up here.' : 'Check back soon.',
-          action: _tab == 1 && !widget.joinedOnly ? OutlinedButton(onPressed: () => setState(() => _tab = 0), child: const Text('Discover channels')) : null);
+      body = term.isNotEmpty
+          ? EmptyState(icon: Icons.search_off_rounded, title: 'No channels match “${_query.trim()}”',
+              message: 'Looking for a video? Search on Explore.')
+          : EmptyState(icon: Icons.live_tv_outlined,
+              title: _tab == 1 ? 'You have not joined any channels' : 'No channels yet',
+              message: _tab == 1 ? 'Channels you join show up here.' : 'Check back soon.',
+              action: _tab == 1 && !widget.joinedOnly
+                  ? FilledButton(onPressed: () => setState(() => _tab = 0), child: const Text('Discover channels')) : null);
     } else {
       body = ListView.separated(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 24),
         itemCount: rows.length,
         separatorBuilder: (_, _) => const SizedBox(height: 10),
         itemBuilder: (_, i) => ChannelTile(channel: rows[i], joined: _joined.contains(rows[i]['id']), onChanged: _load),
@@ -101,70 +111,47 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
       appBar: AppBar(
         title: Text(widget.joinedOnly ? 'My channels' : 'Channels'),
         actions: [
-          IconButton(tooltip: 'Search channels', icon: const Icon(Icons.search), onPressed: _loading ? null : _search),
           PopupMenuButton<String>(
             tooltip: 'More',
-            onSelected: (v) async {
-              if (v == 'blocked') {
-                await _showBlocked();
-              } else {
-                setState(() { _sort = v; _loading = true; });
-                await _load();
-              }
-            },
-            itemBuilder: (_) => [
-              for (final e in fvChannelSorts.entries) CheckedPopupMenuItem(value: e.key, checked: _sort == e.key, child: Text(e.value)),
-              const PopupMenuDivider(),
-              const PopupMenuItem(value: 'blocked', child: Text('Blocked channels')),
-            ],
+            onSelected: (v) => _showBlocked(),
+            itemBuilder: (_) => const [PopupMenuItem(value: 'blocked', child: Text('Blocked channels'))],
           ),
           if (!widget.joinedOnly) const ProfileButton(),
         ],
       ),
       body: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+          child: TextField(
+            key: const Key('channel-search'),
+            onChanged: (v) => setState(() => _query = v),
+            textInputAction: TextInputAction.search,
+            decoration: InputDecoration(
+              hintText: widget.joinedOnly || _tab == 1 ? 'Search joined channels' : 'Search channels by name',
+              prefixIcon: const Icon(Icons.search_rounded),
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+            ),
+          ),
+        ),
         if (!widget.joinedOnly)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
             child: PillTabs(labels: const ['Discover', 'Joined'], index: _tab, onChanged: (i) => setState(() => _tab = i)),
           ),
+        if (_tab == 0)
+          SizedBox(height: 50, child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+            children: [
+              for (final e in fvChannelSorts.entries)
+                Padding(padding: const EdgeInsets.only(right: 8),
+                    child: TabPill(label: e.value, selected: _sort == e.key, onSelected: () => _pickSort(e.key))),
+            ],
+          )),
         Expanded(child: RefreshIndicator(onRefresh: _load, child: body)),
       ]),
     );
-  }
-}
-
-/// Search the loaded channels by name (only joined ones from the Joined tab).
-class ChannelSearch extends SearchDelegate<Json?> {
-  ChannelSearch({required List<Json> rows, required Set<String> joined, this.onlyJoined = false})
-      : _rows = onlyJoined ? rows.where((r) => joined.contains(r['id'])).toList() : rows,
-        super(searchFieldLabel: onlyJoined ? 'Search joined channels' : 'Search channels');
-  final bool onlyJoined;
-  final List<Json> _rows;
-
-  @override
-  List<Widget> buildActions(BuildContext context) =>
-      [if (query.isNotEmpty) IconButton(tooltip: 'Clear', icon: const Icon(Icons.clear), onPressed: () => query = '')];
-  @override
-  Widget buildLeading(BuildContext context) => BackButton(onPressed: () => close(context, null));
-  @override
-  Widget buildResults(BuildContext context) => _results(context);
-  @override
-  Widget buildSuggestions(BuildContext context) => _results(context);
-
-  Widget _results(BuildContext context) {
-    final term = query.trim().toLowerCase();
-    final matches = _rows.where((r) => (r['name'] as String? ?? '').toLowerCase().contains(term)).toList();
-    if (matches.isEmpty) {
-      return EmptyState(icon: Icons.search_off, title: onlyJoined && _rows.isEmpty ? 'Join a channel to find it here' : 'No matching channels');
-    }
-    return ListView.builder(itemCount: matches.length, itemBuilder: (_, i) {
-      final r = matches[i];
-      return ListTile(
-        leading: ClipOval(child: ChannelIcon(keyName: r['icon_url'] as String?, size: 40)),
-        title: Text(r['name'] as String? ?? '', maxLines: 1, overflow: TextOverflow.ellipsis),
-        onTap: () => close(context, r),
-      );
-    });
   }
 }
 
@@ -236,7 +223,7 @@ class _BlockedChannelsSheetState extends State<BlockedChannelsSheet> {
                     for (final r in rows)
                       ListTile(
                         contentPadding: EdgeInsets.zero,
-                        leading: ClipOval(child: ChannelIcon(keyName: r['icon_url'] as String?, size: 40)),
+                        leading: ChannelAvatar(keyName: r['icon_url'] as String?, name: r['name'] as String? ?? '', size: 40),
                         title: Text(r['name'] as String? ?? '', maxLines: 1, overflow: TextOverflow.ellipsis),
                         trailing: OutlinedButton(onPressed: () => _unblock(r['id'] as String), child: const Text('Unblock')),
                       ),
@@ -252,24 +239,55 @@ class _BlockedChannelsSheetState extends State<BlockedChannelsSheet> {
 }
 
 class ChannelIcon extends StatelessWidget {
-  const ChannelIcon({super.key, required this.keyName, this.size = 48});
+  const ChannelIcon({super.key, required this.keyName, this.size = 48, this.name});
   /// A Flixvault image URL (https) or a key in the `channel-icons` bucket.
   final String? keyName;
   final double size;
+
+  /// Shown as a first letter on the brand gradient when there is no picture.
+  final String? name;
   @override
   Widget build(BuildContext context) {
     final direct = fvImage(keyName);
+    final letter = (name ?? '').trim();
+    final Widget fallback = letter.isEmpty
+        ? const Icon(Icons.tag, color: C.muted)
+        : DecoratedBox(
+            decoration: const BoxDecoration(gradient: C.gradient),
+            child: Center(child: Text(letter.characters.first.toUpperCase(), textScaler: TextScaler.noScaling,
+                style: TextStyle(fontSize: size * .4, fontWeight: FontWeight.w700, color: Colors.white))),
+          );
     return ClipRRect(
       borderRadius: BorderRadius.circular(size / 4),
       child: SizedBox(width: size, height: size, child: Container(
         color: C.surface2,
-        child: keyName == null ? const Icon(Icons.tag, color: C.muted)
-            : direct != null ? Image.network(direct, fit: BoxFit.cover, errorBuilder: (_, _, _) => const Icon(Icons.tag, color: C.muted))
+        child: keyName == null ? fallback
+            : direct != null ? Image.network(direct, fit: BoxFit.cover, errorBuilder: (_, _, _) => fallback)
             : FutureBuilder<String?>(
                 future: AppScope.read(context).api.signedUrl('channel-icons', keyName),
-                builder: (_, s) => s.data == null ? const SizedBox() : Image.network(s.data!, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox()),
+                builder: (_, s) => s.data == null ? fallback : Image.network(s.data!, fit: BoxFit.cover, errorBuilder: (_, _, _) => fallback),
               ),
       )),
+    );
+  }
+}
+
+/// Round channel picture (first letter on the brand gradient when there is none); [ring] adds a thin
+/// brand-blue ring, as on the channel page and post headers.
+class ChannelAvatar extends StatelessWidget {
+  const ChannelAvatar({super.key, required this.keyName, required this.name, this.size = 48, this.ring = false});
+  final String? keyName;
+  final String name;
+  final double size;
+  final bool ring;
+  @override
+  Widget build(BuildContext context) {
+    final pic = ClipOval(child: ChannelIcon(keyName: keyName, size: size, name: name.isEmpty ? '?' : name));
+    if (!ring) return pic;
+    return Container(
+      padding: const EdgeInsets.all(2),
+      decoration: const BoxDecoration(gradient: C.gradient, shape: BoxShape.circle),
+      child: Container(padding: const EdgeInsets.all(1.5), decoration: const BoxDecoration(color: C.surface, shape: BoxShape.circle), child: pic),
     );
   }
 }
@@ -321,9 +339,12 @@ class _ChannelTileState extends State<ChannelTile> {
   Widget build(BuildContext context) {
     final channel = widget.channel;
     final category = channel['category'] as String?;
-    return Card(
+    final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(10));
+    return Material(
+      color: C.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: C.border)),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
         onTap: () async {
           await Navigator.push(context, MaterialPageRoute(builder: (_) => ChannelPage(channelId: channel['id'] as String, name: channel['name'] as String?)));
           widget.onChanged?.call();
@@ -331,22 +352,27 @@ class _ChannelTileState extends State<ChannelTile> {
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Row(children: [
-            ClipOval(child: ChannelIcon(keyName: channel['icon_url'] as String?, size: 48)),
+            ChannelAvatar(keyName: channel['icon_url'] as String?, name: channel['name'] as String? ?? '', size: 52),
             const SizedBox(width: 12),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(channel['name'] as String? ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-              const SizedBox(height: 2),
+                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15, color: C.text)),
+              const SizedBox(height: 3),
               Text('${compactCount(channel['members_count'] as num? ?? 0)} members${category == null || category.isEmpty ? '' : ' · $category'}',
-                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: C.muted)),
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: C.muted)),
             ])),
             if (_joined != null) ...[
               const SizedBox(width: 8),
               _joined!
                   ? OutlinedButton(onPressed: _busy ? null : _toggle,
-                      style: OutlinedButton.styleFrom(minimumSize: const Size(80, 40)), child: const Text('Joined'))
+                      style: OutlinedButton.styleFrom(minimumSize: const Size(80, 38), shape: shape, foregroundColor: C.muted,
+                          padding: const EdgeInsets.symmetric(horizontal: 14), tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          textStyle: const TextStyle(fontFamily: 'Roboto', fontSize: 13, fontWeight: FontWeight.w600)),
+                      child: const Text('Joined'))
                   : FilledButton(onPressed: _busy ? null : _toggle,
-                      style: FilledButton.styleFrom(minimumSize: const Size(80, 40), backgroundColor: C.primarySoft, foregroundColor: C.primary),
+                      style: FilledButton.styleFrom(minimumSize: const Size(72, 38), shape: shape,
+                          padding: const EdgeInsets.symmetric(horizontal: 16), tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          textStyle: const TextStyle(fontFamily: 'Roboto', fontSize: 13, fontWeight: FontWeight.w700)),
                       child: const Text('Join')),
             ],
           ]),
@@ -432,68 +458,167 @@ class _ChannelPageState extends State<ChannelPage> {
     final ch = _ch;
     final posts = _folder == null ? _posts : _posts.where((p) => p['folder_id'] == _folder).toList();
     final queue = [for (final x in posts) x['id'] as String];
+    final name = ch?['name'] as String? ?? widget.name ?? '';
+    final about = (ch?['description'] as String?)?.trim() ?? '';
     return Scaffold(
-      appBar: AppBar(title: Text(ch?['name'] as String? ?? widget.name ?? '', maxLines: 1, overflow: TextOverflow.ellipsis), actions: [
-        if (app.status.plansVisible && Config.sellsPlans)
-          IconButton(tooltip: 'Premium', icon: const Icon(Icons.workspace_premium, color: C.gold),
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PremiumScreen()))),
-        if (ch != null)
-          PopupMenuButton<String>(
-            tooltip: 'More',
-            onSelected: (v) => v == 'report'
-                ? reportContent(context, channelId: widget.channelId, what: ch['name'] as String? ?? 'channel')
-                : _block(),
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'report', child: Text('Report channel')),
-              PopupMenuItem(value: 'block', child: Text('Block channel')),
-            ],
-          ),
-      ]),
+      appBar: AppBar(
+        titleSpacing: 0,
+        toolbarHeight: 68,
+        title: ch == null
+            ? Text(name, maxLines: 1, overflow: TextOverflow.ellipsis)
+            : Row(children: [
+                ChannelAvatar(keyName: ch['icon_url'] as String?, name: name, size: 42, ring: true),
+                const SizedBox(width: 12),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: C.text, letterSpacing: -.3)),
+                  const SizedBox(height: 1),
+                  Text('${compactCount(ch['members_count'] as num? ?? 0)} members', maxLines: 1,
+                      style: const TextStyle(fontSize: 13, color: C.muted, fontWeight: FontWeight.w400)),
+                ])),
+              ]),
+        actions: [
+          if (app.status.plansVisible && Config.sellsPlans)
+            IconButton(tooltip: 'Premium', icon: const Icon(Icons.workspace_premium_rounded, color: C.gold),
+                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PremiumScreen()))),
+          if (ch != null)
+            PopupMenuButton<String>(
+              tooltip: 'More',
+              onSelected: (v) => switch (v) {
+                'report' => reportContent(context, channelId: widget.channelId, what: ch['name'] as String? ?? 'channel'),
+                'leave' => _toggle(),
+                _ => _block(),
+              },
+              itemBuilder: (_) => [
+                if (_member) const PopupMenuItem(value: 'leave', child: Text('Leave channel')),
+                const PopupMenuItem(value: 'report', child: Text('Report channel')),
+                const PopupMenuItem(value: 'block', child: Text('Block channel')),
+              ],
+            ),
+        ],
+      ),
       body: _loading
           ? const SkeletonList(count: 4)
           : ch == null
-              ? const EmptyState(icon: Icons.lock_outline, title: 'Channel not available', message: 'It may have been removed.')
-              : RefreshIndicator(
-                  onRefresh: _load,
-                  child: NotificationListener<ScrollNotification>(
-                    onNotification: (n) {
-                      if (n.metrics.pixels > n.metrics.maxScrollExtent - 400) _loadMore();
-                      return false;
-                    },
-                    child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.all(16), children: [
-                      Row(children: [
-                        ChannelIcon(keyName: ch['icon_url'] as String?, size: 64),
-                        const SizedBox(width: 12),
-                        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(ch['name'] as String? ?? '', style: Theme.of(context).textTheme.titleLarge),
-                          Text('${compactCount(ch['members_count'] as num? ?? 0)} members', style: const TextStyle(color: C.muted)),
-                        ])),
-                      ]),
-                      if ((ch['description'] as String?)?.isNotEmpty == true)
-                        Padding(padding: const EdgeInsets.only(top: 12), child: Text(ch['description'] as String)),
-                      const SizedBox(height: 12),
-                      _member
-                          ? OutlinedButton(onPressed: _busy ? null : _toggle, child: const Text('Leave channel'))
-                          : GradientButton(label: 'Join channel', onPressed: _busy ? null : _toggle),
-                      if (_folders.isNotEmpty) ...[
-                        const SizedBox(height: 12),
-                        SizedBox(height: 40, child: ListView(scrollDirection: Axis.horizontal, children: [
-                          for (final f in [null, ..._folders])
-                            Padding(padding: const EdgeInsets.only(right: 8), child: ChoiceChip(
-                              label: Text(f == null ? 'All' : f['name'] as String? ?? ''),
-                              selected: _folder == f?['id'],
-                              showCheckmark: false,
-                              onSelected: (_) => setState(() => _folder = f?['id'] as String?),
-                            )),
-                        ])),
+              ? const EmptyState(icon: Icons.lock_outline_rounded, title: 'Channel not available', message: 'It may have been removed.')
+              : Column(children: [
+                  if (_folders.isNotEmpty)
+                    SizedBox(height: 52, child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+                      children: [
+                        for (final f in [null, ..._folders])
+                          Padding(padding: const EdgeInsets.only(right: 8), child: TabPill(
+                            label: f == null ? 'All' : f['name'] as String? ?? '',
+                            selected: _folder == f?['id'],
+                            onSelected: () => setState(() => _folder = f?['id'] as String?),
+                          )),
                       ],
-                      const SizedBox(height: 16),
-                      if (posts.isEmpty) const Text('No videos yet.', style: TextStyle(color: C.muted)),
-                      for (final p in posts) Padding(padding: const EdgeInsets.only(bottom: 12), child: PostCard(post: {...p, 'channels': null}, queue: queue)),
-                      if (_more) const Skeleton(height: 120),
-                    ]),
-                  ),
-                ),
+                    )),
+                  Expanded(child: RefreshIndicator(
+                    onRefresh: _load,
+                    child: NotificationListener<ScrollNotification>(
+                      onNotification: (n) {
+                        if (n.metrics.pixels > n.metrics.maxScrollExtent - 400) _loadMore();
+                        return false;
+                      },
+                      child: ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                        children: [
+                          if (about.isNotEmpty)
+                            Container(
+                              margin: const EdgeInsets.only(bottom: 14),
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(color: C.primarySoft, borderRadius: BorderRadius.circular(16)),
+                              child: ExpandableCaption(text: about, style: const TextStyle(fontSize: 14, height: 1.45, color: C.text)),
+                            ),
+                          if (posts.isEmpty)
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 40),
+                              child: Column(children: [
+                                Icon(Icons.video_library_outlined, size: 40, color: C.primary),
+                                SizedBox(height: 10),
+                                Text('No videos yet.', textAlign: TextAlign.center, style: TextStyle(color: C.muted)),
+                              ]),
+                            ),
+                          for (final p in posts) PostBubble(post: p, queue: queue),
+                          if (_more) const Skeleton(height: 220, radius: 20),
+                        ],
+                      ),
+                    ),
+                  )),
+                  if (!_member)
+                    DecoratedBox(
+                      decoration: const BoxDecoration(color: C.surface, border: Border(top: BorderSide(color: C.border))),
+                      child: SafeArea(top: false, child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                        child: SizedBox(width: double.infinity, child: FilledButton.icon(
+                          key: const Key('join-channel'),
+                          style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
+                          onPressed: _busy ? null : _toggle,
+                          icon: const Icon(Icons.add_rounded),
+                          label: const Text('Join channel'),
+                        )),
+                      )),
+                    ),
+                ]),
+    );
+  }
+}
+
+/// One video on a channel page: a card with the title, the 16:9 picture (play button, Premium badge, length
+/// or part count) and the description. Tapping opens the post.
+class PostBubble extends StatelessWidget {
+  const PostBubble({super.key, required this.post, this.queue = const []});
+  final Json post;
+  final List<String> queue;
+  @override
+  Widget build(BuildContext context) {
+    final c = postCover(post);
+    final channel = post['channels'] as Map?;
+    final caption = (post['description'] as String?)?.trim() ?? '';
+    void open() => Navigator.push(context, MaterialPageRoute(builder: (_) => PostScreen(postId: post['id'] as String, queue: queue)));
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Material(
+        color: C.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: const BorderSide(color: C.border)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: open,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+              child: Row(children: [
+                ChannelAvatar(keyName: channel?['icon_url'] as String?, name: channel?['name'] as String? ?? '', size: 35, ring: true),
+                const SizedBox(width: 10),
+                Expanded(child: Text(post['title'] as String? ?? '', maxLines: 2, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5, color: C.text, height: 1.3))),
+              ]),
+            ),
+            DecoratedBox(
+              decoration: const BoxDecoration(border: Border.symmetric(horizontal: BorderSide(color: C.border))),
+              child: AspectRatio(aspectRatio: 16 / 9, child: Stack(fit: StackFit.expand, children: [
+                MediaThumb(keyName: c.thumb),
+                const DecoratedBox(decoration: BoxDecoration(gradient: thumbScrim)),
+                const Center(child: PlayOverlay(size: 56)),
+                if (c.premium) const Positioned(top: 10, left: 10, child: PremiumBadge()),
+                if (c.parts > 1)
+                  Positioned(bottom: 8, right: 8, child: ThumbPill('+${c.parts - 1} more', icon: Icons.collections_outlined))
+                else if ((c.seconds ?? 0) > 0)
+                  Positioned(bottom: 8, right: 8, child: ThumbPill(clock(Duration(seconds: c.seconds!)))),
+              ])),
+            ),
+            if (caption.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+                child: ExpandableCaption(text: caption, style: const TextStyle(fontSize: 13.5, color: C.muted, height: 1.45)),
+              ),
+            const SizedBox(height: 12),
+          ]),
+        ),
+      ),
     );
   }
 }

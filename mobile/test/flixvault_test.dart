@@ -128,6 +128,12 @@ void main() {
       {'id': 'c2', 'name': 'Flix Shorts', 'members_count': 30, 'category': null},
     ])..blocked.add('c9');
     await pumpApp(t, api, const ChannelsScreen());
+    expect(find.widgetWithText(ChoiceChip, 'Top rated'), findsOneWidget, reason: 'sort pills on Discover');
+    await t.enterText(find.byKey(const Key('channel-search')), 'shorts');
+    await t.pump();
+    expect(find.text('Flix Movies'), findsNothing, reason: 'search filters the loaded channels by name');
+    await t.enterText(find.byKey(const Key('channel-search')), '');
+    await t.pump();
     await t.tap(find.widgetWithText(FilledButton, 'Join').first);
     await t.pumpAndSettle();
     expect(api.followed, {'c1'});
@@ -137,7 +143,6 @@ void main() {
     expect(find.text('Flix Shorts'), findsNothing);
     await t.tap(find.byTooltip('More'));
     await t.pumpAndSettle();
-    expect(find.text('Top rated'), findsOneWidget);
     await t.tap(find.text('Blocked channels'));
     await t.pumpAndSettle();
     expect(find.text('Blocked c9'), findsOneWidget);

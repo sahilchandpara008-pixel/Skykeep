@@ -9,9 +9,9 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../services/play_queue.dart';
 import '../widgets/pro_player.dart';
+import '../widgets/media.dart';
 import '../widgets/report.dart';
-import 'channels.dart' show ChannelIcon, ChannelPage, confirmBlock;
-import 'explore.dart';
+import 'channels.dart' show ChannelAvatar, ChannelPage, confirmBlock;
 import 'login_sheet.dart';
 import 'premium.dart';
 
@@ -49,6 +49,16 @@ class _PostScreenState extends State<PostScreen> {
   int _part = 0;
   bool _partPicked = false;
 
+  // More to watch, past the first screenful: popular videos fetched but not shown yet, and the next page.
+  final _pool = <Json>[];
+  int _popularOffset = 0;
+  bool _popularDone = true, _moreBusy = false;
+
+  /// How many more posters each "load more" adds (two rows on a phone).
+  static const _moreStep = 6;
+
+  bool get _hasMore => _pool.isNotEmpty || !_popularDone;
+
   @override
   void initState() {
     super.initState();
@@ -72,13 +82,39 @@ class _PostScreenState extends State<PostScreen> {
       final same = channelId == null
           ? const <Json>[]
           : ((await api.fvChannelPage(channelId))?.posts ?? const <Json>[]).where((x) => x['id'] != widget.postId).take(6).toList();
-      final other = (await api.fvExplore(tab: 'popular'))
-          .where((x) => x['channel_id'] != channelId && x['id'] != widget.postId)
-          .take(6)
-          .toList();
-      if (mounted) setState(() => _more = [...same, ...other]);
+      final page = await api.fvExplore(tab: 'popular');
+      final other = page.where((x) => x['channel_id'] != channelId && x['id'] != widget.postId).toList();
+      _popularOffset = page.length;
+      _popularDone = page.length < fvPageSize;
+      _pool..clear()..addAll(other.skip(6));
+      if (mounted) setState(() => _more = [...same, ...other.take(6)]);
     } catch (_) {
       /* suggestions never block playback */
+    }
+  }
+
+  /// Scrolled near the end of More to watch: show the next posters (the rest of the popular page first,
+  /// then the next page of the same list Explore's Popular tab uses).
+  Future<void> _loadMore() async {
+    final p = _post;
+    if (_moreBusy || !_hasMore || p == null || _more.isEmpty) return;
+    _moreBusy = true;
+    try {
+      if (_pool.length < _moreStep && !_popularDone) {
+        final page = await AppScope.read(context).api.fvExplore(tab: 'popular', offset: _popularOffset);
+        _popularOffset += page.length;
+        _popularDone = page.length < fvPageSize;
+        final seen = {widget.postId, for (final x in _more) x['id'], for (final x in _pool) x['id']};
+        _pool.addAll(page.where((x) => x['channel_id'] != p['channel_id'] && !seen.contains(x['id'])));
+      }
+      if (!mounted) return;
+      final next = _pool.take(_moreStep).toList();
+      _pool.removeRange(0, next.length);
+      setState(() => _more = [..._more, ...next]);
+    } catch (_) {
+      if (mounted) setState(() { _pool.clear(); _popularDone = true; });
+    } finally {
+      _moreBusy = false;
     }
   }
 
@@ -128,6 +164,11 @@ class _PostScreenState extends State<PostScreen> {
     }
   }
 
+  void _openChannel(String channelId, Map? ch) => Navigator.push(
+    context,
+    MaterialPageRoute(builder: (_) => ChannelPage(channelId: channelId, name: ch?['name'] as String?)),
+  );
+
   @override
   Widget build(BuildContext context) {
     final p = _post;
@@ -138,13 +179,7 @@ class _PostScreenState extends State<PostScreen> {
     final channelId = p?['channel_id'] as String?;
     return Scaffold(
       appBar: AppBar(
-        title: Text(p?['title'] as String? ?? ''),
         actions: [
-          IconButton(
-            tooltip: 'Share',
-            icon: const Icon(Icons.share),
-            onPressed: p == null ? null : () => SharePlus.instance.share(ShareParams(text: shareText(p))),
-          ),
           PopupMenuButton<String>(
             tooltip: 'More',
             enabled: p != null,
@@ -159,62 +194,133 @@ class _PostScreenState extends State<PostScreen> {
       body: _loading
           ? const SkeletonList(count: 3)
           : p == null
-          ? const EmptyState(icon: Icons.lock_outline, title: 'This video is not available')
-          : ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                if (item != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: MediaItem(
-                      autoPlay: widget.autoPlay || _partPicked,
-                      key: ValueKey(item['id']),
-                      item: item,
-                      title: p['title'] as String?,
-                      onNext: _finding ? null : () => _go(1),
-                      onPrevious: _finding ? null : () => _go(-1),
-                    ),
-                  )
-                else
-                  const EmptyState(icon: Icons.hourglass_empty, title: 'No video yet'),
-                Text(p['title'] as String? ?? '', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-                if (item != null) Padding(padding: const EdgeInsets.only(top: 6), child: PostInfoLine(item: item)),
-                if (items.length > 1)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 14),
-                    child: PartsStrip(
-                      items: items,
-                      selected: _part,
-                      onSelect: (i) => setState(() { _part = i; _partPicked = true; }),
-                    ),
-                  ),
-                if ((p['description'] as String?)?.trim().isNotEmpty == true)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(p['description'] as String, style: const TextStyle(color: C.muted)),
-                  ),
-                if (ch != null && channelId != null) ...[
-                  const SizedBox(height: 12),
-                  Card(
-                    child: ListTile(
-                      leading: ClipOval(child: ChannelIcon(keyName: ch['icon_url'] as String?, size: 38)),
-                      title: Text(ch['name'] as String? ?? '', maxLines: 1, overflow: TextOverflow.ellipsis),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => ChannelPage(channelId: channelId, name: ch['name'] as String?),
+          ? const EmptyState(icon: Icons.lock_outline_rounded, title: 'This video is not available', message: 'It may have been removed.')
+          : NotificationListener<ScrollNotification>(
+              onNotification: (n) {
+                if (n.metrics.axis == Axis.vertical && n.metrics.pixels > n.metrics.maxScrollExtent - 400) _loadMore();
+                return false;
+              },
+              child: LayoutBuilder(builder: (context, box) => CustomScrollView(slivers: [
+                SliverToBoxAdapter(
+                  child: item != null
+                      ? MediaItem(
+                          autoPlay: widget.autoPlay || _partPicked,
+                          key: ValueKey(item['id']),
+                          item: item,
+                          title: p['title'] as String?,
+                          bleed: true,
+                          onNext: _finding ? null : () => _go(1),
+                          onPrevious: _finding ? null : () => _go(-1),
+                        )
+                      : const AspectRatio(aspectRatio: 16 / 9, child: ColoredBox(color: C.surface2, child: Center(child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.hourglass_empty_rounded, color: C.muted, size: 36),
+                            SizedBox(height: 8),
+                            Text('No video yet', style: TextStyle(color: C.muted, fontWeight: FontWeight.w600)),
+                          ],
+                        )))),
+                ),
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                  sliver: SliverList.list(children: [
+                    Text(p['title'] as String? ?? '',
+                        style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: C.text, letterSpacing: -.4, height: 1.2)),
+                    if (item != null) Padding(padding: const EdgeInsets.only(top: 8), child: PostInfoLine(item: item)),
+                    if (items.length > 1)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 18),
+                        child: PartsStrip(
+                          items: items,
+                          selected: _part,
+                          onSelect: (i) => setState(() { _part = i; _partPicked = true; }),
                         ),
                       ),
-                    ),
-                  ),
+                    if ((p['description'] as String?)?.trim().isNotEmpty == true)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 16),
+                        child: ExpandableCaption(
+                          text: p['description'] as String,
+                          style: const TextStyle(fontSize: 14.5, height: 1.45, color: C.text),
+                        ),
+                      ),
+                    if (ch != null && channelId != null) ...[
+                      const SizedBox(height: 16),
+                      _Uploader(channel: ch, onTap: () => _openChannel(channelId, ch)),
+                    ],
+                    const SizedBox(height: 6),
+                    Row(children: [
+                      if (ch != null && channelId != null)
+                        _ActionIcon(icon: Icons.video_library_outlined, label: 'Channel', onTap: () => _openChannel(channelId, ch)),
+                      _ActionIcon(
+                        icon: Icons.share_outlined,
+                        label: 'Share',
+                        onTap: () => SharePlus.instance.share(ShareParams(text: shareText(p))),
+                      ),
+                    ]),
+                  ]),
+                ),
+                if (_more.isNotEmpty) ...[
+                  const SliverToBoxAdapter(child: SectionTitle('More to watch', subtitle: 'More from this channel, then popular videos')),
+                  PosterSliverGrid(posts: _more, width: box.maxWidth, replace: true),
+                  if (_hasMore) PosterSkeletonRow(width: box.maxWidth),
                 ],
-                const SizedBox(height: 16),
-                if (_more.isNotEmpty) _MoreToWatch(posts: _more),
-              ],
+                const SliverToBoxAdapter(child: SizedBox(height: 28)),
+              ])),
             ),
     );
   }
+}
+
+/// "Uploaded by · Channel name ›" under the description.
+class _Uploader extends StatelessWidget {
+  const _Uploader({required this.channel, required this.onTap});
+  final Map channel;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(children: [
+            ChannelAvatar(keyName: channel['icon_url'] as String?, name: channel['name'] as String? ?? '', size: 40),
+            const SizedBox(width: 10),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Uploaded by', style: TextStyle(color: C.muted, fontSize: 12)),
+              Text(channel['name'] as String? ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: C.text)),
+            ])),
+            const Icon(Icons.chevron_right_rounded, color: C.muted),
+          ]),
+        ),
+      );
+}
+
+/// Icon with a small label under it (Channel · Share).
+class _ActionIcon extends StatelessWidget {
+  const _ActionIcon({required this.icon, required this.label, required this.onTap});
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: label,
+        excludeSemantics: true,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(10),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(4, 8, 22, 8),
+            child: Column(children: [
+              Icon(icon, size: 24, color: C.text),
+              const SizedBox(height: 4),
+              Text(label, style: const TextStyle(fontSize: 12, color: C.muted)),
+            ]),
+          ),
+        ),
+      );
 }
 
 /// "Premium · 2h 19m · HD" under the title (for the selected part).
@@ -293,89 +399,17 @@ class PartsStrip extends StatelessWidget {
       ]);
 }
 
-/// "More to watch": more videos from this channel, then popular videos from other channels.
-class _MoreToWatch extends StatelessWidget {
-  const _MoreToWatch({required this.posts});
-  final List<Json> posts;
-  @override
-  Widget build(BuildContext context) {
-    final queue = [for (final p in posts) p['id'] as String];
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('More to watch', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 190,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: posts.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 12),
-              itemBuilder: (context, i) {
-                final p = posts[i];
-                final its = (p['post_items'] as List?) ?? const [];
-                final thumb = its.isEmpty ? null : (its.first as Map)['thumbnail_key'] as String?;
-                final premium = its.any((e) => (e as Map)['is_premium'] == true);
-                final channel = (p['channels'] as Map?)?['name'] as String?;
-                return SizedBox(
-                  width: 130,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(16),
-                    onTap: () => Navigator.pushReplacement(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => PostScreen(postId: p['id'] as String, queue: queue),
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(16),
-                            child: AspectRatio(
-                              aspectRatio: .72,
-                              child: MediaThumb(keyName: thumb, premium: premium),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          p['title'] as String? ?? '',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13, height: 1.15),
-                        ),
-                        if (channel != null && channel.isNotEmpty)
-                          Text(
-                            channel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: C.muted, fontSize: 11),
-                          ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// One media item of a Flixvault post. Images show directly; videos play through the flixvault-feed link
 /// (full for Premium, the preview otherwise).
 class MediaItem extends StatefulWidget {
-  const MediaItem({super.key, required this.item, this.title, this.onNext, this.onPrevious, this.autoPlay = false});
+  const MediaItem({super.key, required this.item, this.title, this.onNext, this.onPrevious, this.autoPlay = false, this.bleed = false});
   final Json item;
   final String? title;
   final VoidCallback? onNext, onPrevious;
   final bool autoPlay;
+
+  /// Edge to edge at the top of the post page (no rounded corners).
+  final bool bleed;
   @override
   State<MediaItem> createState() => _MediaItemState();
 }
@@ -416,9 +450,10 @@ class _MediaItemState extends State<MediaItem> {
     final s = app.status;
     final plans = s.plansVisible && Config.sellsPlans;
     final thumb = widget.item['thumbnail_key'] as String?;
+    final radius = widget.bleed ? 0.0 : 12.0;
     if ((widget.item['mime'] as String? ?? '').startsWith('image/') || widget.item['kind'] == 'image') {
       return ClipRRect(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(radius),
         child: AspectRatio(
           aspectRatio: 16 / 9,
           child: MediaThumb(keyName: thumb),
@@ -435,7 +470,8 @@ class _MediaItemState extends State<MediaItem> {
     if (access == PlaybackAccess.login) {
       return _Gate(
         thumb: thumb,
-        icon: Icons.login,
+        radius: radius,
+        icon: Icons.login_rounded,
         title: 'Log in to watch',
         action: FilledButton(
           onPressed: () => requireMember(context, reason: 'Log in to watch videos'),
@@ -446,10 +482,16 @@ class _MediaItemState extends State<MediaItem> {
     if (access == PlaybackAccess.subscribe || _locked) {
       return _Gate(
         thumb: thumb,
-        icon: Icons.lock,
-        iconColor: C.gold,
+        radius: radius,
+        icon: Icons.lock_rounded,
+        gold: true,
         title: 'For Premium members',
-        action: plans ? TextButton(onPressed: _openPlans, child: const Text('Get Premium')) : null,
+        action: plans ? FilledButton.icon(
+          style: FilledButton.styleFrom(backgroundColor: C.gold, foregroundColor: C.navy),
+          onPressed: _openPlans,
+          icon: const Icon(Icons.workspace_premium_rounded, size: 20),
+          label: const Text('Get Premium'),
+        ) : null,
       );
     }
     _preview ??= access == PlaybackAccess.preview;
@@ -464,23 +506,21 @@ class _MediaItemState extends State<MediaItem> {
             label: 'Play video',
             child: InkWell(
               key: const Key('play-video'),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(radius),
               onTap: () => setState(() => _play = true),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(radius),
                 child: AspectRatio(
                   aspectRatio: 16 / 9,
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      MediaThumb(keyName: thumb, premium: _premium, seconds: seconds),
-                      Center(
-                        child: Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(color: C.navy.withValues(alpha: .6), shape: BoxShape.circle),
-                          child: const Icon(Icons.play_arrow_rounded, size: 44, color: Colors.white),
-                        ),
-                      ),
+                      MediaThumb(keyName: thumb),
+                      const IgnorePointer(child: DecoratedBox(decoration: BoxDecoration(gradient: thumbScrim))),
+                      if (_premium) const Positioned(top: 10, left: 10, child: PremiumBadge()),
+                      if (seconds != null && seconds > 0)
+                        Positioned(right: 10, bottom: 10, child: ThumbPill(clock(Duration(seconds: seconds)))),
+                      const Center(child: PlayOverlay(size: 66, filled: true)),
                     ],
                   ),
                 ),
@@ -499,14 +539,25 @@ class _MediaItemState extends State<MediaItem> {
             onNext: widget.onNext,
             onPrevious: widget.onPrevious,
             onUpgrade: plans ? _openPlans : null,
+            radius: radius,
           ),
         if (_preview!)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              plans ? 'Preview · Get Premium to watch the full video' : 'Preview · Full video for Premium members',
-              style: const TextStyle(color: C.goldText, fontWeight: FontWeight.w600),
+          Container(
+            margin: EdgeInsets.fromLTRB(widget.bleed ? 16 : 0, 10, widget.bleed ? 16 : 0, 0),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            decoration: BoxDecoration(
+              color: C.gold.withValues(alpha: .16),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: C.gold.withValues(alpha: .5)),
             ),
+            child: Row(children: [
+              const Icon(Icons.workspace_premium_rounded, color: C.goldText, size: 18),
+              const SizedBox(width: 8),
+              Expanded(child: Text(
+                plans ? 'Preview · Get Premium to watch the full video' : 'Preview · Full video for Premium members',
+                style: const TextStyle(color: C.goldText, fontWeight: FontWeight.w600),
+              )),
+            ]),
           ),
       ],
     );
@@ -514,15 +565,16 @@ class _MediaItemState extends State<MediaItem> {
 }
 
 class _Gate extends StatelessWidget {
-  const _Gate({required this.thumb, required this.icon, required this.title, this.action, this.iconColor = Colors.white});
+  const _Gate({required this.thumb, required this.icon, required this.title, this.action, this.gold = false, this.radius = 12});
   final String? thumb;
   final IconData icon;
-  final Color iconColor;
+  final bool gold;
   final String title;
   final Widget? action;
+  final double radius;
   @override
   Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(12),
+    borderRadius: BorderRadius.circular(radius),
     child: AspectRatio(
       aspectRatio: 16 / 9,
       child: Stack(
@@ -534,22 +586,19 @@ class _Gate extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(icon, color: iconColor, size: 34),
-                const SizedBox(height: 8),
-                Text(
-                  title,
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
-                ),
-                if (action != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Theme(
-                      data: Theme.of(context).copyWith(
-                        textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: C.gold)),
-                      ),
-                      child: action!,
-                    ),
+                Container(
+                  width: 58,
+                  height: 58,
+                  decoration: BoxDecoration(
+                    color: const Color(0x66000000),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: (gold ? C.gold : Colors.white).withValues(alpha: .6), width: 1.5),
                   ),
+                  child: Icon(icon, color: gold ? C.gold : Colors.white, size: 28),
+                ),
+                const SizedBox(height: 10),
+                Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15)),
+                if (action != null) Padding(padding: const EdgeInsets.only(top: 10), child: action!),
               ],
             ),
           ),

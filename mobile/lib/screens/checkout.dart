@@ -514,7 +514,7 @@ class PaymentHistoryScreen extends StatelessWidget {
         future: api.paymentHistory(),
         builder: (_, s) {
           if (s.hasError) return const EmptyState(icon: Icons.cloud_off, title: 'Could not load payments');
-          if (!s.hasData) return const SkeletonList(count: 4);
+          if (!s.hasData) return const SkeletonList(count: 4, tiles: true);
           if (s.data!.isEmpty) return const EmptyState(icon: Icons.receipt_long, title: 'No payments yet');
           return ListView.separated(
             padding: const EdgeInsets.all(16),

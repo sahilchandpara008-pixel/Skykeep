@@ -151,7 +151,6 @@ class Api {
   Future<Json> planOffers() async => Json.from(await db.rpc('plan_offers') as Map);
   Future<List<Json>> activePlans() async =>
       List<Json>.from(await db.from('plans').select('id,name,price_inr,duration_days,duration_hours,perks,badge').eq('active', true).order('position'));
-  Future<String> requestFullAccess() async => (await db.rpc('request_full_access')).toString();
 
   /// Realtime: app_mode / plan_catalog changes → callback.
   RealtimeChannel subscribeMode(void Function() onChange) => db
