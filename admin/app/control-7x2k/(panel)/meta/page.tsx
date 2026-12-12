@@ -76,7 +76,7 @@ async function flush() {
   });
 }
 
-type Ev = { event_name: string; status: string; created_at: string; sent_at: string | null; last_error: string | null };
+type Ev = { event_name: string; status: string; created_at: string; sent_at: string | null; last_error: string | null; value_inr?: number | null };
 const LABEL: Record<string, string> = {
   PageView: 'Opened the website', Lead: 'Tapped Download on the website, or first app open', MobileAppInstall: 'First open of the app',
   CompleteRegistration: 'Created an account', InitiateCheckout: 'Started a payment', Purchase: 'Bank-verified paid plan (INR)',
@@ -91,13 +91,15 @@ export default async function Meta() {
   const [{ data: m }, { data: masked }, { data: q }] = await Promise.all([
     sb.from('meta_settings').select('*').single(),
     sb.rpc('meta_token_masked'),
-    sb.from('meta_events').select('event_name,status,created_at,sent_at,last_error').gte('created_at', since).order('created_at', { ascending: false }).limit(5000),
+    sb.from('meta_events').select('event_name,status,created_at,sent_at,last_error,value_inr').gte('created_at', since).order('created_at', { ascending: false }).limit(5000),
   ]);
   const events = (q ?? []) as Ev[];
   const by = (s: string) => events.filter((e) => e.status === s).length;
   const names = [...new Set(events.map((e) => e.event_name))].sort();
   const lastSent = events.find((e) => e.sent_at)?.sent_at;
   const problems = events.filter((e) => e.last_error).slice(0, 10);
+  const recent = events.slice(0, 20);
+  const answer = (e: Ev) => e.last_error ?? (e.status === 'sent' ? 'Received' : e.status === 'queued' ? 'Waiting to send' : e.status === 'skipped' ? 'Not sent' : '—');
   const healthy = m?.enabled && m?.last_success_at && !m?.last_error;
   const hasAppId = !!m && 'app_id' in m;
   const hasDownload = !!m && 'page_title' in m;
@@ -247,6 +249,27 @@ export default async function Meta() {
           </Table>
         </section>
       )}
+
+      <section className="mt-8">
+        <SectionTitle className="mb-3" description={`${count(by('sent'))} received · ${count(by('failed'))} failed (last 30 days)`}>Recent events</SectionTitle>
+        {!recent.length ? <Empty icon="◎" title="No events yet">They appear here once tracking is on and people use the app.</Empty> : (
+          <Table className="min-w-[640px]" cards={recent.map((e, i) => (
+            <RowCard key={i} title={e.event_name} sub={dateTime(e.created_at)} aside={<StatusBadge status={e.status} />}>
+              {e.value_inr != null && <p className="text-xs text-muted">Value <b className="tabular-nums text-ink">₹{count(e.value_inr)}</b></p>}
+              <p className={`break-words text-xs ${e.last_error ? 'text-red-700' : 'text-muted'}`}>{answer(e)}</p>
+            </RowCard>
+          ))}>
+            <thead><tr><th>Event</th><th className="text-right">Value</th><th>Status</th><th>Meta&apos;s answer</th><th>Time</th></tr></thead>
+            <tbody>{recent.map((e, i) => (
+              <tr key={i}><td className="font-medium text-ink">{e.event_name}</td>
+                <td className="text-right tabular-nums">{e.value_inr != null ? `₹${count(e.value_inr)}` : '—'}</td>
+                <td><StatusBadge status={e.status} /></td>
+                <td className={`max-w-sm break-words text-xs ${e.last_error ? 'text-red-700' : 'text-muted'}`}>{answer(e)}</td>
+                <td className="whitespace-nowrap text-xs text-muted">{dateTime(e.created_at)}</td></tr>
+            ))}</tbody>
+          </Table>
+        )}
+      </section>
     </>
   );
 }

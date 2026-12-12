@@ -13,10 +13,11 @@ const BASE = '/control-7x2k/channels';
 type Channel = {
   id: string; name: string; description: string | null; category: string | null; tags: string[]; icon_url: string | null;
   audience: string; status: string; review_status: string; created_by: string | null; members_count: number; hidden: boolean; created_at: string;
+  channel_folders?: { count: number }[]; posts?: { count: number }[];
 };
 type SP = { edit?: string; view?: string; q?: string; audience?: string; status?: string; by?: string; sort?: string; from?: string; to?: string };
 
-const SORTS = [['newest', 'Newest first'], ['oldest', 'Oldest first'], ['name', 'Name A–Z'], ['members', 'Most members']] as const;
+const SORTS = [['newest', 'Newest first'], ['oldest', 'Oldest first'], ['name', 'Name A–Z'], ['members', 'Most members'], ['posts', 'Most posts']] as const;
 const REQ_STATUSES = [['pending', 'Waiting'], ['approved', 'Approved'], ['rejected', 'Rejected'], ['all', 'All requests']] as const;
 
 function Icon({ src, size }: { src?: string; size: 'sm' | 'lg' }) {
@@ -40,13 +41,21 @@ export default async function Channels({ searchParams }: { searchParams: Promise
   const keep = { view: view === 'requests' ? 'requests' : undefined, q: sp.q, audience: sp.audience, status: sp.status, by: sp.by, sort: sp.sort, from, to };
   const sb = await supabaseServer();
 
-  let q = sb.from('channels').select('*').order('created_at', { ascending: false }).limit(500);
-  if (me.role === 'content') {
-    const { data: acc } = await sb.from('admin_channel_access').select('channel_id').eq('user_id', me.userId);
-    q = q.in('id', (acc ?? []).map((a) => a.channel_id));
-  }
-  const { data: all = [] } = await q;
-  const channels = (all ?? []) as Channel[];
+  // Folders and posts per channel (Flixvault's columns); the plain list if the counts cannot be read.
+  const list = async (cols: string) => {
+    let q = sb.from('channels').select(cols).order('created_at', { ascending: false }).limit(500);
+    if (me.role === 'content') {
+      const { data: acc } = await sb.from('admin_channel_access').select('channel_id').eq('user_id', me.userId);
+      q = q.in('id', (acc ?? []).map((a) => a.channel_id));
+    }
+    return q;
+  };
+  let res = await list('*, channel_folders(count), posts(count)');
+  if (res.error) res = await list('*');
+  const channels = (res.data ?? []) as unknown as Channel[];
+  const nFolders = (c: Channel) => c.channel_folders?.[0]?.count;
+  const nPosts = (c: Channel) => c.posts?.[0]?.count;
+  const hasCounts = channels.some((c) => nPosts(c) != null);
   const pendingCount = owner ? channels.filter((c) => c.review_status === 'pending').length : 0;
 
   // Filters run on the loaded list (same query as before).
@@ -64,7 +73,10 @@ export default async function Channels({ searchParams }: { searchParams: Promise
     if (sort === 'oldest') rows.reverse();
     if (sort === 'name') rows.sort((a, b) => a.name.localeCompare(b.name));
     if (sort === 'members') rows.sort((a, b) => b.members_count - a.members_count);
+    if (sort === 'posts') rows.sort((a, b) => (nPosts(b) ?? 0) - (nPosts(a) ?? 0));
   }
+  const decided = { approved: rows.filter((c) => c.review_status === 'approved').length, rejected: rows.filter((c) => c.review_status === 'rejected').length,
+    pending: rows.filter((c) => c.review_status === 'pending').length };
 
   // signed icon URLs + creator info for requests
   const icons = new Map<string, string>();
@@ -85,7 +97,7 @@ export default async function Channels({ searchParams }: { searchParams: Promise
 
   return (
     <>
-      <PageHeader title="Channels" subtitle="Channels hold posts. Users can ask for their own channel; you approve or reject it here."
+      <PageHeader title="Channels" subtitle="Channels hold folders and posts. Users can ask for their own channel; you approve or reject it here."
         action={<Link href={`${BASE}/new`} className="btn-primary">+ New channel</Link>} />
 
       {owner && (
@@ -121,7 +133,8 @@ export default async function Channels({ searchParams }: { searchParams: Promise
         <DateFields from={from} to={to} />
       </FilterBar>
 
-      <Count n={rows.length} one={view === 'requests' ? 'request' : 'channel'}> · {rangeLabel(from, to)}</Count>
+      <Count n={rows.length} one={view === 'requests' ? 'request' : 'channel'}> · {rangeLabel(from, to)}
+        {view === 'requests' && reqStatus === 'all' && <> · {decided.approved} approved · {decided.rejected} rejected · {decided.pending} waiting</>}</Count>
 
       {view === 'requests' ? (
         !rows.length ? <Empty icon="✓" title="No channel requests here">When app users ask for their own channel, the request shows up here.</Empty> : (
@@ -162,12 +175,13 @@ export default async function Channels({ searchParams }: { searchParams: Promise
               aside={c.review_status === 'rejected' ? <Badge tone="red">Rejected</Badge> : c.hidden ? <Badge tone="red">Hidden</Badge> : <StatusBadge status={c.status} />}
               badges={<AudienceBadge audience={c.audience} />}>
               <RowField label="Members"><span className="tabular-nums">{count(c.members_count)}</span></RowField>
+              {hasCounts && <RowField label="Folders · posts"><span className="tabular-nums">{count(nFolders(c) ?? 0)} · {count(nPosts(c) ?? 0)}</span></RowField>}
               <RowField label="Created by"><span className="text-xs">{c.created_by ? 'App user' : 'Admin panel'}</span></RowField>
               <RowField label="Created"><span className="text-xs">{dateTime(c.created_at)}</span></RowField>
             </RowCard>
           </Link>
         ))}>
-          <thead><tr><th>Channel</th><th>Created by</th><th>Audience</th><th>Status</th><th className="text-right">Members</th><th>Created</th></tr></thead>
+          <thead><tr><th>Channel</th><th>Created by</th><th>Audience</th><th>Status</th><th className="text-right">Members</th>{hasCounts && <><th className="text-right">Folders</th><th className="text-right">Posts</th></>}<th>Created</th></tr></thead>
           <tbody>
             {rows.map((c) => (
               <tr key={c.id} className={`hover:bg-slate-50 ${c.hidden ? 'opacity-60' : ''}`}>
@@ -181,6 +195,7 @@ export default async function Channels({ searchParams }: { searchParams: Promise
                 <td><AudienceBadge audience={c.audience} /></td>
                 <td>{c.review_status === 'rejected' ? <Badge tone="red">Rejected</Badge> : c.hidden ? <Badge tone="red">Hidden</Badge> : <StatusBadge status={c.status} />}</td>
                 <td className="text-right tabular-nums">{count(c.members_count)}</td>
+                {hasCounts && <><td className="text-right tabular-nums">{count(nFolders(c) ?? 0)}</td><td className="text-right tabular-nums">{count(nPosts(c) ?? 0)}</td></>}
                 <td className="whitespace-nowrap text-xs text-muted">{dateTime(c.created_at)}</td>
               </tr>
             ))}

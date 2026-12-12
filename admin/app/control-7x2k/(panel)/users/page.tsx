@@ -6,7 +6,7 @@ import { bytes, count, date, dateTime, paise } from '@/lib/format';
 import { dayEnd, dayStart, isDate, rangeLabel } from '@/lib/dates';
 import { isMissing, MISSING_NOTE } from '@/lib/rpc';
 import { DateFields, DatePresets, Note, Pager, pageParams, urlWith } from '@/components/report';
-import { Badge, CardHeader, Count, Empty, FilterBar, FilterField, PageHeader, RowCard, RowField, SegmentTabs, SourceBadge, Stat, Table } from '@/components/admin';
+import { Badge, CardHeader, Count, Empty, FilterBar, FilterField, PageHeader, RowCard, RowField, SourceBadge, Stat, Table } from '@/components/admin';
 
 const BASE = '/control-7x2k/users';
 type SP = { q?: string; filter?: string; sort?: string; from?: string; to?: string; per?: string; page?: string;
