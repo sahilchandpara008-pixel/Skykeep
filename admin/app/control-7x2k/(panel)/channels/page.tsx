@@ -2,9 +2,8 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { requireAdmin, supabaseServer } from '@/lib/supabase/server';
 import { Submit } from '@/components/ui';
-import { AudienceBadge, Badge, Count, Empty, FilterBar, FilterField, PageHeader, RowCard, RowField, SegmentTabs, StatusBadge, Table } from '@/components/admin';
-import { DateFields, DatePresets, urlWith } from '@/components/report';
-import { count, dateTime } from '@/lib/format';
+import { urlWith } from '@/components/report';
+import { AudienceBadge, Badge, btn, DatePresets, Empty, Input, LinkButton, PageHeader, SegmentTabs, Select, StatusBadge, Table, Td, Th, formatDate } from '@/components/fv';
 import { dayEnd, dayStart, isDate, rangeLabel } from '@/lib/dates';
 import { reviewChannel } from './actions';
 import { AUDIENCES } from './form';
@@ -18,13 +17,8 @@ type Channel = {
 type SP = { edit?: string; view?: string; q?: string; audience?: string; status?: string; by?: string; sort?: string; from?: string; to?: string };
 
 const SORTS = [['newest', 'Newest first'], ['oldest', 'Oldest first'], ['name', 'Name A–Z'], ['members', 'Most members'], ['posts', 'Most posts']] as const;
+const label = 'flex flex-col gap-1 text-xs font-medium text-gray-600';
 const REQ_STATUSES = [['pending', 'Waiting'], ['approved', 'Approved'], ['rejected', 'Rejected'], ['all', 'All requests']] as const;
-
-function Icon({ src, size }: { src?: string; size: 'sm' | 'lg' }) {
-  const cls = size === 'lg' ? 'h-12 w-12 rounded-full' : 'h-9 w-9 rounded-lg';
-  // eslint-disable-next-line @next/next/no-img-element
-  return src ? <img src={src} alt="" loading="lazy" className={`${cls} shrink-0 object-cover`} /> : <div className={`${cls} shrink-0 bg-slate-100`} />;
-}
 
 export default async function Channels({ searchParams }: { searchParams: Promise<SP> }) {
   const me = await requireAdmin();
@@ -36,7 +30,7 @@ export default async function Channels({ searchParams }: { searchParams: Promise
   const from = isDate(sp.from) ? sp.from : undefined;
   const to = isDate(sp.to) ? sp.to : undefined;
   const term = (sp.q ?? '').trim().toLowerCase();
-  const reqStatus = REQ_STATUSES.some(([k]) => k === sp.status) ? sp.status! : 'pending';
+  const reqStatus = REQ_STATUSES.some(([k]) => k === sp.status) ? sp.status! : 'all';
   const sort = SORTS.some(([k]) => k === sp.sort) ? sp.sort! : 'newest';
   const keep = { view: view === 'requests' ? 'requests' : undefined, q: sp.q, audience: sp.audience, status: sp.status, by: sp.by, sort: sp.sort, from, to };
   const sb = await supabaseServer();
@@ -97,106 +91,134 @@ export default async function Channels({ searchParams }: { searchParams: Promise
 
   return (
     <>
-      <PageHeader title="Channels" subtitle="Channels hold folders and posts. Users can ask for their own channel; you approve or reject it here."
-        action={<Link href={`${BASE}/new`} className="btn-primary">+ New channel</Link>} />
+      <PageHeader title="Channels" subtitle="Channels hold folders and posts. Their posts also appear in Explore."
+        action={<LinkButton href={`${BASE}/new`}>New channel</LinkButton>} />
 
       {owner && (
-        <SegmentTabs items={[
+        <SegmentTabs className="mb-4" items={[
           { href: BASE, label: 'Channels', active: view === 'channels' },
-          { href: `${BASE}?view=requests`, label: 'Requests', count: pendingCount, active: view === 'requests' },
+          { href: `${BASE}?view=requests&status=pending`, label: `Requests${pendingCount ? ` (${pendingCount} waiting)` : ''}`, active: view === 'requests' },
         ]} />
       )}
 
       <DatePresets className="mb-3" from={from} to={to} href={(f, t) => urlWith(BASE, keep, { from: f, to: t })} />
-      <FilterBar reset={view === 'requests' ? `${BASE}?view=requests` : BASE}>
+
+      <form className="mb-3 flex flex-wrap items-end gap-3 rounded-xl border border-gray-200 bg-white p-3 shadow-sm">
         {view === 'requests' && <input type="hidden" name="view" value="requests" />}
-        <FilterField label="Search" grow><input name="q" className="input" defaultValue={sp.q ?? ''} placeholder="Channel name" /></FilterField>
+        <label className={`${label} min-w-44 flex-1`}>
+          Search
+          <Input name="q" defaultValue={sp.q ?? ''} placeholder="Channel name" />
+        </label>
         {view === 'channels' ? (
           <>
-            <FilterField label="Who sees it">
-              <select name="audience" className="input w-44" defaultValue={sp.audience ?? ''}>
-                <option value="">Any audience</option>{AUDIENCES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></FilterField>
-            <FilterField label="Status">
-              <select name="status" className="input w-36" defaultValue={sp.status ?? ''}>
-                <option value="">Any</option><option value="published">Published</option><option value="active">Active</option>
-                <option value="draft">Draft</option><option value="hidden">Hidden</option><option value="rejected">Rejected</option></select></FilterField>
-            <FilterField label="Created by">
-              <select name="by" className="input w-36" defaultValue={sp.by ?? ''}>
-                <option value="">Anyone</option><option value="admin">Admin panel</option><option value="users">App users</option></select></FilterField>
-            <FilterField label="Sort by">
-              <select name="sort" className="input w-36" defaultValue={sort}>{SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></FilterField>
+            <label className={label}>
+              Who sees it
+              <Select name="audience" defaultValue={sp.audience ?? ''} className="w-44">
+                <option value="">Any audience</option>
+                {AUDIENCES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </Select>
+            </label>
+            <label className={label}>
+              Status
+              <Select name="status" defaultValue={sp.status ?? ''} className="w-36">
+                <option value="">Any</option><option value="published">Published</option><option value="hidden">Hidden</option>
+                <option value="draft">Draft</option><option value="rejected">Rejected</option>
+              </Select>
+            </label>
+            <label className={label}>
+              Created by
+              <Select name="by" defaultValue={sp.by ?? ''} className="w-36">
+                <option value="">Anyone</option><option value="admin">Admin panel</option><option value="users">App users</option>
+              </Select>
+            </label>
+            <label className={label}>
+              Sort by
+              <Select name="sort" defaultValue={sort} className="w-36">{SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>
+            </label>
           </>
         ) : (
-          <FilterField label="Status">
-            <select name="status" className="input w-36" defaultValue={reqStatus}>{REQ_STATUSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></FilterField>
+          <label className={label}>
+            Status
+            <Select name="status" defaultValue={reqStatus} className="w-36">{REQ_STATUSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>
+          </label>
         )}
-        <DateFields from={from} to={to} />
-      </FilterBar>
+        <label className={label}>
+          From
+          <Input type="date" name="from" defaultValue={from ?? ''} className="w-40" />
+        </label>
+        <label className={label}>
+          To
+          <Input type="date" name="to" defaultValue={to ?? ''} className="w-40" />
+        </label>
+        <div className="flex items-center gap-3">
+          <button type="submit" className={btn()}>Apply</button>
+          <Link href={view === 'requests' ? `${BASE}?view=requests` : BASE}
+            className="text-sm font-medium text-gray-500 hover:text-gray-800 max-md:inline-flex max-md:min-h-10 max-md:items-center max-md:px-2">Reset</Link>
+        </div>
+      </form>
 
-      <Count n={rows.length} one={view === 'requests' ? 'request' : 'channel'}> · {rangeLabel(from, to)}
-        {view === 'requests' && reqStatus === 'all' && <> · {decided.approved} approved · {decided.rejected} rejected · {decided.pending} waiting</>}</Count>
+      <p className="mb-3 text-sm text-gray-500">
+        <b className="text-gray-800">{rows.length}</b> {view === 'requests' ? 'request' : 'channel'}{rows.length === 1 ? '' : 's'} · {rangeLabel(from, to)}
+        {view === 'requests' && reqStatus === 'all' && <> · {decided.approved} approved · {decided.rejected} rejected · {decided.pending} waiting</>}
+      </p>
 
       {view === 'requests' ? (
-        !rows.length ? <Empty icon="✓" title="No channel requests here">When app users ask for their own channel, the request shows up here.</Empty> : (
+        rows.length === 0 ? <Empty icon="✓">No channel requests here.</Empty> : (
           <div className="space-y-3">
             {rows.map((c) => {
               const cr = c.created_by ? creators.get(c.created_by) : undefined;
               const pending = c.review_status === 'pending';
+              const icon = icons.get(c.id);
               return (
-                <form key={c.id} action={reviewChannel}
-                  className={`flex flex-wrap items-center gap-4 rounded-2xl border p-4 shadow-sm sm:p-5 ${pending ? 'border-amber-200 bg-amber-50/60' : 'border-line bg-white'}`}>
-                  <input type="hidden" name="id" value={c.id} /><input type="hidden" name="back" value={back} />
-                  <Icon src={icons.get(c.id)} size="lg" />
-                  <div className="min-w-0 flex-1 basis-60">
-                    <p className="font-semibold text-ink">{pending ? c.name : <Link href={`${BASE}/${c.id}`} className="hover:text-accent">{c.name}</Link>}</p>
-                    {c.description && <p className="line-clamp-3 text-sm text-slate-600">{c.description}</p>}
-                    <p className="mt-1 text-xs text-muted">by {cr?.email ?? 'unknown creator'} · {cr?.source === 'ads' ? 'ads user' : 'organic user'} · requested {dateTime(c.created_at)}</p>
+                <div key={c.id} className={`flex flex-wrap items-center gap-4 rounded-xl border p-4 ${pending ? 'border-amber-200 bg-amber-50/60' : 'border-gray-200 bg-white'}`}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  {icon ? <img src={icon} alt="" loading="lazy" decoding="async" className="h-12 w-12 rounded-full object-cover" /> : <div className="h-12 w-12 rounded-full bg-gray-200" />}
+                  <div className="min-w-[200px] flex-1">
+                    <p className="font-medium">{pending ? c.name : <Link href={`${BASE}/${c.id}`} className="hover:text-brand-700">{c.name}</Link>}</p>
+                    {c.description && <p className="text-sm text-gray-600">{c.description}</p>}
+                    <p className="mt-1 text-xs text-gray-500">
+                      by {cr?.email ?? 'no email'} · {cr?.source === 'ads' ? 'ads user' : 'organic user'} · requested {formatDate(c.created_at)}
+                    </p>
                   </div>
                   {pending ? (
-                    <div className="flex flex-wrap items-center gap-2 max-md:w-full">
-                      <label className="sr-only" htmlFor={`aud-${c.id}`}>Audience for {c.name}</label>
-                      <select id={`aud-${c.id}`} name="audience" className="input w-auto max-md:w-full" defaultValue="all">{AUDIENCES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-                      <Submit name="decision" value="approve" className="btn-success max-md:flex-1">Approve</Submit>
-                      <Submit name="decision" value="reject" className="btn-danger max-md:flex-1" confirm={`Reject “${c.name}”?`}>Reject</Submit>
-                    </div>
-                  ) : c.review_status === 'approved'
-                    ? <div className="flex items-center gap-2"><Badge tone="green">Approved</Badge><AudienceBadge audience={c.audience} /></div>
-                    : <Badge tone="red">Rejected</Badge>}
-                </form>
+                    <form action={reviewChannel} className="flex flex-wrap items-center gap-2">
+                      <input type="hidden" name="id" value={c.id} /><input type="hidden" name="back" value={back} />
+                      <Select name="audience" defaultValue="all" aria-label={`Audience for ${c.name}`} className="w-auto!">
+                        {AUDIENCES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                      </Select>
+                      <Submit name="decision" value="approve" className={btn('success')}>Approve</Submit>
+                      <Submit name="decision" value="reject" className={btn('danger')} confirm={`Reject “${c.name}”?`}>Reject</Submit>
+                    </form>
+                  ) : c.review_status === 'approved' ? (
+                    <div className="flex items-center gap-2"><Badge tone="green">Approved</Badge><AudienceBadge audience={c.audience} /></div>
+                  ) : <Badge tone="red">Rejected</Badge>}
+                </div>
               );
             })}
           </div>
         )
-      ) : !rows.length ? <Empty icon="▦" title="No channels match" action={<Link href={`${BASE}/new`} className="btn-primary">+ New channel</Link>}>Change the filters, or create a channel.</Empty> : (
-        <Table className="min-w-[760px]" cards={rows.map((c) => (
-          <Link key={c.id} href={`${BASE}/${c.id}`} className={`block ${c.hidden ? 'opacity-60' : ''}`}>
-            <RowCard title={<span className="flex items-center gap-3"><Icon src={icons.get(c.id)} size="sm" /><span className="min-w-0">{c.name}
-              {c.category && <span className="block text-xs font-normal text-muted">{c.category}</span>}</span></span>}
-              aside={c.review_status === 'rejected' ? <Badge tone="red">Rejected</Badge> : c.hidden ? <Badge tone="red">Hidden</Badge> : <StatusBadge status={c.status} />}
-              badges={<AudienceBadge audience={c.audience} />}>
-              <RowField label="Members"><span className="tabular-nums">{count(c.members_count)}</span></RowField>
-              {hasCounts && <RowField label="Folders · posts"><span className="tabular-nums">{count(nFolders(c) ?? 0)} · {count(nPosts(c) ?? 0)}</span></RowField>}
-              <RowField label="Created by"><span className="text-xs">{c.created_by ? 'App user' : 'Admin panel'}</span></RowField>
-              <RowField label="Created"><span className="text-xs">{dateTime(c.created_at)}</span></RowField>
-            </RowCard>
-          </Link>
-        ))}>
-          <thead><tr><th>Channel</th><th>Created by</th><th>Audience</th><th>Status</th><th className="text-right">Members</th>{hasCounts && <><th className="text-right">Folders</th><th className="text-right">Posts</th></>}<th>Created</th></tr></thead>
-          <tbody>
+      ) : rows.length === 0 ? <Empty>No channels match. Change the filters or create a channel.</Empty> : (
+        <Table>
+          <thead>
+            <tr>
+              <Th>Channel</Th><Th>Created by</Th><Th>Audience</Th><Th>Status</Th><Th className="text-right">Members</Th>
+              {hasCounts && <Th className="text-right">Folders</Th>}{hasCounts && <Th className="text-right">Posts</Th>}<Th>Created</Th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100">
             {rows.map((c) => (
-              <tr key={c.id} className={`hover:bg-slate-50 ${c.hidden ? 'opacity-60' : ''}`}>
-                <td>
-                  <Link href={`${BASE}/${c.id}`} className="flex items-center gap-3 font-medium text-ink hover:text-accent">
-                    <Icon src={icons.get(c.id)} size="sm" />
-                    <span>{c.name}{c.category && <span className="block text-xs font-normal text-muted">{c.category}</span>}</span>
-                  </Link>
-                </td>
-                <td className="whitespace-nowrap text-xs text-muted">{c.created_by ? 'App user' : 'Admin panel'}</td>
-                <td><AudienceBadge audience={c.audience} /></td>
-                <td>{c.review_status === 'rejected' ? <Badge tone="red">Rejected</Badge> : c.hidden ? <Badge tone="red">Hidden</Badge> : <StatusBadge status={c.status} />}</td>
-                <td className="text-right tabular-nums">{count(c.members_count)}</td>
-                {hasCounts && <><td className="text-right tabular-nums">{count(nFolders(c) ?? 0)}</td><td className="text-right tabular-nums">{count(nPosts(c) ?? 0)}</td></>}
-                <td className="whitespace-nowrap text-xs text-muted">{dateTime(c.created_at)}</td>
+              <tr key={c.id} className="hover:bg-gray-50">
+                <Td main>
+                  <Link href={`${BASE}/${c.id}`} className="font-medium text-gray-900 hover:text-brand-700">{c.name}</Link>
+                  {c.category && <p className="text-xs text-gray-500">{c.category}</p>}
+                </Td>
+                <Td label="Created by">{c.created_by ? <span className="text-xs text-gray-500">App user</span> : <span className="text-xs text-gray-500">Admin panel</span>}</Td>
+                <Td label="Audience"><AudienceBadge audience={c.audience} /></Td>
+                <Td side>{c.review_status === 'rejected' ? <Badge tone="red">Rejected</Badge> : c.hidden ? <Badge tone="red">Hidden</Badge> : <StatusBadge status={c.status} />}</Td>
+                <Td className="text-right tabular-nums" label="Members">{c.members_count}</Td>
+                {hasCounts && <Td className="text-right tabular-nums" label="Folders">{nFolders(c) ?? 0}</Td>}
+                {hasCounts && <Td className="text-right tabular-nums" label="Posts">{nPosts(c) ?? 0}</Td>}
+                <Td className="whitespace-nowrap text-xs text-gray-600" label="Created">{formatDate(c.created_at)}</Td>
               </tr>
             ))}
           </tbody>

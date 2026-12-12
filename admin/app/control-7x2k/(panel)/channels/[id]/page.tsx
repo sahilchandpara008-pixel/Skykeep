@@ -1,11 +1,12 @@
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { requireAdmin, supabaseServer } from '@/lib/supabase/server';
 import { Submit } from '@/components/ui';
-import { AudienceBadge, BackLink, Badge, Card, CardHeader, DangerZone, PageHeader, StatusBadge } from '@/components/admin';
-import { count, dateTime } from '@/lib/format';
+import { AudienceBadge, Badge, btn, Card, LinkButton, PageHeader, StatusBadge } from '@/components/fv';
 import { deleteChannel, saveChannel, toggleHidden } from '../actions';
 import { ChannelForm, type ChannelValues } from '../form';
+
+// Flixvault's channel page (details form, side cards, delete). SkyKeep has no folders or follower override, so the
+// side column holds the channel's "In the app" card (hide / unhide).
 
 const LIST = '/control-7x2k/channels';
 
@@ -24,46 +25,48 @@ export default async function ChannelPage({ params }: { params: Promise<{ id: st
 
   return (
     <>
-      <BackLink href={LIST}>Channels</BackLink>
       <PageHeader title={c.name}
-        subtitle={<>{count(c.members_count)} members · created {dateTime(c.created_at)} · {c.created_by ? 'requested by an app user' : 'made in the admin panel'}</>}
-        action={<>
-          <Link href={`/control-7x2k/posts?channel=${id}`} className="btn-ghost">View posts</Link>
-          <Link href={`/control-7x2k/posts/new?channel=${id}`} className="btn-primary">New post</Link>
-        </>} />
+        subtitle={`${Number(c.members_count).toLocaleString('en-IN')} followers shown in the app · Created by ${c.created_by ? 'an app user' : 'admin panel'}`}
+        action={
+          <div className="flex gap-2">
+            <LinkButton variant="secondary" href={`/control-7x2k/posts?channel=${id}`}>View posts</LinkButton>
+            <LinkButton href={`/control-7x2k/posts/new?channel=${id}`}>New post</LinkButton>
+          </div>
+        } />
 
-      <div className="grid items-start gap-6 xl:grid-cols-3">
-        <Card className="min-w-0 xl:col-span-2">
-          <CardHeader title="Channel details" description="Changes show in the app as soon as you save." />
+      <div className="grid gap-6 xl:grid-cols-3">
+        <Card className="xl:col-span-2">
+          <h2 className="mb-4 font-semibold">Channel details</h2>
           <ChannelForm action={saveChannel} values={c as ChannelValues} submitLabel="Save channel" />
         </Card>
 
-        <div className="min-w-0 space-y-6">
+        <div className="space-y-6">
           <Card>
-            <CardHeader title="In the app" className="mb-3" />
-            <div className="mb-4 flex flex-wrap gap-2">
+            <h2 className="mb-1 font-semibold">In the app</h2>
+            <div className="mb-3 mt-2 flex flex-wrap gap-2">
               <AudienceBadge audience={c.audience} />
               <StatusBadge status={c.status} />
               {c.review_status !== 'approved' && <Badge tone={c.review_status === 'pending' ? 'amber' : 'red'}>{c.review_status === 'pending' ? 'Waiting for review' : 'Rejected'}</Badge>}
               {c.hidden && <Badge tone="red">Hidden</Badge>}
             </div>
-            <p className="mb-3 text-sm text-muted">{c.hidden ? 'Hidden: nobody sees this channel in the app.' : 'Hide the channel to take it out of the app without deleting it.'}</p>
+            <p className="mb-4 text-sm text-gray-500">{c.hidden ? 'Hidden: nobody sees this channel in the app.' : 'Hide the channel to take it out of the app without deleting it.'}</p>
             <form action={toggleHidden}>
               <input type="hidden" name="id" value={c.id} /><input type="hidden" name="hidden" value={String(!c.hidden)} /><input type="hidden" name="back" value={back} />
-              <Submit className={c.hidden ? 'btn-success' : 'btn-ghost'} confirm={c.hidden ? undefined : `Hide “${c.name}” from the app?`}>{c.hidden ? 'Unhide' : 'Hide from app'}</Submit>
+              <Submit className={btn(c.hidden ? 'primary' : 'secondary')} confirm={c.hidden ? undefined : `Hide “${c.name}” from the app?`}>{c.hidden ? 'Unhide' : 'Hide from app'}</Submit>
             </form>
           </Card>
         </div>
       </div>
 
       {me.role === 'owner' && (
-        <DangerZone title="Delete channel">
-          <p className="mb-3 text-sm text-muted">Deletes the channel with all its posts. This cannot be undone.</p>
+        <Card className="mt-6 border-red-200">
+          <h2 className="font-semibold text-red-800">Delete channel</h2>
+          <p className="mb-3 text-sm text-gray-600">Deletes the channel with all its posts. This cannot be undone.</p>
           <form action={deleteChannel}>
             <input type="hidden" name="id" value={c.id} />
-            <Submit className="btn-danger" pendingLabel="Deleting… please wait" confirm={`Delete “${c.name}” and all its posts? This cannot be undone.`}>Delete channel</Submit>
+            <Submit className={btn('danger')} pendingLabel="Deleting… please wait" confirm={`Delete “${c.name}” and all its posts? This cannot be undone.`}>Delete channel</Submit>
           </form>
-        </DangerZone>
+        </Card>
       )}
     </>
   );

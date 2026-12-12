@@ -1,15 +1,16 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { requireAdmin, supabaseServer } from '@/lib/supabase/server';
-import { AudienceBadge, Badge, Count, Empty, FilterBar, FilterField, PageHeader, RowCard, RowField, StatusBadge, Table } from '@/components/admin';
-import { DateFields, DatePresets, urlWith } from '@/components/report';
-import { count, dateTime } from '@/lib/format';
-import { dayEnd, dayStart, isDate, rangeLabel } from '@/lib/dates';
+import { urlWith } from '@/components/report';
+import { AudienceBadge, Badge, Button, DatePresets, Empty, Input, LinkButton, PageHeader, Select, StatusBadge, Table, Td, Th, formatDate } from '@/components/fv';
+import { dayEnd, dayStart, isDate } from '@/lib/dates';
+
+// Flixvault's Posts page, on SkyKeep's posts table.
 import { postChannels } from './channels';
 
 const BASE = '/control-7x2k/posts';
 type SP = { channel?: string; status?: string; audience?: string; edit?: string; q?: string; sort?: string; from?: string; to?: string };
-const SORTS = [['newest', 'Newest first'], ['oldest', 'Oldest first'], ['publish', 'Publish time'], ['title', 'Title A–Z']] as const;
+const SORTS = [['newest', 'Newest first'], ['oldest', 'Oldest first'], ['publish', 'Latest published'], ['title', 'Title A–Z']] as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default async function Posts({ searchParams }: { searchParams: Promise<SP> }) {
@@ -44,50 +45,49 @@ export default async function Posts({ searchParams }: { searchParams: Promise<SP
 
   return (
     <>
-      <PageHeader title="Posts" subtitle="Everything posted to your channels. Published posts appear in the app."
-        action={channels.length ? <Link href={newHref} className="btn-primary">+ New post</Link> : <Link href="/control-7x2k/channels/new" className="btn-primary">Create a channel first</Link>} />
+      <PageHeader title="Posts" subtitle="Everything posted to channels. Published posts appear in the app's Explore and Feed."
+        action={channels.length ? <LinkButton href={newHref}>New post</LinkButton> : <LinkButton href="/control-7x2k/channels/new">Create a channel first</LinkButton>} />
 
       <DatePresets className="mb-3" from={from} to={to} href={(f, t) => urlWith(BASE, keep, { from: f, to: t })} />
-      <FilterBar reset={BASE}>
-        <FilterField label="Search" grow><input name="q" className="input" defaultValue={term} placeholder="Post title" /></FilterField>
-        <FilterField label="Channel">
-          <select name="channel" className="input w-44" defaultValue={channel ?? ''}><option value="">All channels</option>
-            {channels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></FilterField>
-        <FilterField label="Audience">
-          <select name="audience" className="input w-36" defaultValue={sp.audience ?? ''}><option value="">Any audience</option>
-            <option value="all">Everyone</option><option value="organic">Organic only</option><option value="ads">Ads only</option></select></FilterField>
-        <FilterField label="Status">
-          <select name="status" className="input w-36" defaultValue={sp.status ?? ''}><option value="">Any status</option>
-            {['draft', 'published', 'scheduled'].map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}</select></FilterField>
-        <FilterField label="Sort by">
-          <select name="sort" className="input w-36" defaultValue={sort}>{SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></FilterField>
-        <DateFields from={from} to={to} fromLabel="Uploaded from" toLabel="to" />
-      </FilterBar>
+      <form className="mb-4 grid gap-3 sm:grid-cols-4 lg:grid-cols-8">
+        <Input name="q" defaultValue={term} placeholder="Search titles" aria-label="Search titles" />
+        <Select name="channel" defaultValue={channel ?? ''} aria-label="Channel">
+          <option value="">All channels</option>
+          {channels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </Select>
+        <Select name="audience" defaultValue={sp.audience ?? ''} aria-label="Audience">
+          <option value="">Any audience</option>
+          <option value="all">Everyone</option><option value="organic">Organic users only</option><option value="ads">Ads users only</option>
+        </Select>
+        <Select name="status" defaultValue={sp.status ?? ''} aria-label="Status">
+          <option value="">Any status</option>
+          {['draft', 'published', 'scheduled'].map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}
+        </Select>
+        <Select name="sort" defaultValue={sort} aria-label="Sort">{SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>
+        <Input type="date" name="from" defaultValue={from ?? ''} aria-label="Uploaded from" title="Uploaded from" />
+        <Input type="date" name="to" defaultValue={to ?? ''} aria-label="Uploaded to" title="Uploaded to" />
+        <Button variant="secondary" type="submit">Filter</Button>
+      </form>
 
-      <Count n={posts?.length ?? 0} one="post">{` · ${rangeLabel(from, to)}`}{(posts?.length ?? 0) >= 300 ? ' · newest 300 shown' : ''}</Count>
-
-      {!posts?.length ? <Empty icon="▶" title="No posts match" action={channels.length ? <Link href={newHref} className="btn-primary">+ New post</Link> : <Link href="/control-7x2k/channels/new" className="btn-primary">Create a channel</Link>}>{channels.length ? 'Change the filters, or create a post.' : 'Posts live inside channels, so create a channel first.'}</Empty> : (
-        <Table className="min-w-[760px]" cards={posts.map((p) => (
-          <Link key={p.id} href={`${BASE}/${p.id}`} className={`block ${p.hidden ? 'opacity-60' : ''}`}>
-            <RowCard title={p.title} sub={name.get(p.channel_id) ?? '—'} aside={<StatusBadge status={p.status} />}
-              badges={<><AudienceBadge audience={p.audience} />{p.hidden && <Badge tone="red">Hidden</Badge>}</>}>
-              {p.status === 'scheduled' && <RowField label="Publishes"><span className="text-xs">{dateTime(p.publish_at)}</span></RowField>}
-              <RowField label="Media"><span className="tabular-nums">{count((p.post_items as unknown as { count: number }[])?.[0]?.count ?? 0)}</span></RowField>
-              <RowField label="Created"><span className="text-xs">{dateTime(p.created_at)}</span></RowField>
-            </RowCard>
-          </Link>
-        ))}>
-          <thead><tr><th>Post</th><th>Channel</th><th>Audience</th><th>Status</th><th className="text-right">Media</th><th>Created</th></tr></thead>
-          <tbody>
+      {!posts?.length ? <Empty>{channels.length ? 'No posts match. Create a post to get started.' : 'Posts live inside channels, so create a channel first.'}</Empty> : (
+        <Table>
+          <thead>
+            <tr><Th>Post</Th><Th>Channel</Th><Th>Audience</Th><Th>Status</Th><Th>Media</Th><Th>Publish time</Th></tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100">
             {posts.map((p) => (
-              <tr key={p.id} className={`hover:bg-slate-50 ${p.hidden ? 'opacity-60' : ''}`}>
-                <td><Link href={`${BASE}/${p.id}`} className="font-medium text-ink hover:text-accent">{p.title}</Link>
-                  {p.hidden && <span className="ml-2"><Badge tone="red">Hidden</Badge></span>}</td>
-                <td className="whitespace-nowrap">{name.get(p.channel_id) ?? '—'}</td>
-                <td><AudienceBadge audience={p.audience} /></td>
-                <td><StatusBadge status={p.status} />{p.status === 'scheduled' && <span className="mt-1 block text-xs text-muted">{dateTime(p.publish_at)}</span>}</td>
-                <td className="text-right tabular-nums">{count((p.post_items as unknown as { count: number }[])?.[0]?.count ?? 0)}</td>
-                <td className="whitespace-nowrap text-xs text-muted">{dateTime(p.created_at)}</td>
+              <tr key={p.id} className="hover:bg-gray-50">
+                <Td main>
+                  <Link href={`${BASE}/${p.id}`} className="flex items-center gap-3 font-medium text-gray-900 hover:text-brand-700">
+                    <span className="h-10 w-10 shrink-0 rounded bg-gray-100" />
+                    {p.title}
+                  </Link>
+                </Td>
+                <Td label="Channel">{name.get(p.channel_id) ?? '—'}</Td>
+                <Td label="Audience"><AudienceBadge audience={p.audience} /></Td>
+                <Td side>{p.hidden ? <Badge tone="red">Hidden</Badge> : <StatusBadge status={p.status} />}</Td>
+                <Td label="Media">{(p.post_items as unknown as { count: number }[])?.[0]?.count ?? 0}</Td>
+                <Td className="whitespace-nowrap" label="Publish time">{formatDate(p.publish_at ?? p.created_at)}</Td>
               </tr>
             ))}
           </tbody>

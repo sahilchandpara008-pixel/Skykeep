@@ -1,6 +1,5 @@
-import Link from 'next/link';
 import { requireAdmin, supabaseServer } from '@/lib/supabase/server';
-import { BackLink, Empty, PageHeader } from '@/components/admin';
+import { Card, LinkButton, PageHeader } from '@/components/fv';
 import { PostEditor } from '../editor';
 import { postChannels } from '../channels';
 
@@ -10,10 +9,10 @@ export default async function NewPost({ searchParams }: { searchParams: Promise<
   const channels = await postChannels(await supabaseServer(), me);
   return (
     <>
-      <BackLink href="/control-7x2k/posts">Posts</BackLink>
-      <PageHeader title="New post" subtitle="Fill in the details, add videos or images (they upload straight away), then press Create post." />
+      <PageHeader title="Upload content"
+        subtitle="Post into any channel, yours or one a user created. Fill in the details, add the videos or images (they upload straight away), then press Create post." />
       {!channels.length
-        ? <Empty icon="▦" title="Create a channel first" action={<Link href="/control-7x2k/channels/new" className="btn-primary">+ New channel</Link>}>Posts live inside channels.</Empty>
+        ? <Card><p className="mb-3 text-sm text-gray-600">Create a channel first.</p><LinkButton href="/control-7x2k/channels/new">New channel</LinkButton></Card>
         : <PostEditor channels={channels} post={null} defaultChannel={channel} />}
     </>
   );
