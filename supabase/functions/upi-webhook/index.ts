@@ -9,6 +9,11 @@ serve(async (req) => {
   const sig = (req.headers.get('X-Signature') ?? '').toLowerCase();
   if (!safeEqual(sig, await hmacHex(secret, raw))) return json({ error: 'bad signature' }, 401);
   const { reference, utr, amount_paise } = JSON.parse(raw);
+  // a missing value must never become the text "undefined" and pass as a reference
+  if (typeof reference !== 'string' || !reference.trim() || typeof utr !== 'string' || !/^[A-Za-z0-9]{6,40}$/.test(utr.trim())
+    || !Number.isFinite(Number(amount_paise)) || Number(amount_paise) <= 0) {
+    return json({ error: 'reference, utr and amount_paise are required' }, 400);
+  }
   const { data, error } = await admin().rpc('provider_payment_update', {
     p_reference: String(reference),
     p_utr: String(utr),
