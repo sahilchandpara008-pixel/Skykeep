@@ -179,8 +179,8 @@ export default async function Users({ searchParams }: { searchParams: Promise<SP
             <tbody>
               {users.map((u) => (
                 <tr key={u.id}>
-                  <td><p className="font-medium text-ink">{u.is_guest ? 'Guest' : u.display_name ?? '—'}</p><p className="text-xs text-muted">{u.email ?? u.id.slice(0, 8)}</p></td>
-                  <td><SourceBadge source={u.source} />{u.campaign && <p className="mt-1 text-xs text-muted">{u.campaign}</p>}</td>
+                  <td className="max-w-60"><p className="break-words font-medium text-ink">{u.is_guest ? 'Guest' : u.display_name ?? '—'}</p><p className="break-all text-xs text-muted">{u.email ?? u.id.slice(0, 8)}</p></td>
+                  <td className="max-w-44"><SourceBadge source={u.source} />{u.campaign && <p className="mt-1 break-all text-xs text-muted">{u.campaign}</p>}</td>
                   <td>{u.plan_name ? <><Badge tone="amber">{u.plan_name}</Badge><p className="mt-1 whitespace-nowrap text-xs text-muted">until {date(u.plan_ends_at)}</p></> : <span className="text-muted">Free</span>}</td>
                   {hasMoney && <td className="whitespace-nowrap text-right">{u.spent_paise ? <>
                     <p className="font-semibold tabular-nums">{paise(u.spent_paise)}</p>

@@ -236,14 +236,14 @@ export default async function Notifications({ searchParams }: { searchParams: Pr
           <tbody>
             {(o?.messages ?? []).map((m) => (
               <tr key={m.id}>
-                <td className="whitespace-nowrap text-xs text-muted">{dateTime(when(m))}</td>
-                <td className="max-w-sm"><div className="font-semibold text-ink">{m.title}</div>{m.body && <div className="max-w-md truncate text-xs text-muted">{m.body}</div>}</td>
+                <td className="w-28 text-xs text-muted">{dateTime(when(m))}</td>
+                <td className="max-w-xs"><div className="font-semibold text-ink">{m.title}</div>{m.body && <div className="truncate text-xs text-muted">{m.body}</div>}</td>
                 <td className="whitespace-nowrap">{AUD[m.audience] ?? m.audience}</td>
                 <td><TypeBadge auto={m.auto} /></td>
                 <td><StatusBadge status={m.status} /></td>
                 <td className="whitespace-nowrap"><Sent m={m} /></td>
                 <td className="whitespace-nowrap"><Tapped m={m} /></td>
-                <td>{m.status === 'queued' && (
+                <td className="w-px">{m.status === 'queued' && (
                   <form action={cancelPush}><input type="hidden" name="id" value={m.id} /><Submit className="btn-danger" confirm="Cancel this notification?">Cancel</Submit></form>
                 )}</td>
               </tr>
