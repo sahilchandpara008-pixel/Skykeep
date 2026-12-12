@@ -63,12 +63,11 @@ export default async function Payments({ searchParams }: { searchParams: Promise
   const filter = { p_status: f, p_plan: plan ?? null, p_user: user ?? null, p_from: dayStart(from), p_to: dayEnd(to) };
   const pgReq = pageParams(sp.per, sp.page);
 
-  const [{ data: ps }, paged, totalsRes, { data: sales }, { data: audit = [] }, { data: stats }, { data: credits = [] }, { data: planRows }] = await Promise.all([
+  const [{ data: ps }, paged, totalsRes, { data: sales }, { data: stats }, { data: credits = [] }, { data: planRows }] = await Promise.all([
     sb.from('payment_settings').select('*').single(),
     sb.rpc('admin_payment_orders_page', { ...filter, p_sort: sort, p_limit: pgReq.size, p_offset: pgReq.offset }),
     sb.rpc('admin_payment_orders_totals', filter),
     sb.rpc('admin_sales'),
-    sb.from('settings_audit').select('*').order('changed_at', { ascending: false }).limit(50),
     sb.rpc('admin_stats'),
     sb.rpc('admin_bank_credits', { p_limit: 20 }),
     sb.from('plans').select('id,name,price_inr').order('position'),
@@ -322,20 +321,6 @@ export default async function Payments({ searchParams }: { searchParams: Promise
         </section>
       </div>
 
-      <section className="mt-6">
-        <SectionTitle description="Changes to payment and plan settings, newest first.">Change history</SectionTitle>
-        {!audit?.length ? <Empty icon="↺">No changes yet.</Empty> : (
-          <Table cards={audit.map((a) => (
-            <RowCard key={a.id} title={a.field} sub={<>{a.table_name} {a.row_ref && a.row_ref !== 'true' ? `(${a.row_ref})` : ''} · {dateTime(a.changed_at)}</>}>
-              <RowField label="Old"><span className="break-all text-xs">{a.old_value ?? '∅'}</span></RowField>
-              <RowField label="New"><b className="break-all text-xs">{a.new_value ?? '∅'}</b></RowField>
-            </RowCard>
-          ))}><thead><tr><th>When</th><th>What</th><th>Field</th><th>Old → New</th></tr></thead>
-            <tbody>{audit.map((a) => (
-              <tr key={a.id}><td className="whitespace-nowrap text-xs">{dateTime(a.changed_at)}</td><td className="text-xs">{a.table_name} {a.row_ref && a.row_ref !== 'true' ? `(${a.row_ref})` : ''}</td>
-                <td className="text-xs">{a.field}</td><td className="break-all text-xs">{a.old_value ?? '∅'} → <b>{a.new_value ?? '∅'}</b></td></tr>))}</tbody></Table>
-        )}
-      </section>
     </>
   );
 }
