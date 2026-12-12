@@ -38,8 +38,8 @@ function DailyChart({ days, showMoney }: { days: Day[]; showMoney: boolean }) {
           return (
             <div key={d.day} className="relative flex h-full min-w-0 flex-1 flex-col justify-end"
               title={`${label}: ${ads} from ads, ${org} organic${d.purchases ? `, ${d.purchases} sale(s)` : ''}${showMoney && d.revenue_paise ? ` (${inr(d.revenue_paise)})` : ''}`}>
-              <div className="w-full rounded-t-sm bg-accent-2" style={{ height: `${(org / max) * 100}%` }} />
-              <div className="w-full bg-brand-500" style={{ height: `${(ads / max) * 100}%` }} />
+              <div className="w-full rounded-t-sm bg-brand-500" style={{ height: `${(org / max) * 100}%` }} />
+              <div className="w-full bg-accent-2" style={{ height: `${(ads / max) * 100}%` }} />
               {n(d.purchases) > 0 && <span className="absolute -top-2 left-1/2 h-1.5 w-1.5 -translate-x-1/2 rounded-full bg-green-600" />}
             </div>
           );
@@ -50,8 +50,8 @@ function DailyChart({ days, showMoney }: { days: Day[]; showMoney: boolean }) {
         <span>{days[days.length - 1]?.day}</span>
       </div>
       <div className="mt-2 flex flex-wrap gap-4 text-xs text-gray-500">
-        <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-brand-500" /> From ads</span>
-        <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-accent-2" /> Organic</span>
+        <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-accent-2" /> From ads</span>
+        <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-brand-500" /> Organic</span>
         <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-green-600" /> Day with a sale</span>
         <span>Hover a bar for numbers</span>
       </div>
@@ -150,7 +150,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const adsShare = installs > 0 ? (n(a.installs_ads) / installs) * 100 : 0;
   const rangeQuery = `${from ? `&from=${from}` : ''}${to ? `&to=${to}` : ''}`;
   const waiting = [
-    { k: 'ch', n: n(s.channel_requests), href: owner ? `${B}/channels?view=requests` : `${B}/channels`, text: `${n(s.channel_requests)} new channel request${n(s.channel_requests) === 1 ? '' : 's'} to review` },
+    { k: 'ch', n: n(s.channel_requests), href: owner ? `${B}/channels?view=requests&status=pending` : `${B}/channels`, text: `${n(s.channel_requests)} new channel request${n(s.channel_requests) === 1 ? '' : 's'} to review` },
     ...(owner ? [
       { k: 'today', n: n(s.verify_today), href: `${B}/payments?f=verify_today`, text: `${n(s.verify_today)} payment${n(s.verify_today) === 1 ? '' : 's'} activated today to check against your bank` },
       { k: 'review', n: n(s.review_orders), href: `${B}/payments?f=review`, text: `${n(s.review_orders)} payment${n(s.review_orders) === 1 ? '' : 's'} waiting for your review` },
@@ -187,16 +187,16 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             <h2 className="text-sm font-semibold text-gray-900">Installs</h2>
             <span className="text-2xl font-semibold tabular-nums tracking-tight">{fmt(installs)}</span>
           </div>
-          <div className="mt-4 flex h-2.5 overflow-hidden rounded-full bg-accent-2/30" role="img" aria-label={`${Math.round(adsShare)}% of installs came from ads`}>
-            <div className="h-full bg-brand-500" style={{ width: `${adsShare}%` }} />
+          <div className="mt-4 flex h-2.5 overflow-hidden rounded-full bg-brand-200" role="img" aria-label={`${Math.round(adsShare)}% of installs came from ads`}>
+            <div className="h-full bg-accent-2" style={{ width: `${adsShare}%` }} />
           </div>
           <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
             <div>
-              <dt className="flex items-center gap-1.5 text-xs text-gray-500"><span className="h-2 w-2 rounded-full bg-brand-500" /> From ads</dt>
+              <dt className="flex items-center gap-1.5 text-xs text-gray-500"><span className="h-2 w-2 rounded-full bg-accent-2" /> From ads</dt>
               <dd className="font-semibold tabular-nums">{fmt(a.installs_ads)} <span className="text-xs font-normal text-gray-400">{pct(a.installs_ads, installs)}</span></dd>
             </div>
             <div>
-              <dt className="flex items-center gap-1.5 text-xs text-gray-500"><span className="h-2 w-2 rounded-full bg-accent-2" /> Organic</dt>
+              <dt className="flex items-center gap-1.5 text-xs text-gray-500"><span className="h-2 w-2 rounded-full bg-brand-500" /> Organic</dt>
               <dd className="font-semibold tabular-nums">{fmt(a.installs_organic)} <span className="text-xs font-normal text-gray-400">{pct(a.installs_organic, installs)}</span></dd>
             </div>
           </dl>

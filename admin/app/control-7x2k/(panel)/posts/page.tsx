@@ -78,8 +78,7 @@ export default async function Posts({ searchParams }: { searchParams: Promise<SP
             {posts.map((p) => (
               <tr key={p.id} className="hover:bg-gray-50">
                 <Td main>
-                  <Link href={`${BASE}/${p.id}`} className="flex items-center gap-3 font-medium text-gray-900 hover:text-brand-700">
-                    <span className="h-10 w-10 shrink-0 rounded bg-gray-100" />
+                  <Link href={`${BASE}/${p.id}`} className="font-medium text-gray-900 hover:text-brand-700">
                     {p.title}
                   </Link>
                 </Td>

@@ -107,7 +107,7 @@ async function saveChannelMode(f: FormData) {
 async function saveDaily(f: FormData) {
   'use server';
   await requireAdmin(true);
-  const hours = f.getAll('hours').map(Number).filter((h) => Number.isInteger(h) && h >= 0 && h <= 23);
+  const hours = [...new Set(f.getAll('hours').map(Number).filter((h) => Number.isInteger(h) && h >= 0 && h <= 23))].sort((a, b) => a - b);
   const msgs = f.getAll('pos').map((p) => ({ pos: Number(p), title: str(f, `title_${p}`), body: str(f, `body_${p}`), enabled: str(f, `on_${p}`) === '1' }));
   const enabled = str(f, 'enabled') === '1';
   await run(BACK, 'Daily messages saved', async () => {

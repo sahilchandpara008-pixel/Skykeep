@@ -204,7 +204,7 @@ export function PushComposer({ action, posts, channels, myPhones }: {
       <div className="lg:sticky lg:top-6">
         <div className="mb-3 flex justify-between text-xs font-medium text-gray-500"><span>Live preview</span><span>Android</span></div>
         <div className="mx-auto w-[300px] max-w-full rounded-[38px] border border-gray-200 bg-gray-900 p-2.5 shadow-2xl">
-          <div className="min-h-[540px] rounded-[30px] px-2.5 py-3" style={{ background: 'linear-gradient(160deg,#1e293b,#0f172a 60%,#121a33)' }}>
+          <div className="min-h-[540px] rounded-[30px] px-2.5 py-3" style={{ background: 'linear-gradient(160deg, var(--color-gray-700), var(--color-gray-900) 60%, var(--color-gray-800))' }}>
             <div className="flex justify-between px-3 text-xs font-semibold text-gray-200"><span>9:41</span><span>▾ ▮ 86%</span></div>
             <p className="mt-6 text-center text-5xl font-light text-white">9:41</p>
             <p className="mb-5 text-center text-xs text-gray-300">Today</p>
