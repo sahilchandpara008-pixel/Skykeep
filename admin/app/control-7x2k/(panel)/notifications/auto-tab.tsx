@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Submit } from '@/components/ui';
-import { Badge, Stat } from '@/components/fv';
+import { Badge } from '@/components/fv';
 import { count, hourLabel, rupees } from '@/lib/format';
 import { MISSING_NOTE } from '@/lib/rpc';
 import { AutoSwitch, PhonePreview } from './auto-client';
@@ -100,11 +100,10 @@ const META: Record<string, Meta> = {
   },
 };
 
+// Flixvault's order: quiet hours, daily messages, results, payments & plans, watching, new videos.
 const SECTIONS: { title: string; about: string; kinds: string[] }[] = [
-  { title: 'Getting started', about: 'The first message a new phone gets.', kinds: ['welcome'] },
-  { title: 'Bring people back', about: 'For people who stopped opening the app, or have not bought a plan yet.', kinds: ['come_back', 'daily'] },
-  { title: 'Payments', about: 'Sent around a payment. Reminders stop as soon as the person pays.', kinds: ['payment_reminder', 'payment_failed', 'payment_approved'] },
-  { title: 'Plan ending', about: 'Ask people to renew before and after their plan runs out.', kinds: ['plan_ending', 'plan_ended'] },
+  { title: 'Payments & plans', about: 'Sent around a payment and when a plan ends. Reminders stop as soon as the person pays.', kinds: ['payment_reminder', 'payment_failed', 'payment_approved', 'plan_ending', 'plan_ended'] },
+  { title: 'Watching', about: 'For new phones, and for people who stopped opening the app.', kinds: ['welcome', 'come_back'] },
 ];
 
 const SOURCE: Record<string, string> = {
@@ -497,18 +496,13 @@ function Placeholders() {
   );
 }
 
-export function AutoTab({ autos, kinds, channels, channelsNote, settings, daily, report, reportError, phones, posts, actions }: {
+export function AutoTab({ autos, kinds, channels, channelsNote, settings, daily, report, reportError, posts, actions }: {
   autos: Auto[]; kinds: Record<string, Kind> | null; channels: ChannelMode[] | null; channelsNote: string; settings: Settings | null | undefined;
   daily: Daily[]; report: ReportRow[]; reportError: string | null; phones: number | null | undefined; posts: { id: string; name: string }[];
   actions: { saveAuto: Action; saveDaily: Action; saveSettings: Action; saveChannelMode: Action };
 }) {
   const byKind = Object.fromEntries(autos.map((a) => [a.kind, a]));
   const nv = kinds?.new_videos ?? null;
-  const nvOn = nv ? nv.enabled : !!settings?.auto_enabled;
-  const total = autos.length + 1; // + new videos
-  const onCount = autos.filter((a) => a.enabled).length + (nvOn ? 1 : 0);
-  const sent7 = report.length ? report.reduce((t, r) => t + Number(r.sent), 0) : autos.reduce((t, a) => t + Number(a.sent_7d ?? 0), 0);
-  const quietOn = settings ? settings.quiet_on !== false && settings.quiet_start !== settings.quiet_end : false;
   const nvSent = report.filter((r) => r.kind === 'new_videos' || r.kind === 'new_video');
   const v3 = !!kinds;
   const card = (k: string) => {
@@ -522,13 +516,8 @@ export function AutoTab({ autos, kinds, channels, channelsNote, settings, daily,
   const others = autos.filter((a) => !known.has(a.kind) && META[a.kind]);
   return (
     <div className="space-y-8">
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <Stat label="Automatic messages on" value={`${onCount} of ${total}`} icon="⟳" tone="brand" />
-        <Stat label="Phones that can receive" value={count(phones)} icon="📱" tone="blue" />
-        <Stat label="Sent in last 7 days" value={count(sent7)} icon="✉" tone="green" />
-        <Stat label="Quiet hours" value={quietOn ? `${hr(settings!.quiet_start)}–${hr(settings!.quiet_end)}` : 'Off'} hint={quietOn ? `IST · max ${settings?.daily_cap ?? 2} a day per person` : undefined}
-          icon="☾" tone="purple" />
-      </div>
+      <ScheduleCard s={settings} action={actions.saveSettings} />
+      {card('daily')}
 
       <Results rows={report} error={reportError} />
 
@@ -558,10 +547,7 @@ export function AutoTab({ autos, kinds, channels, channelsNote, settings, daily,
           saveAuto={actions.saveAuto} saveSettings={actions.saveSettings} saveChannelMode={actions.saveChannelMode} />
       </section>
 
-      <div className="grid items-start gap-4 lg:grid-cols-2">
-        <ScheduleCard s={settings} action={actions.saveSettings} />
-        <Placeholders />
-      </div>
+      <Placeholders />
     </div>
   );
 }
