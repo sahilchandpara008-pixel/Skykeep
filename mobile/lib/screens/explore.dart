@@ -3,38 +3,86 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../services/api.dart';
 import '../services/flixvault.dart';
-import '../services/status.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/media.dart';
 import 'channels.dart' show ChannelTile;
-import 'home.dart';
-import 'login_sheet.dart';
 import 'profile.dart' show ProfileButton;
 
+/// Home (first tab), laid out like Flixvault's Explore in SkyKeep's colours: logo bar with Search and the
+/// profile avatar, the All · Latest · Popular · Most watched pills pinned under it, and one swipeable page
+/// per pill with "Recommended for you" over the poster grid. Cloud storage lives on its own tab.
 class ExploreScreen extends StatefulWidget {
   const ExploreScreen({super.key});
   @override
   State<ExploreScreen> createState() => _ExploreScreenState();
 }
 
-class _ExploreScreenState extends State<ExploreScreen> {
+class _ExploreScreenState extends State<ExploreScreen> with SingleTickerProviderStateMixin {
+  static final _tabs = fvExploreTabs.entries.toList();
+  late final TabController _tc = TabController(length: _tabs.length, vsync: this)..addListener(_onTab);
+
+  void _onTab() { if (mounted) setState(() {}); }
+
+  @override
+  void dispose() {
+    _tc.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(
+          title: const Logo(size: 30, wordmark: true),
+          actions: [
+            IconButton(tooltip: 'Search', icon: const Icon(Icons.search_rounded), onPressed: () => openSearch(context)),
+            const ProfileButton(),
+          ],
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(50),
+            child: SizedBox(height: 50, child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              children: [
+                for (var i = 0; i < _tabs.length; i++)
+                  Padding(padding: const EdgeInsets.only(right: 8), child: TabPill(
+                    label: _tabs[i].value,
+                    selected: _tc.index == i,
+                    onSelected: () => _tc.animateTo(i),
+                  )),
+              ],
+            )),
+          ),
+        ),
+        body: TabBarView(
+          controller: _tc,
+          children: [for (final t in _tabs) _ExploreGrid(key: PageStorageKey('explore-${t.key}'), tab: t.key)],
+        ),
+      );
+}
+
+/// One pill's page: "Recommended for you" and the poster grid, loading more as you scroll. Kept alive, so
+/// going back to a pill shows what was there.
+class _ExploreGrid extends StatefulWidget {
+  const _ExploreGrid({super.key, required this.tab});
+  final String tab;
+  @override
+  State<_ExploreGrid> createState() => _ExploreGridState();
+}
+
+class _ExploreGridState extends State<_ExploreGrid> with AutomaticKeepAliveClientMixin {
   final _posts = <Json>[];
-  List<Json> _files = const [];
-  String _tab = 'all';
   bool _loading = true, _more = true, _error = false;
-  final _scroll = ScrollController();
+  String? _accessKey;
+
+  @override
+  bool get wantKeepAlive => true;
 
   @override
   void initState() {
     super.initState();
-    _scroll.addListener(() {
-      if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 400) _load();
-    });
     WidgetsBinding.instance.addPostFrameCallback((_) => _reload());
   }
-
-  String? _accessKey;
 
   @override
   void didChangeDependencies() {
@@ -48,18 +96,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
     }
   }
 
-  @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
-  }
-
   Future<void> _reload() async {
-    final api = AppScope.read(context).api;
+    if (!mounted) return;
     setState(() { _posts.clear(); _more = true; _error = false; _loading = true; });
-    try {
-      _files = await api.recentFiles();
-    } catch (_) {}
     await _load(force: true);
   }
 
@@ -68,7 +107,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
     setState(() => _loading = true);
     try {
       // Flixvault videos only; the server decides what this user may see (ads / organic).
-      final xs = await AppScope.read(context).api.fvExplore(tab: _tab, offset: _posts.length);
+      final xs = await AppScope.read(context).api.fvExplore(tab: widget.tab, offset: _posts.length);
       if (!mounted) return;
       final seen = {for (final p in _posts) p['id']};
       setState(() { _posts.addAll(xs.where((p) => !seen.contains(p['id']))); _more = xs.length >= fvPageSize; });
@@ -79,61 +118,35 @@ class _ExploreScreenState extends State<ExploreScreen> {
     }
   }
 
-  Future<void> _pickTab(String t) async {
-    if (t == _tab) return;
-    _tab = t;
-    await _reload();
-  }
-
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final app = AppScope.of(context);
-    final s = app.status;
-    final guest = app.api.isGuest;
-    final name = (s.displayName ?? app.api.user?.email?.split('@').first ?? '').trim();
-    final greeting = switch (DateTime.now().hour) { < 12 => 'Good morning', < 17 => 'Good afternoon', _ => 'Good evening' };
-
-    final header = <Widget>[
-      Text(guest || name.isEmpty ? greeting : '$greeting, $name',
-          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: C.text, letterSpacing: -.4)),
-      const SizedBox(height: 4),
-      const Text('Your files and videos, in one place.', style: TextStyle(color: C.muted)),
-      const SizedBox(height: 16),
-      _CloudSummary(status: s, guest: guest),
-      if (_files.isNotEmpty) ...[
-        SectionHeader('Recent files', onSeeAll: () => HomeShell.of(context)?.go(HomeShellState.cloudTab)),
-        Card(child: Column(children: [for (final f in _files) _RecentFile(file: f)])),
-      ],
-    ];
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Logo(size: 30, wordmark: true),
-        actions: [
-          IconButton(tooltip: 'Search', icon: const Icon(Icons.search_rounded), onPressed: () => openSearch(context)),
-          const ProfileButton(),
-        ],
-      ),
-      body: RefreshIndicator(
-        onRefresh: () async { await app.refresh(); await _reload(); },
+    return RefreshIndicator(
+      onRefresh: () async { await app.refresh(); await _reload(); },
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (n) {
+          if (n.metrics.axis == Axis.vertical && n.metrics.pixels > n.metrics.maxScrollExtent - 400) _load();
+          return false;
+        },
         child: LayoutBuilder(builder: (context, box) {
           final List<Widget> grid;
           if (_error && _posts.isEmpty) {
-            grid = [SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.fromLTRB(16, 24, 16, 24), child: Column(children: [
+            grid = [SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.fromLTRB(16, 48, 16, 24), child: Column(children: [
               const Icon(Icons.cloud_off_rounded, color: C.danger, size: 32),
               const SizedBox(height: 8),
               const Text('Could not load videos.', style: TextStyle(color: C.muted)),
               TextButton(onPressed: _reload, child: const Text('Retry')),
             ])))];
           } else if (_loading && _posts.isEmpty) {
-            grid = [PosterSkeletonRow(width: box.maxWidth, rows: 2)];
+            grid = [PosterSkeletonRow(width: box.maxWidth, rows: 3)];
           } else if (_posts.isEmpty) {
-            grid = const [SliverToBoxAdapter(child: Padding(padding: EdgeInsets.symmetric(vertical: 32), child: Column(children: [
+            grid = const [SliverToBoxAdapter(child: Padding(padding: EdgeInsets.symmetric(vertical: 64, horizontal: 16), child: Column(children: [
               Icon(Icons.explore_outlined, size: 44, color: C.primary),
               SizedBox(height: 10),
-              Text('No videos here yet', style: TextStyle(fontWeight: FontWeight.w700, color: C.text)),
+              Text('Nothing here yet', style: TextStyle(fontWeight: FontWeight.w700, color: C.text)),
               SizedBox(height: 2),
-              Text('New videos from channels show up here.', style: TextStyle(color: C.muted)),
+              Text('New videos from channels show up here.', textAlign: TextAlign.center, style: TextStyle(color: C.muted)),
             ])))];
           } else {
             grid = [
@@ -142,24 +155,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
             ];
           }
           return CustomScrollView(
-            controller: _scroll,
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
-              SliverPadding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 0), sliver: SliverList.list(children: header)),
-              const SliverToBoxAdapter(child: SectionTitle('Recommended for you')),
-              SliverToBoxAdapter(child: SizedBox(height: 38, child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                children: [
-                  for (final t in fvExploreTabs.entries)
-                    Padding(padding: const EdgeInsets.only(right: 8), child: TabPill(
-                      label: t.value,
-                      selected: t.key == _tab,
-                      onSelected: () => _pickTab(t.key),
-                    )),
-                ],
-              ))),
-              const SliverToBoxAdapter(child: SizedBox(height: 14)),
+              const SliverToBoxAdapter(child: SectionTitle('Recommended for you', padding: EdgeInsets.fromLTRB(16, 12, 12, 12))),
               ...grid,
               const SliverToBoxAdapter(child: SizedBox(height: 12)),
             ],
@@ -189,73 +187,6 @@ class TabPill extends StatelessWidget {
         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
         labelStyle: TextStyle(fontSize: 14, fontWeight: selected ? FontWeight.w700 : FontWeight.w500, color: selected ? Colors.white : C.text),
       );
-}
-
-/// Hero card: cloud usage + upload / log-in call to action.
-class _CloudSummary extends StatelessWidget {
-  const _CloudSummary({required this.status, required this.guest});
-  final AppStatus status;
-  final bool guest;
-  @override
-  Widget build(BuildContext context) {
-    final hasCloud = !guest && status.quotaBytes > 0;
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(gradient: C.heroGradient, borderRadius: BorderRadius.circular(16), border: Border.all(color: C.border)),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Your files.\nAlways with you.', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: C.text, height: 1.25)),
-          const SizedBox(height: 6),
-          Text(hasCloud ? '${formatBytes(status.usedBytes)} of ${formatBytes(status.quotaBytes)} used'
-              : 'Store, sync and access your photos, videos and files from anywhere.',
-              style: const TextStyle(color: C.muted, fontSize: 13)),
-          if (hasCloud) ...[
-            const SizedBox(height: 8),
-            ClipRRect(borderRadius: BorderRadius.circular(6), child: LinearProgressIndicator(
-                value: (status.usedBytes / status.quotaBytes).clamp(0.0, 1.0), minHeight: 6,
-                backgroundColor: Colors.white, color: C.primary)),
-          ],
-          const SizedBox(height: 14),
-          FilledButton.icon(
-            onPressed: () async {
-              if (guest && !await requireMember(context, reason: 'Log in to back up your files')) return;
-              if (context.mounted) HomeShell.of(context)?.go(HomeShellState.cloudTab);
-            },
-            icon: Icon(guest ? Icons.login : Icons.cloud_upload_outlined, size: 20),
-            label: Text(guest ? 'Get started' : 'Upload files'),
-          ),
-        ])),
-        const SizedBox(width: 12),
-        Container(
-          width: 84, height: 84,
-          decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle,
-              boxShadow: [BoxShadow(color: Color(0x1F2563EB), blurRadius: 18, offset: Offset(0, 6))]),
-          alignment: Alignment.center,
-          child: const CloudMark(size: 54),
-        ),
-      ]),
-    );
-  }
-}
-
-class _RecentFile extends StatelessWidget {
-  const _RecentFile({required this.file});
-  final Json file;
-  @override
-  Widget build(BuildContext context) {
-    final mime = file['mime'] as String? ?? '';
-    final (IconData icon, Color color) = mime.startsWith('image/') ? (Icons.image_outlined, C.primary)
-        : mime.startsWith('video/') ? (Icons.movie_outlined, C.accent)
-        : mime.startsWith('audio/') ? (Icons.music_note_outlined, C.warningText) : (Icons.description_outlined, C.muted);
-    return ListTile(
-      leading: Container(width: 40, height: 40, decoration: BoxDecoration(color: C.surface2, borderRadius: BorderRadius.circular(10)),
-          child: Icon(icon, color: color)),
-      title: Text(file['name'] as String? ?? '', maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text('${formatBytes(file['size_bytes'] as num? ?? 0)} · ${timeAgo(DateTime.tryParse(file['created_at']?.toString() ?? '')?.toLocal())}',
-          style: const TextStyle(color: C.muted, fontSize: 12)),
-      onTap: () => HomeShell.of(context)?.go(HomeShellState.cloudTab),
-    );
-  }
 }
 
 /// Search Flixvault videos and channels (opened from Explore and Feed).

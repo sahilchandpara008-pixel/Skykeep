@@ -5,7 +5,10 @@ import 'package:skykeep/screens/cloud.dart';
 import 'package:skykeep/screens/explore.dart';
 import 'package:skykeep/screens/feed.dart';
 import 'package:skykeep/screens/home.dart';
+import 'package:skykeep/screens/post.dart';
+import 'package:skykeep/services/api.dart';
 import 'package:skykeep/services/status.dart';
+import 'package:skykeep/widgets/media.dart';
 
 import 'fakes.dart';
 
@@ -26,30 +29,71 @@ void main() {
     expect(find.text('For You'), findsOneWidget);
   });
 
-  testWidgets('Explore: greeting, cloud summary, Flixvault tabs, recent files, videos', (t) async {
+  testWidgets('Explore (home): Flixvault layout, pills pinned in the bar, no cloud card or recent files', (t) async {
     final api = FakeApi(status: statusJson(quota: 16106127360, used: 1073741824), posts: _posts)
       ..recentFilesList = [{'id': 'f1', 'name': 'Vacation.jpg', 'mime': 'image/jpeg', 'size_bytes': 2400000,
         'created_at': DateTime.now().toIso8601String()}];
     await pumpApp(t, api, const ExploreScreen());
-    expect(find.textContaining('Asha'), findsOneWidget);
-    expect(find.text('Upload files'), findsOneWidget);
-    expect(find.text('Vacation.jpg'), findsOneWidget);
-    expect(find.widgetWithText(ChoiceChip, 'All'), findsOneWidget);
-    for (final c in ['Latest', 'Popular', 'Most watched']) {
-      expect(find.widgetWithText(ChoiceChip, c), findsOneWidget);
+    // Owner: Cloud lives on its own tab only, not on home.
+    expect(find.text('Upload files'), findsNothing);
+    expect(find.text('Vacation.jpg'), findsNothing);
+    expect(find.text('Recent files'), findsNothing);
+    expect(find.textContaining('Your files'), findsNothing);
+    expect(find.textContaining('Asha'), findsNothing); // no greeting, as in Flixvault
+    expect(find.byTooltip('Search'), findsOneWidget);
+    // The pills sit in the app bar, so they stay put while the grid scrolls.
+    for (final c in ['All', 'Latest', 'Popular', 'Most watched']) {
+      expect(find.descendant(of: find.byType(AppBar), matching: find.widgetWithText(ChoiceChip, c)), findsOneWidget, reason: c);
     }
     expect(find.widgetWithText(ChoiceChip, 'Tech'), findsNothing); // no more SkyKeep channel categories
+    expect(find.text('Recommended for you'), findsOneWidget);
+    expect(find.text('Sunrise over the hills'), findsOneWidget);
+    expect(api.exploreTabs, ['all']);
     await t.tap(find.widgetWithText(ChoiceChip, 'Popular'));
     await t.pumpAndSettle();
     expect(api.exploreTabs.last, 'popular');
+    expect(t.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Popular')).selected, isTrue);
     expect(find.text('Suggested channels'), findsNothing);
+    expect(find.text('Sunrise over the hills'), findsOneWidget);
+    // Back to All: kept alive, not loaded again.
+    final calls = api.exploreTabs.length;
+    await t.tap(find.widgetWithText(ChoiceChip, 'All'));
+    await t.pumpAndSettle();
+    expect(api.exploreTabs.length, calls);
+  });
+
+  testWidgets('Explore: swiping the grid changes the pill', (t) async {
+    final api = FakeApi(status: statusJson(), posts: _posts);
+    await pumpApp(t, api, const ExploreScreen());
+    await t.fling(find.byType(TabBarView), const Offset(-300, 0), 1000);
+    await t.pumpAndSettle();
+    expect(t.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Latest')).selected, isTrue);
+    expect(api.exploreTabs.last, 'latest');
+  });
+
+  testWidgets('Explore: tapping a poster opens the post', (t) async {
+    await pumpApp(t, FakeApi(status: statusJson(), posts: _posts), const ExploreScreen());
+    await t.tap(find.byType(PosterTile).first);
+    await t.pumpAndSettle();
+    expect(find.byType(PostScreen), findsOneWidget);
+  });
+
+  testWidgets('Explore as guest: same home, no cloud card', (t) async {
+    await pumpApp(t, FakeApi(guest: true, status: statusJson(guest: true), posts: _posts), const ExploreScreen());
+    expect(find.text('Get started'), findsNothing);
+    expect(find.text('Recent files'), findsNothing);
     expect(find.text('Sunrise over the hills'), findsOneWidget);
   });
 
-  testWidgets('Explore as guest: Get started, no recent files', (t) async {
-    await pumpApp(t, FakeApi(guest: true, status: statusJson(guest: true), posts: _posts), const ExploreScreen());
-    expect(find.text('Get started'), findsOneWidget);
-    expect(find.text('Recent files'), findsNothing);
+  testWidgets('Explore: empty state', (t) async {
+    await pumpApp(t, FakeApi(status: statusJson(), posts: const []), const ExploreScreen());
+    expect(find.text('Nothing here yet'), findsOneWidget);
+  });
+
+  testWidgets('Explore: error state with Retry', (t) async {
+    await pumpApp(t, _FailingApi(status: statusJson()), const ExploreScreen());
+    expect(find.text('Could not load videos.'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
   });
 
   testWidgets('Feed: Following shows joined channels', (t) async {
@@ -94,4 +138,10 @@ void main() {
     expect(compactCount(245000), '245K');
     expect(compactCount(3400000), '3.4M');
   });
+}
+
+class _FailingApi extends FakeApi {
+  _FailingApi({super.status});
+  @override
+  Future<List<Json>> fvExplore({String tab = 'all', int offset = 0, String? search}) async => throw Exception('offline');
 }
