@@ -14,6 +14,8 @@ import 'package:skykeep/services/flixvault.dart';
 import 'package:skykeep/services/play_queue.dart';
 import 'package:skykeep/services/status.dart';
 import 'package:skykeep/services/upi.dart';
+import 'package:skykeep/widgets/common.dart';
+import 'package:skykeep/widgets/media.dart';
 
 import 'fakes.dart';
 
@@ -27,6 +29,17 @@ Json _post(String id, {String channel = 'ch1', bool premium = false, bool previe
             'has_preview': preview},
       ],
     });
+
+/// Popular videos 30 per page (40 in all), like fv_explore.
+class _PagedApi extends FakeApi {
+  _PagedApi() : super(status: statusJson());
+  final offsets = <int>[];
+  @override
+  Future<List<Json>> fvExplore({String tab = 'all', int offset = 0, String? search}) async {
+    offsets.add(offset);
+    return [for (var i = offset; i < (offset + fvPageSize).clamp(0, 40); i++) _post('x$i', channel: 'other', premium: i.isEven)];
+  }
+}
 
 class _QueueApi extends FakeApi {
   _QueueApi(this.pages);
@@ -210,5 +223,27 @@ void main() {
     shell.didChangeAppLifecycleState(AppLifecycleState.resumed);
     await t.pumpAndSettle();
     expect(t.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, HomeShellState.cloudTab, reason: 'short trip');
+  });
+
+  testWidgets('More to watch is a poster grid like Explore and loads more as you scroll', (t) async {
+    final api = _PagedApi()..postValue = _post('p1');
+    await pumpApp(t, api, const PostScreen(postId: 'p1'), height: 900);
+    expect(find.text('More to watch'), findsOneWidget);
+    expect(find.byType(SliverGrid), findsWidgets);
+    final first = find.byType(PosterTile).evaluate().length;
+    expect(first, greaterThan(0));
+    expect(find.descendant(of: find.byType(PosterTile), matching: find.byType(PremiumBadge)), findsWidgets);
+    for (var i = 0; i < 12; i++) {
+      await t.drag(find.byType(CustomScrollView), const Offset(0, -900));
+      await t.pumpAndSettle();
+    }
+    expect(api.offsets, contains(30), reason: 'next page of the Popular list');
+    expect(find.text('Video x39'), findsOneWidget, reason: 'the last popular video is reached');
+  });
+
+  testWidgets('Premium badge: PREMIUM tag, crown-only when compact', (t) async {
+    await pumpApp(t, FakeApi(), const Scaffold(body: Column(children: [PremiumBadge(), PremiumBadge(compact: true)])));
+    expect(find.text('PREMIUM'), findsOneWidget);
+    expect(find.byIcon(Icons.workspace_premium_rounded), findsNWidgets(2));
   });
 }

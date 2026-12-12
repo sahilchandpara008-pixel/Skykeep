@@ -4,6 +4,9 @@ import 'package:skykeep/screens/channels.dart';
 import 'package:skykeep/screens/checkout.dart';
 import 'package:skykeep/screens/cloud.dart';
 import 'package:skykeep/screens/explore.dart';
+import 'package:skykeep/screens/feed.dart';
+import 'package:skykeep/screens/post.dart';
+import 'package:skykeep/services/flixvault.dart';
 import 'package:skykeep/screens/home.dart';
 import 'package:skykeep/screens/measurement_preferences.dart';
 import 'package:skykeep/screens/premium.dart';
@@ -23,7 +26,20 @@ final _channels = [
   {'id': 'c2', 'name': 'Travel Diaries', 'members_count': 340, 'category': 'Travel', 'review_status': 'approved'},
 ];
 
+Map<String, dynamic> _fv(String id, {bool premium = false, String channel = 'Travel Diaries', int seconds = 5400}) => fvPostRow({
+      'id': id, 'channel_id': 'c2', 'title': 'Weekend trip to the hills, part $id', 'caption': 'Three friends, one old car and the long road north.',
+      'published_at': '2026-11-20T10:00:00Z', 'channel': {'id': 'c2', 'name': channel},
+      'items': [{'id': 'i$id', 'kind': 'video', 'is_premium': premium, 'duration_s': seconds, 'position': 0, 'playable': true, 'has_preview': true}],
+    });
+final _fvPosts = [for (var i = 1; i <= 6; i++) _fv('$i', premium: i.isEven)];
+
 Map<String, (FakeApi Function(), Widget)> screens() => {
+      'feed': (() => FakeApi(status: statusJson(), posts: _fvPosts), const FeedScreen()),
+      'post': (() => FakeApi(status: statusJson(), posts: _fvPosts)..postValue = _fv('9', premium: true), const PostScreen(postId: 'p9')),
+      'channel_page': (() => FakeApi(status: statusJson(), posts: _fvPosts)
+        ..channelPageValue = (channel: fvChannelRow({'id': 'c2', 'name': 'Travel Diaries', 'members_count': 12400,
+            'description': 'Road trips and small towns.'}), posts: _fvPosts, folders: [{'id': 'f1', 'name': 'Season 1'}]),
+          const ChannelPage(channelId: 'c2')),
       'explore': (() => FakeApi(status: statusJson(), posts: _posts), const ExploreScreen()),
       'channels': (() => FakeApi(status: statusJson(), channelsList: _channels), const ChannelsScreen()),
       'cloud': (() => FakeApi(status: statusJson(hasPlan: true, premium: true, quota: 2199023255552, used: 5368709120)), const CloudScreen()),

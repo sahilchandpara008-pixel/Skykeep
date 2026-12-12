@@ -34,9 +34,9 @@ class PremiumScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: Row(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.workspace_premium, color: C.gold),
+          const Icon(Icons.workspace_premium_rounded, color: C.gold),
           const SizedBox(width: 8),
-          Flexible(child: Text(mode == PremiumMode.web && !s.hasPlan ? 'Go Premium' : 'Premium', overflow: TextOverflow.ellipsis)),
+          const Flexible(child: Text('Premium', overflow: TextOverflow.ellipsis)),
         ]),
         actions: const [ProfileButton()],
       ),
@@ -53,7 +53,6 @@ class FreeAccountCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final app = AppScope.read(context);
     return ListView(padding: const EdgeInsets.all(16), children: [
       Card(child: Padding(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Center(child: Container(width: 76, height: 76, decoration: const BoxDecoration(color: C.primarySoft, shape: BoxShape.circle),
@@ -74,40 +73,9 @@ class FreeAccountCard extends StatelessWidget {
           GradientButton(label: 'Log in', onPressed: () => requireMember(context, reason: 'Log in to get 15 GB free')),
         ] else ...[
           StorageMeter(used: status.usedBytes, quota: status.quotaBytes),
-          const SizedBox(height: 16),
-          _AccessStatus(status: status, onRequest: () async {
-            try {
-              await app.api.requestFullAccess();
-              await app.refresh();
-            } catch (e) {
-              if (context.mounted) toast(context, friendlyError(e));
-            }
-          }),
         ],
       ]))),
     ]);
-  }
-}
-
-class _AccessStatus extends StatelessWidget {
-  const _AccessStatus({required this.status, required this.onRequest});
-  final AppStatus status;
-  final VoidCallback onRequest;
-  @override
-  Widget build(BuildContext context) {
-    if (status.isPremium || !status.isOrganic) {
-      return const Row(children: [Icon(Icons.verified, color: C.success), SizedBox(width: 8), Expanded(child: Text('Full access'))]);
-    }
-    return switch (status.accessStatus) {
-      'pending' => const Row(children: [Icon(Icons.hourglass_top, color: C.warning), SizedBox(width: 8),
-          Expanded(child: Text('Full access requested — waiting for approval'))]),
-      'approved' => const Row(children: [Icon(Icons.verified, color: C.success), SizedBox(width: 8), Expanded(child: Text('Full access approved'))]),
-      'rejected' => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Text('Your request was not approved.', style: TextStyle(color: C.dangerText)),
-          TextButton(onPressed: onRequest, child: const Text('Request again')),
-        ]),
-      _ => OutlinedButton(onPressed: onRequest, child: const Text('Request full access')),
-    };
   }
 }
 

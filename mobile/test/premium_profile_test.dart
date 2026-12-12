@@ -15,15 +15,15 @@ void main() {
       expect(find.byKey(const Key('fake-web')), findsNothing);
     });
 
-    testWidgets('organic member in free mode: storage meter + request full access', (t) async {
-      await pumpApp(t, FakeApi(status: statusJson(source: 'organic', freeMode: true, plansVisible: false, quota: 16106127360)), const PremiumScreen());
-      expect(find.textContaining('of 15.0 GB used'), findsOneWidget);
-      expect(find.text('Request full access'), findsOneWidget);
-    });
-
-    testWidgets('organic pending / rejected states', (t) async {
-      await pumpApp(t, FakeApi(status: statusJson(source: 'organic', freeMode: true, plansVisible: false, access: 'pending')), const PremiumScreen());
-      expect(find.text('Full access requested — waiting for approval'), findsOneWidget);
+    testWidgets('organic member in free mode: storage meter, no full-access request or wording', (t) async {
+      for (final access in ['none', 'rejected']) {
+        await pumpApp(t, FakeApi(status: statusJson(source: 'organic', freeMode: true, plansVisible: false, quota: 16106127360, access: access)),
+            const PremiumScreen());
+        expect(find.textContaining('of 15.0 GB used'), findsOneWidget);
+        expect(find.textContaining('full access'), findsNothing);
+        expect(find.textContaining('Full access'), findsNothing);
+        expect(find.text('Request again'), findsNothing);
+      }
     });
 
     testWidgets('plans hidden: no web page, no prices, premium members message', (t) async {
@@ -46,7 +46,8 @@ void main() {
       expect(find.text('Monthly'), findsOneWidget);
       expect(find.text('FREE'), findsOneWidget);
       expect(find.text('₹799'), findsOneWidget);
-      expect(find.text('1 Year · ₹2.2 / day'), findsOneWidget);
+      expect(find.text('1 Year'), findsOneWidget);
+      expect(find.text('₹2.2 / day'), findsOneWidget);
       expect(find.text('Get Yearly · ₹799'), findsOneWidget);
       expect(find.text('Payments are paused right now. Please try again later.'), findsOneWidget);
       await t.tap(find.text('Monthly'));
@@ -109,10 +110,14 @@ void main() {
       expect(find.text('Payment history'), findsNothing);
     });
 
-    testWidgets('free mode: full access status, no Premium tile', (t) async {
-      await pumpApp(t, FakeApi(status: statusJson(freeMode: true, plansVisible: false, premium: true, quota: 16106127360)), const ProfileScreen());
-      expect(find.text('Go Premium'), findsNothing);
-      expect(find.text('Full access'), findsWidgets);
+    testWidgets('free mode: plain "Free account" line, no Premium tile, no full-access wording', (t) async {
+      for (final source in ['ads', 'organic']) {
+        await pumpApp(t, FakeApi(status: statusJson(source: source, freeMode: true, plansVisible: false, premium: true, quota: 16106127360)),
+            const ProfileScreen());
+        expect(find.text('Go Premium'), findsNothing);
+        expect(find.text('Free account'), findsOneWidget);
+        expect(find.textContaining('Full access'), findsNothing);
+      }
     });
 
     testWidgets('settings: policy buttons, logout, delete account', (t) async {

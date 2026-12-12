@@ -91,8 +91,6 @@ class FakeApi extends Api {
   @override
   Future<Json> claimFreePlan(String planId) async => {'plan_name': 'Monthly', 'ends_at': '2027-12-09T00:00:00Z'};
   @override
-  Future<String> requestFullAccess() async => 'pending';
-  @override
   Future<List<Json>> paymentHistory() async => const [];
   @override
   Future<String?> signedUrl(String bucket, String? key, {int seconds = 3600, bool download = false}) async => null;

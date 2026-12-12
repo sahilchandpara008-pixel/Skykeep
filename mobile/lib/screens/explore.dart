@@ -6,11 +6,10 @@ import '../services/flixvault.dart';
 import '../services/status.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
-import '../widgets/pro_player.dart' show clock;
-import 'channels.dart' show ChannelIcon, ChannelTile;
+import '../widgets/media.dart';
+import 'channels.dart' show ChannelTile;
 import 'home.dart';
 import 'login_sheet.dart';
-import 'post.dart';
 import 'profile.dart' show ProfileButton;
 
 class ExploreScreen extends StatefulWidget {
@@ -96,7 +95,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
     final header = <Widget>[
       Text(guest || name.isEmpty ? greeting : '$greeting, $name',
-          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: C.text)),
+          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: C.text, letterSpacing: -.4)),
       const SizedBox(height: 4),
       const Text('Your files and videos, in one place.', style: TextStyle(color: C.muted)),
       const SizedBox(height: 16),
@@ -105,65 +104,91 @@ class _ExploreScreenState extends State<ExploreScreen> {
         SectionHeader('Recent files', onSeeAll: () => HomeShell.of(context)?.go(HomeShellState.cloudTab)),
         Card(child: Column(children: [for (final f in _files) _RecentFile(file: f)])),
       ],
-      const SectionHeader('Videos'),
-      SizedBox(height: 40, child: ListView(scrollDirection: Axis.horizontal, children: [
-        for (final t in fvExploreTabs.entries)
-          Padding(padding: const EdgeInsets.only(right: 8), child: ChoiceChip(
-            label: Text(t.value),
-            selected: t.key == _tab,
-            showCheckmark: false,
-            onSelected: (_) => _pickTab(t.key),
-          )),
-      ])),
-      const SizedBox(height: 12),
     ];
-
-    final List<Widget> feed;
-    if (_error && _posts.isEmpty) {
-      feed = [Padding(padding: const EdgeInsets.only(top: 24), child: Center(child: Column(children: [
-        const Text('Could not load videos.', style: TextStyle(color: C.muted)),
-        TextButton(onPressed: _reload, child: const Text('Retry')),
-      ])))];
-    } else if (_loading && _posts.isEmpty) {
-      feed = const [Skeleton(height: 220), Skeleton(height: 220)];
-    } else if (_posts.isEmpty) {
-      feed = const [Padding(padding: EdgeInsets.symmetric(vertical: 32), child: Column(children: [
-        Icon(Icons.movie_outlined, size: 48, color: C.muted),
-        SizedBox(height: 8),
-        Text('No videos here yet', style: TextStyle(fontWeight: FontWeight.w600)),
-        Text('Check back later.', style: TextStyle(color: C.muted)),
-      ]))];
-    } else {
-      final queue = [for (final x in _posts) x['id'] as String];
-      feed = [
-        GridView.count(
-          shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
-          crossAxisCount: 3, mainAxisSpacing: 14, crossAxisSpacing: 10, childAspectRatio: .5,
-          children: [for (final p in _posts) PosterTile(post: p, queue: queue)],
-        ),
-        if (_more) const Padding(padding: EdgeInsets.only(top: 12), child: Skeleton(height: 120)),
-      ];
-    }
 
     return Scaffold(
       appBar: AppBar(
         title: const Logo(size: 30, wordmark: true),
         actions: [
-          IconButton(tooltip: 'Search', icon: const Icon(Icons.search), onPressed: () => openSearch(context)),
+          IconButton(tooltip: 'Search', icon: const Icon(Icons.search_rounded), onPressed: () => openSearch(context)),
           const ProfileButton(),
         ],
       ),
       body: RefreshIndicator(
         onRefresh: () async { await app.refresh(); await _reload(); },
-        child: ListView(
-          controller: _scroll,
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-          children: [...header, ...feed],
-        ),
+        child: LayoutBuilder(builder: (context, box) {
+          final List<Widget> grid;
+          if (_error && _posts.isEmpty) {
+            grid = [SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.fromLTRB(16, 24, 16, 24), child: Column(children: [
+              const Icon(Icons.cloud_off_rounded, color: C.danger, size: 32),
+              const SizedBox(height: 8),
+              const Text('Could not load videos.', style: TextStyle(color: C.muted)),
+              TextButton(onPressed: _reload, child: const Text('Retry')),
+            ])))];
+          } else if (_loading && _posts.isEmpty) {
+            grid = [PosterSkeletonRow(width: box.maxWidth, rows: 2)];
+          } else if (_posts.isEmpty) {
+            grid = const [SliverToBoxAdapter(child: Padding(padding: EdgeInsets.symmetric(vertical: 32), child: Column(children: [
+              Icon(Icons.explore_outlined, size: 44, color: C.primary),
+              SizedBox(height: 10),
+              Text('No videos here yet', style: TextStyle(fontWeight: FontWeight.w700, color: C.text)),
+              SizedBox(height: 2),
+              Text('New videos from channels show up here.', style: TextStyle(color: C.muted)),
+            ])))];
+          } else {
+            grid = [
+              PosterSliverGrid(posts: _posts, width: box.maxWidth),
+              if (_more) PosterSkeletonRow(width: box.maxWidth),
+            ];
+          }
+          return CustomScrollView(
+            controller: _scroll,
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverPadding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 0), sliver: SliverList.list(children: header)),
+              const SliverToBoxAdapter(child: SectionTitle('Recommended for you')),
+              SliverToBoxAdapter(child: SizedBox(height: 38, child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                children: [
+                  for (final t in fvExploreTabs.entries)
+                    Padding(padding: const EdgeInsets.only(right: 8), child: TabPill(
+                      label: t.value,
+                      selected: t.key == _tab,
+                      onSelected: () => _pickTab(t.key),
+                    )),
+                ],
+              ))),
+              const SliverToBoxAdapter(child: SizedBox(height: 14)),
+              ...grid,
+              const SliverToBoxAdapter(child: SizedBox(height: 12)),
+            ],
+          );
+        }),
       ),
     );
   }
+}
+
+/// Explore's tab pills (All · Latest · Popular · Most watched): solid brand blue when picked, outlined otherwise.
+class TabPill extends StatelessWidget {
+  const TabPill({super.key, required this.label, required this.selected, required this.onSelected});
+  final String label;
+  final bool selected;
+  final VoidCallback onSelected;
+  @override
+  Widget build(BuildContext context) => ChoiceChip(
+        label: Text(label),
+        selected: selected,
+        showCheckmark: false,
+        onSelected: (_) => onSelected(),
+        color: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? C.primary : C.surface),
+        side: BorderSide(color: selected ? C.primary : C.border),
+        shape: const StadiumBorder(),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        labelStyle: TextStyle(fontSize: 14, fontWeight: selected ? FontWeight.w700 : FontWeight.w500, color: selected ? Colors.white : C.text),
+      );
 }
 
 /// Hero card: cloud usage + upload / log-in call to action.
@@ -233,95 +258,6 @@ class _RecentFile extends StatelessWidget {
   }
 }
 
-/// Portrait poster with the title underneath (Explore grid).
-class PosterTile extends StatelessWidget {
-  const PosterTile({super.key, required this.post, this.queue = const []});
-  final Json post;
-  final List<String> queue;
-  @override
-  Widget build(BuildContext context) {
-    final items = (post['post_items'] as List?) ?? const [];
-    final thumb = items.isEmpty ? null : (items.first as Map)['thumbnail_key'] as String?;
-    final premium = items.any((e) => (e as Map)['is_premium'] == true);
-    final seconds = items.isEmpty ? null : (items.first as Map)['duration_s'] as int?;
-    return InkWell(
-      borderRadius: BorderRadius.circular(20),
-      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PostScreen(postId: post['id'] as String, queue: queue))),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Expanded(child: ClipRRect(borderRadius: BorderRadius.circular(20), child: MediaThumb(keyName: thumb, premium: premium, seconds: seconds))),
-        const SizedBox(height: 6),
-        Text(post['title'] as String? ?? '', maxLines: 2, overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13, height: 1.2)),
-      ]),
-    );
-  }
-}
-
-class PostCard extends StatelessWidget {
-  const PostCard({super.key, required this.post, this.queue = const []});
-  final Json post;
-  final List<String> queue;
-  @override
-  Widget build(BuildContext context) {
-    final items = (post['post_items'] as List?) ?? const [];
-    final thumb = items.isEmpty ? null : (items.first as Map)['thumbnail_key'] as String?;
-    final premium = items.any((e) => (e as Map)['is_premium'] == true);
-    final channel = post['channels'] as Map?;
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PostScreen(postId: post['id'] as String, queue: queue))),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          AspectRatio(aspectRatio: 16 / 9, child: MediaThumb(keyName: thumb, premium: premium)),
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(children: [
-              if (channel != null) ...[ClipOval(child: ChannelIcon(keyName: channel['icon_url'] as String?, size: 34)), const SizedBox(width: 10)],
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(post['title'] as String? ?? '', maxLines: 2, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-                if (channel != null)
-                  Text('${channel['name'] ?? ''}',
-                      maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: C.muted, fontSize: 12)),
-              ])),
-            ]),
-          ),
-        ]),
-      ),
-    );
-  }
-}
-
-class MediaThumb extends StatelessWidget {
-  const MediaThumb({super.key, required this.keyName, this.premium = false, this.seconds});
-  /// A Flixvault image URL (https) or a key in the `media` bucket.
-  final String? keyName;
-  final bool premium;
-  final int? seconds;
-  @override
-  Widget build(BuildContext context) {
-    final api = AppScope.read(context).api;
-    final direct = fvImage(keyName);
-    return Stack(fit: StackFit.expand, children: [
-      Container(color: C.surface2, child: const Icon(Icons.play_circle_outline, size: 48, color: C.muted)),
-      if (direct != null)
-        Image.network(direct, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox())
-      else if (keyName != null)
-        FutureBuilder<String?>(
-          future: api.signedUrl('media', keyName),
-          builder: (_, s) => s.data == null ? const SizedBox() : Image.network(s.data!, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox()),
-        ),
-      if (premium) const Positioned(top: 8, left: 8, child: PremiumBadge()),
-      if (seconds != null && seconds! > 0)
-        Positioned(right: 6, bottom: 6, child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-          decoration: BoxDecoration(color: C.navy.withValues(alpha: .8), borderRadius: BorderRadius.circular(6)),
-          child: Text(clock(Duration(seconds: seconds!)), style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
-        )),
-    ]);
-  }
-}
-
 /// Search Flixvault videos and channels (opened from Explore and Feed).
 Future<void> openSearch(BuildContext context) async {
   final q = await showSearch<String?>(context: context, delegate: _Search());
@@ -362,19 +298,29 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
             future: _tab == 0 ? _videos : _channels,
             builder: (_, s) {
               if (s.hasError) return const EmptyState(icon: Icons.cloud_off, title: 'Search failed');
-              if (!s.hasData) return const SkeletonList(count: 3);
+              if (!s.hasData) {
+                return _tab == 1 ? const SkeletonList(count: 8, tiles: true)
+                    : LayoutBuilder(builder: (context, box) => CustomScrollView(slivers: [
+                        const SliverToBoxAdapter(child: SizedBox(height: 8)),
+                        PosterSkeletonRow(width: box.maxWidth, rows: 3),
+                      ]));
+              }
               if (s.data!.isEmpty) {
-                return EmptyState(icon: Icons.search_off, title: _tab == 0 ? 'No matching videos' : 'No matching channels',
+                return EmptyState(icon: Icons.search_off_rounded, title: _tab == 0 ? 'No matching videos' : 'No matching channels',
                     message: 'Try a different word.');
               }
               final rows = s.data!;
+              if (_tab == 0) {
+                return LayoutBuilder(builder: (context, box) => CustomScrollView(slivers: [
+                  const SliverToBoxAdapter(child: SizedBox(height: 8)),
+                  PosterSliverGrid(posts: rows, width: box.maxWidth),
+                ]));
+              }
               return ListView.separated(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                 itemCount: rows.length,
-                separatorBuilder: (_, _) => SizedBox(height: _tab == 0 ? 12 : 10),
-                itemBuilder: (_, i) => _tab == 0
-                    ? PostCard(post: rows[i], queue: [for (final x in rows) x['id'] as String])
-                    : ChannelTile(channel: rows[i]),
+                separatorBuilder: (_, _) => const SizedBox(height: 10),
+                itemBuilder: (_, i) => ChannelTile(channel: rows[i]),
               );
             },
           )),

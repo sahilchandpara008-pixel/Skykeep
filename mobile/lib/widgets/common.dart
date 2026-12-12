@@ -22,28 +22,56 @@ class Logo extends StatelessWidget {
       );
 }
 
+/// Grey block shaped like what is coming (no animation, so tests can settle).
 class Skeleton extends StatelessWidget {
-  const Skeleton({super.key, this.height = 72});
+  const Skeleton({super.key, this.height = 72, this.width, this.radius = 16, this.margin = const EdgeInsets.only(bottom: 12)});
   final double height;
+  final double? width;
+  final double radius;
+  final EdgeInsets margin;
   @override
   Widget build(BuildContext context) => Container(
         height: height,
-        margin: const EdgeInsets.only(bottom: 12),
-        decoration: BoxDecoration(color: C.surface2, borderRadius: BorderRadius.circular(16)),
+        width: width,
+        margin: margin,
+        decoration: BoxDecoration(color: C.surface2, borderRadius: BorderRadius.circular(radius)),
       );
 }
 
+/// Loading placeholder shaped like the list that is coming: video cards (16:9 + two lines) or, with
+/// [tiles], channel rows (round avatar + two lines), so the screen doesn't jump when it arrives.
 class SkeletonList extends StatelessWidget {
-  const SkeletonList({super.key, this.count = 6});
+  const SkeletonList({super.key, this.count = 6, this.tiles = false});
   final int count;
+  final bool tiles;
   @override
-  Widget build(BuildContext context) => ListView(
-        padding: const EdgeInsets.all(16),
-        physics: const AlwaysScrollableScrollPhysics(),
-        children: [for (var i = 0; i < count; i++) const Skeleton()],
+  Widget build(BuildContext context) => Semantics(
+        label: 'Loading',
+        child: ListView.separated(
+          padding: const EdgeInsets.all(16),
+          physics: const AlwaysScrollableScrollPhysics(),
+          itemCount: tiles ? count : (count / 2).ceil().clamp(1, 4),
+          separatorBuilder: (_, _) => SizedBox(height: tiles ? 16 : 24),
+          itemBuilder: (_, _) => tiles
+              ? const Row(children: [
+                  Skeleton(width: 52, height: 52, radius: 26, margin: EdgeInsets.zero),
+                  SizedBox(width: 12),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Skeleton(width: 160, height: 14, radius: 8, margin: EdgeInsets.only(bottom: 8)),
+                    Skeleton(width: 100, height: 11, radius: 8, margin: EdgeInsets.zero),
+                  ])),
+                ])
+              : const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  AspectRatio(aspectRatio: 16 / 9, child: Skeleton(radius: 18, margin: EdgeInsets.zero)),
+                  SizedBox(height: 12),
+                  Skeleton(width: 220, height: 15, radius: 8, margin: EdgeInsets.only(bottom: 8)),
+                  Skeleton(width: 140, height: 12, radius: 8, margin: EdgeInsets.zero),
+                ]),
+        ),
       );
 }
 
+/// Empty list: icon in a soft rounded square, a title and a muted line under it.
 class EmptyState extends StatelessWidget {
   const EmptyState({super.key, required this.icon, required this.title, this.message, this.action});
   final IconData icon;
@@ -53,29 +81,46 @@ class EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(32),
+        padding: const EdgeInsets.fromLTRB(32, 56, 32, 32),
         children: [
-          const SizedBox(height: 48),
-          Icon(icon, size: 56, color: C.muted),
-          const SizedBox(height: 12),
-          Text(title, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium),
+          Center(child: Container(
+            width: 88,
+            height: 88,
+            decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(28), border: Border.all(color: C.border)),
+            child: Icon(icon, size: 40, color: C.primary),
+          )),
+          const SizedBox(height: 20),
+          Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: C.text)),
           if (message != null) ...[
             const SizedBox(height: 6),
-            Text(message!, textAlign: TextAlign.center, style: const TextStyle(color: C.muted)),
+            Text(message!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 14.5, height: 1.5, color: C.muted)),
           ],
-          if (action != null) ...[const SizedBox(height: 16), Center(child: action!)],
+          if (action != null) ...[const SizedBox(height: 20), Center(child: action!)],
         ],
       );
 }
 
+/// Load failed: red-tinted circle, the message and a "Retry" button.
 class ErrorRetry extends StatelessWidget {
   const ErrorRetry({super.key, required this.onRetry, this.message = 'Something went wrong.'});
   final VoidCallback onRetry;
   final String message;
   @override
-  Widget build(BuildContext context) => EmptyState(
-        icon: Icons.cloud_off, title: message,
-        action: OutlinedButton(onPressed: onRetry, child: const Text('Retry')),
+  Widget build(BuildContext context) => ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(32, 56, 32, 32),
+        children: [
+          Center(child: Container(
+            width: 80,
+            height: 80,
+            decoration: BoxDecoration(color: C.danger.withValues(alpha: .1), shape: BoxShape.circle),
+            child: const Icon(Icons.cloud_off_rounded, size: 38, color: C.danger),
+          )),
+          const SizedBox(height: 18),
+          Text(message, textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, color: C.muted)),
+          const SizedBox(height: 18),
+          Center(child: FilledButton.icon(onPressed: onRetry, icon: const Icon(Icons.refresh_rounded), label: const Text('Retry'))),
+        ],
       );
 }
 
@@ -121,16 +166,143 @@ class StorageRing extends StatelessWidget {
   }
 }
 
+/// The Premium mark (Flixvault's shape in SkyKeep's gold): a small rounded tag with a crown and PREMIUM.
+/// [compact] is the crown alone, for thumbnails and poster corners. Used everywhere premium content is shown.
 class PremiumBadge extends StatelessWidget {
-  const PremiumBadge({super.key});
+  const PremiumBadge({super.key, this.compact = false});
+  final bool compact;
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: 'Premium',
+        excludeSemantics: true,
+        child: Container(
+          padding: EdgeInsets.symmetric(horizontal: compact ? 4 : 7, vertical: 4),
+          decoration: BoxDecoration(
+            color: C.gold,
+            borderRadius: BorderRadius.circular(compact ? 8 : 7),
+            boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 6, offset: Offset(0, 2))],
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.workspace_premium_rounded, size: compact ? 13 : 12, color: C.navy),
+            if (!compact) ...[
+              const SizedBox(width: 3),
+              const Text('PREMIUM', textScaler: TextScaler.noScaling,
+                  style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: .3, color: C.navy, height: 1.1)),
+            ],
+          ]),
+        ),
+      );
+}
+
+/// Duration / count pill on thumbnails ("1:35", "3 parts").
+class ThumbPill extends StatelessWidget {
+  const ThumbPill(this.text, {super.key, this.icon});
+  final String text;
+  final IconData? icon;
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-        decoration: BoxDecoration(color: C.gold, borderRadius: BorderRadius.circular(20)),
-        child: const Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(Icons.workspace_premium, color: C.navy, size: 14),
-          SizedBox(width: 4),
-          Text('Premium', style: TextStyle(color: C.navy, fontSize: 12, fontWeight: FontWeight.w700)),
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+        decoration: BoxDecoration(color: C.navy.withValues(alpha: .78), borderRadius: BorderRadius.circular(6)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (icon != null) ...[Icon(icon, size: 12, color: Colors.white), const SizedBox(width: 3)],
+          Text(text, textScaler: TextScaler.noScaling,
+              style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
+        ]),
+      );
+}
+
+/// Round play button over video thumbnails.
+class PlayOverlay extends StatelessWidget {
+  const PlayOverlay({super.key, this.size = 44, this.filled = false});
+  final double size;
+
+  /// Brand-blue disc with a glow (the post page's big play button).
+  final bool filled;
+  @override
+  Widget build(BuildContext context) => Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: filled ? C.primary : C.navy.withValues(alpha: .6),
+          shape: BoxShape.circle,
+          border: filled ? null : Border.all(color: const Color(0x33FFFFFF)),
+          boxShadow: filled ? const [BoxShadow(color: Color(0x732563EB), blurRadius: 30, offset: Offset(0, 8))] : null,
+        ),
+        child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: size * .62),
+      );
+}
+
+/// Bottom fade over thumbnails so overlay text stays readable.
+const thumbScrim = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x000B1220), Color(0x990B1220)]);
+
+/// Slight shrink while pressed, for cards and tiles. Does not change taps.
+class PressScale extends StatefulWidget {
+  const PressScale({super.key, required this.child});
+  final Widget child;
+  @override
+  State<PressScale> createState() => _PressScaleState();
+}
+
+class _PressScaleState extends State<PressScale> {
+  bool _down = false;
+  @override
+  Widget build(BuildContext context) => Listener(
+        onPointerDown: (_) => setState(() => _down = true),
+        onPointerUp: (_) => setState(() => _down = false),
+        onPointerCancel: (_) => setState(() => _down = false),
+        child: AnimatedScale(scale: _down ? .97 : 1, duration: const Duration(milliseconds: 120), curve: Curves.easeOut, child: widget.child),
+      );
+}
+
+/// A description: the first few words, then "… see more" (tap to show all, "see less" to fold it again).
+class ExpandableCaption extends StatefulWidget {
+  const ExpandableCaption({super.key, required this.text, required this.style, this.words = 24});
+  final String text;
+  final TextStyle style;
+  final int words;
+  @override
+  State<ExpandableCaption> createState() => _ExpandableCaptionState();
+}
+
+class _ExpandableCaptionState extends State<ExpandableCaption> {
+  bool _open = false;
+  @override
+  Widget build(BuildContext context) {
+    final text = widget.text.trim();
+    final parts = text.split(RegExp(r'\s+'));
+    if (parts.length <= widget.words) return Text(text, style: widget.style);
+    return GestureDetector(
+      onTap: () => setState(() => _open = !_open),
+      child: Text.rich(TextSpan(style: widget.style, children: [
+        TextSpan(text: _open ? '$text ' : '${parts.take(widget.words).join(' ')}… '),
+        TextSpan(text: _open ? 'see less' : 'see more', style: const TextStyle(color: C.primary, fontWeight: FontWeight.w600)),
+      ])),
+    );
+  }
+}
+
+/// "More to watch" style heading: title, a short brand-blue bar and an optional muted line.
+class SectionTitle extends StatelessWidget {
+  const SectionTitle(this.text, {super.key, this.subtitle, this.trailing, this.padding = const EdgeInsets.fromLTRB(16, 20, 12, 12)});
+  final String text;
+  final String? subtitle;
+  final Widget? trailing;
+  final EdgeInsets padding;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: padding,
+        child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Semantics(header: true, child: Text(text,
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: C.text, letterSpacing: -.2))),
+            const SizedBox(height: 6),
+            Container(width: 40, height: 3, decoration: BoxDecoration(color: C.primary, borderRadius: BorderRadius.circular(2))),
+            if (subtitle != null) ...[
+              const SizedBox(height: 4),
+              Text(subtitle!, style: const TextStyle(color: C.muted, fontSize: 12.5)),
+            ],
+          ])),
+          ?trailing,
         ]),
       );
 }
