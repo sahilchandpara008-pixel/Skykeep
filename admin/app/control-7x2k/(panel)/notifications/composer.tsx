@@ -1,29 +1,42 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import { Submit } from '@/components/ui';
+import { btn, Card, Field, Input, Select, Textarea } from '@/components/fv';
 import { supabaseBrowser, uploadWithProgress } from '@/lib/supabase/client';
+import { APP_NAME } from '@/lib/site';
 import { AUDIENCES } from './audiences';
-import { PhonePreview } from './auto-client';
+
+// Flixvault's "New message" composer (components/push-composer.tsx): four numbered steps and a live lock-screen
+// preview. Field names are SkyKeep's (title, body, image, type, target, url, audience, channel_ids, when, mode).
 
 type Option = { id: string; name: string };
 
-const TAPS = [['none', 'The app'], ['post', 'A video'], ['channel', 'A channel'], ['premium', 'Plans page'], ['url', 'A web link']] as const;
+const ACTIONS = [['none', 'App home'], ['premium', 'Premium page'], ['post', 'A video'], ['channel', 'A channel'], ['url', 'Website link']] as const;
 
-/** "Send a message" form: image upload, video search, channel audiences, live reach, test to my phone. */
+function Step({ n, children }: { n: number; children: React.ReactNode }) {
+  return (
+    <h2 className="mb-4 flex items-center gap-2.5 text-base font-semibold text-gray-900">
+      <span className="grid h-6 w-6 place-items-center rounded-full bg-brand-50 text-xs font-bold text-brand-600">{n}</span>
+      {children}
+    </h2>
+  );
+}
+
 export function PushComposer({ action, posts, channels, myPhones }: {
   action: (f: FormData) => Promise<void>; posts: Option[]; channels: Option[]; myPhones: number | null;
 }) {
   const [title, setTitle] = useState('');
+  const [body, setBody] = useState('');
   const [image, setImage] = useState('');
-  const [pct, setPct] = useState<number | null>(null);
-  const [imgErr, setImgErr] = useState<string | null>(null);
-  const [tap, setTap] = useState('none');
+  const [imgStatus, setImgStatus] = useState<string | null>(null);
+  const [tap, setTap] = useState<string>('none');
   const [postQuery, setPostQuery] = useState('');
   const [audience, setAudience] = useState('all');
   const [picked, setPicked] = useState<string[]>([]);
+  const [when, setWhen] = useState<'now' | 'later'>('now');
   const [reach, setReach] = useState<number | null>(null);
 
-  // Phones this message would reach (Flixvault's admin_push_reach); hidden when the database does not have it yet.
+  // Phones this message would reach (admin_push_reach); hidden when the database does not have it yet.
   useEffect(() => {
     let live = true;
     const t = setTimeout(async () => {
@@ -31,115 +44,185 @@ export function PushComposer({ action, posts, channels, myPhones }: {
         const { data, error } = await supabaseBrowser().rpc('admin_push_reach', { p_audience: audience, p_channel_ids: audience === 'channels' ? picked : [] });
         if (live) setReach(!error && typeof data === 'number' ? data : null);
       } catch { if (live) setReach(null); }
-    }, 300);
+    }, 250);
     return () => { live = false; clearTimeout(t); };
   }, [audience, picked]);
 
   const shownPosts = useMemo(() => {
     const q = postQuery.trim().toLowerCase();
-    return (q ? posts.filter((p) => p.name.toLowerCase().includes(q)) : posts).slice(0, 200);
+    return (q ? posts.filter((p) => p.name.toLowerCase().includes(q)) : posts).slice(0, 100);
   }, [posts, postQuery]);
 
   async function onFile(file: File | undefined) {
     if (!file) return;
-    setImgErr(null);
-    if (!/^image\/(jpeg|png)$/.test(file.type)) return setImgErr('Use a JPG or PNG image.');
-    if (file.size > 1024 * 1024) return setImgErr('Image must be 1 MB or smaller.');
-    setPct(0);
+    if (!/^image\/(jpeg|png)$/.test(file.type)) return setImgStatus('Use a JPG or PNG image.');
+    if (file.size > 1024 * 1024) return setImgStatus('Image must be 1 MB or smaller.');
+    setImgStatus('Uploading…');
     const key = `push/${crypto.randomUUID()}.${file.type === 'image/png' ? 'png' : 'jpg'}`;
     try {
-      await uploadWithProgress('downloads', key, file, setPct);
+      await uploadWithProgress('downloads', key, file, (p) => setImgStatus(`Uploading… ${p}%`));
       setImage(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/downloads/${key}`);
-    } catch (e) { setImgErr((e as Error).message); }
-    setPct(null);
+      setImgStatus(null);
+    } catch (e) { setImgStatus((e as Error).message); }
   }
 
+  const chip = (on: boolean) => `rounded-full border px-3 py-1.5 text-sm ${on ? 'border-brand-500 bg-brand-500 font-semibold text-white' : 'border-gray-300 text-gray-700 hover:bg-gray-100'}`;
+
   return (
-    <form action={action} className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
-     <div className="min-w-0 space-y-4 rounded-2xl border border-line bg-white p-5 shadow-sm">
-      <div>
-        <h2 className="text-base font-semibold text-ink">Send a message</h2>
-        <p className="mt-1 text-sm text-muted">Write it, pick who gets it, then send a test to your phone before sending to everyone.</p>
-      </div>
-      <div><label className="label flex justify-between gap-2" htmlFor="p-title"><span>Title</span><span className="tabular-nums">{title.length} / 80</span></label>
-        <input id="p-title" name="title" className="input" maxLength={80} required placeholder="New videos are waiting" value={title} onChange={(e) => setTitle(e.target.value)} /></div>
-      <div><label className="label" htmlFor="p-body">Message (optional)</label><textarea id="p-body" name="body" className="input" maxLength={240} rows={2} placeholder="12 new clips today in your channels" /></div>
-
-      <div>
-        <label className="label" htmlFor="p-img-file">Picture (optional)</label>
-        <div className="flex flex-wrap items-center gap-3 max-md:flex-col max-md:items-stretch">
-          {image
-            // eslint-disable-next-line @next/next/no-img-element
-            ? <img src={image} alt="" className="h-16 w-32 shrink-0 rounded-lg object-cover max-md:h-auto max-md:w-full max-md:aspect-[2/1]" />
-            : <div className="grid h-16 w-32 shrink-0 place-items-center rounded-lg border border-dashed border-line text-xs text-muted max-md:w-full">No picture</div>}
-          <div className="min-w-0 flex-1 space-y-1 max-md:space-y-2">
-            <input id="p-img-file" type="file" accept="image/jpeg,image/png" onChange={(e) => onFile(e.target.files?.[0])} className="file-input" />
-            {pct !== null && <div className="h-2 rounded bg-slate-200"><div className="h-2 rounded bg-accent" style={{ width: `${pct}%` }} /></div>}
-            <input name="image" className="input" aria-label="Picture link" placeholder="…or paste an https:// image link" value={image} onChange={(e) => setImage(e.target.value)} />
-            {image && <button type="button" className="btn-ghost" onClick={() => setImage('')}>Remove picture</button>}
-            {imgErr && <p className="text-xs text-red-700">{imgErr}</p>}
+    <form action={action} className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="min-w-0 space-y-5">
+        <Card>
+          <Step n={1}>Message</Step>
+          <div className="space-y-4">
+            <Field label="Title" hint={`Shown in bold. Keep it short. · ${title.length} / 80`}>
+              <Input name="title" maxLength={80} required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="🔥 New videos: …" />
+            </Field>
+            <Field label="Message" hint={`${body.length} / 240`}>
+              <Textarea name="body" rows={2} maxLength={240} value={body} onChange={(e) => setBody(e.target.value)} placeholder="12 new clips today in your channels. Tap to watch." />
+            </Field>
+            <div>
+              <p className="mb-1.5 text-sm font-medium text-gray-700">Image <span className="font-normal text-gray-500">(optional · wide 2:1 works best · JPG or PNG up to 1 MB)</span></p>
+              <div className="flex flex-wrap items-center gap-4">
+                {image
+                  // eslint-disable-next-line @next/next/no-img-element
+                  ? <img src={image} alt="" className="h-20 w-40 shrink-0 rounded-xl object-cover ring-1 ring-gray-200" />
+                  : <div className="grid h-20 w-40 shrink-0 place-items-center rounded-xl border border-dashed border-gray-300 text-xs text-gray-500">No image</div>}
+                <div className="min-w-0 flex-1 space-y-2">
+                  <Input type="file" accept="image/jpeg,image/png" onChange={(e) => onFile(e.target.files?.[0])} aria-label="Image" />
+                  <Input name="image" value={image} onChange={(e) => setImage(e.target.value)} placeholder="…or paste an https:// image link" aria-label="Image link" />
+                  {image && <button type="button" className={btn('danger')} onClick={() => setImage('')}>Remove image</button>}
+                  {imgStatus && <p className="text-xs text-gray-500">{imgStatus}</p>}
+                </div>
+              </div>
+            </div>
           </div>
-        </div>
-        <p className="help">Wide (2:1) pictures work best. JPG or PNG, up to 1 MB.</p>
-      </div>
+        </Card>
 
-      <div>
-        <label className="label" htmlFor="p-aud">Send to</label>
-        <select id="p-aud" name="audience" className="input" value={audience} onChange={(e) => setAudience(e.target.value)}>
-          {AUDIENCES.map(([k, l, d]) => <option key={k} value={k}>{l} — {d}</option>)}
-        </select>
-        {audience === 'channels' && (
-          <div className="mt-2 flex max-h-48 flex-wrap gap-1 overflow-y-auto rounded-lg border border-line p-2">
-            {channels.map((c) => {
-              const on = picked.includes(c.id);
+        <Card>
+          <Step n={2}>When tapped, open</Step>
+          <div className="mb-4 flex flex-wrap gap-2">
+            {ACTIONS.map(([v, l]) => <button key={v} type="button" className={chip(tap === v)} onClick={() => setTap(v)}>{l}</button>)}
+          </div>
+          <input type="hidden" name="type" value={tap} />
+          {tap === 'post' && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Search videos">
+                <Input value={postQuery} onChange={(e) => setPostQuery(e.target.value)} placeholder="Type a title" />
+              </Field>
+              <Field label="Video" hint="Published videos, newest first">
+                <Select name="target" defaultValue="" required>
+                  <option value="">Choose a video</option>
+                  {shownPosts.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </Select>
+              </Field>
+            </div>
+          )}
+          {tap === 'channel' && (
+            <Field label="Channel">
+              <Select name="target" defaultValue="" required>
+                <option value="">Choose a channel</option>
+                {channels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </Select>
+            </Field>
+          )}
+          {tap === 'url' && (
+            <Field label="Link" hint="Opens in the phone's browser">
+              <Input name="url" type="url" placeholder="https://" required />
+            </Field>
+          )}
+        </Card>
+
+        <Card>
+          <Step n={3}>Send to</Step>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {AUDIENCES.map(([value, t, sub]) => {
+              const on = audience === value;
               return (
-                <label key={c.id} className={`cursor-pointer ${on ? 'btn-primary' : 'btn-ghost'}`}>
-                  <input type="checkbox" name="channel_ids" value={c.id} checked={on} className="sr-only"
-                    onChange={() => setPicked(on ? picked.filter((x) => x !== c.id) : [...picked, c.id])} />{c.name}
-                </label>
+                <button key={value} type="button" onClick={() => setAudience(value)}
+                  className={`relative rounded-xl border p-3 text-left ${on ? 'border-brand-500 bg-brand-50' : 'border-gray-200 hover:bg-gray-50'}`}>
+                  {on && <span className="absolute right-3 top-3 grid h-5 w-5 place-items-center rounded-full bg-brand-500 text-[11px] font-bold text-white">✓</span>}
+                  <span className="block text-sm font-semibold text-gray-900">{t}</span>
+                  <span className="mt-0.5 block text-xs text-gray-500">{sub}</span>
+                </button>
               );
             })}
-            {!channels.length && <p className="text-xs text-muted">No channels.</p>}
           </div>
-        )}
-        {reach !== null && <p className="mt-1 text-xs text-emerald-700">Will reach <b>{reach.toLocaleString('en-IN')}</b> phone{reach === 1 ? '' : 's'} that allowed notifications.</p>}
-      </div>
+          <input type="hidden" name="audience" value={audience} />
+          {audience === 'channels' && (
+            <div className="mt-4 flex max-h-48 flex-wrap gap-2 overflow-y-auto">
+              {channels.map((c) => {
+                const on = picked.includes(c.id);
+                return (
+                  <label key={c.id} className={`cursor-pointer ${chip(on)}`}>
+                    <input type="checkbox" name="channel_ids" value={c.id} checked={on} className="sr-only"
+                      onChange={() => setPicked(on ? picked.filter((x) => x !== c.id) : [...picked, c.id])} />
+                    {c.name}
+                  </label>
+                );
+              })}
+              {!channels.length && <p className="text-xs text-gray-500">No channels.</p>}
+            </div>
+          )}
+          <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+            📱 Will reach <b className="text-base">{reach === null ? '…' : `${reach.toLocaleString('en-IN')} phones`}</b>
+            <span className="text-gray-500">· people who allowed notifications</span>
+          </div>
+        </Card>
 
-      <div>
-        <label className="label" htmlFor="p-type">When tapped, open</label>
-        <select id="p-type" name="type" className="input" value={tap} onChange={(e) => setTap(e.target.value)}>
-          {TAPS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-        </select>
-      </div>
-      {tap === 'post' && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div><label className="label" htmlFor="p-q">Search videos</label>
-            <input id="p-q" className="input" value={postQuery} onChange={(e) => setPostQuery(e.target.value)} placeholder="Type a title" /></div>
-          <div><label className="label" htmlFor="p-target">Video ({shownPosts.length} shown, newest first)</label>
-            <select id="p-target" name="target" className="input" defaultValue="" required>
-              <option value="">Choose a video</option>{shownPosts.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
+        <Card>
+          <Step n={4}>When</Step>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="inline-flex gap-1 rounded-xl border border-gray-200 p-1">
+              {(['now', 'later'] as const).map((w) => (
+                <button key={w} type="button" onClick={() => setWhen(w)}
+                  className={`rounded-lg px-3 py-1.5 text-sm ${when === w ? 'bg-gray-900 font-semibold text-gray-50' : 'text-gray-600'}`}>
+                  {w === 'now' ? 'Send now' : 'Schedule'}
+                </button>
+              ))}
+            </span>
+            {when === 'later' && (
+              <label className="flex items-center gap-2 text-sm text-gray-600">
+                <Input type="datetime-local" name="when" required className="w-auto!" />
+                India time
+              </label>
+            )}
+          </div>
+        </Card>
+
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <span className="text-xs text-gray-500">
+            {myPhones === null ? 'Test goes to the phones logged in as you'
+              : myPhones > 0 ? `Test goes to your ${myPhones} phone${myPhones === 1 ? '' : 's'}` : 'Open the app on your phone (logged in as you) to receive tests'}
+          </span>
+          <Submit name="mode" value="test" className={btn('secondary')}>📲 Send test to my phone</Submit>
+          <Submit name="mode" value="send" className={btn()} confirm="Send this notification?">
+            {when === 'later' ? 'Schedule' : reach ? `Send to ${reach.toLocaleString('en-IN')} phones` : 'Send'}
+          </Submit>
         </div>
-      )}
-      {tap === 'channel' && (
-        <div><label className="label" htmlFor="p-channel">Channel</label>
-          <select id="p-channel" name="target" className="input" defaultValue="" required>
-            <option value="">Choose a channel</option>{channels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
-      )}
-      {tap === 'url' && <div><label className="label" htmlFor="p-url">Web link</label><input id="p-url" name="url" type="url" className="input" placeholder="https://…" required /></div>}
-
-      <div><label className="label" htmlFor="p-when">Schedule (optional)</label><input id="p-when" type="datetime-local" name="when" className="input sm:w-64" />
-        <p className="help">India time. Leave empty to send now.</p></div>
-      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">
-        <span className="mr-auto text-xs text-muted max-md:w-full">{myPhones === null ? 'The test goes to the phones logged in as you.'
-          : myPhones > 0 ? `The test goes to your ${myPhones} phone${myPhones === 1 ? '' : 's'}.` : 'Open the app on your phone (logged in as you) to receive tests.'}</span>
-        <Submit name="mode" value="test" className="btn-ghost max-md:w-full">Send test to my phone</Submit>
-        <Submit name="mode" value="send" className="btn-primary max-md:w-full" confirm="Send this notification?">{reach ? `Send to ${reach.toLocaleString('en-IN')} phones` : 'Send'}</Submit>
       </div>
-     </div>
-      <aside className="min-w-0 space-y-2 lg:sticky lg:top-4">
-        <PhonePreview title={title} body="" titleName="title" bodyName="body" label="Preview on a phone" />
-        <p className="text-xs text-muted">This is how the message looks on a lock screen. The picture shows when the message is opened.</p>
-      </aside>
+
+      <div className="lg:sticky lg:top-6">
+        <div className="mb-3 flex justify-between text-xs font-medium text-gray-500"><span>Live preview</span><span>Android</span></div>
+        <div className="mx-auto w-[300px] max-w-full rounded-[38px] border border-gray-200 bg-gray-900 p-2.5 shadow-2xl">
+          <div className="min-h-[540px] rounded-[30px] px-2.5 py-3" style={{ background: 'linear-gradient(160deg,#1e293b,#0f172a 60%,#121a33)' }}>
+            <div className="flex justify-between px-3 text-xs font-semibold text-gray-200"><span>9:41</span><span>▾ ▮ 86%</span></div>
+            <p className="mt-6 text-center text-5xl font-light text-white">9:41</p>
+            <p className="mb-5 text-center text-xs text-gray-300">Today</p>
+            <div className="rounded-[20px] bg-gray-100/95 p-3 text-gray-900">
+              <div className="flex items-center gap-2 text-[11px] text-gray-600">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/icon.svg" alt="" className="h-[18px] w-[18px] rounded-[5px]" />
+                {APP_NAME} · now
+              </div>
+              <p className="mt-1.5 break-words text-sm font-bold">{title || 'Your title'}</p>
+              {(body || !title) && <p className="break-words text-[13px] leading-snug text-gray-700">{body || 'Your message'}</p>}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {image && <img src={image} alt="" className="mt-2.5 h-32 w-full rounded-xl object-cover" />}
+            </div>
+          </div>
+        </div>
+        <p className="mt-3 text-center text-xs text-gray-500">Updates as you type</p>
+      </div>
     </form>
   );
 }

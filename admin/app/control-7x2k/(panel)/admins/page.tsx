@@ -1,8 +1,7 @@
 import { requireAdmin, supabaseServer, supabaseSecret } from '@/lib/supabase/server';
 import { run, str } from '@/lib/action';
 import { Submit } from '@/components/ui';
-import { dateTime } from '@/lib/format';
-import { Badge, Card, CardHeader, PageHeader, RowCard, RowField, Table } from '@/components/admin';
+import { Badge, btn, Card, Field, Input, PageHeader, Select, Table, Td, Th, formatDate } from '@/components/fv';
 import { SITE_URL } from '@/lib/site';
 
 async function invite(f: FormData) {
@@ -52,44 +51,68 @@ export default async function Admins() {
   ]);
   const cname = new Map((channels ?? []).map((c) => [c.id, c.name]));
 
+  const channelsOf = (uid: string) => (access ?? []).filter((x) => x.user_id === uid).map((x) => cname.get(x.channel_id) ?? '?');
+
+  // Flixvault's Admins page: list on the left, add form on the right. SkyKeep invites by email (no temporary password).
   return (
     <>
-      <PageHeader title="Admins" subtitle="People who can sign in to this panel. Content admins only see the channels you give them." />
-      <div className="grid items-start gap-6 xl:grid-cols-3">
-        <section className="min-w-0 xl:col-span-2">
-          <Table cards={(admins ?? []).map((a) => (
-            <RowCard key={a.user_id} title={<span className="break-all">{a.email ?? a.user_id.slice(0, 8)}{a.user_id === me.userId && <span className="ml-2 text-xs font-normal text-muted">(you)</span>}</span>}
-              aside={a.role === 'owner' ? <Badge tone="accent">Owner</Badge> : <Badge>Content admin</Badge>}
-              actions={a.user_id !== me.userId ? <form action={remove}><input type="hidden" name="user_id" value={a.user_id} />
-                <Submit className="btn-danger w-full" confirm={`Remove ${a.email ?? 'this admin'}? (The last owner cannot be removed.)`}>Remove</Submit></form> : undefined}>
-              <RowField label="Channels"><span className="text-xs">{a.role === 'owner' ? 'All' : (access ?? []).filter((x) => x.user_id === a.user_id).map((x) => cname.get(x.channel_id)).join(', ') || 'None'}</span></RowField>
-              <RowField label="Added"><span className="text-xs">{dateTime(a.created_at)}</span></RowField>
-            </RowCard>
-          ))}>
-            <thead><tr><th>Email</th><th>Role</th><th>Channels</th><th>Added</th><th /></tr></thead>
-            <tbody>{(admins ?? []).map((a) => (
-              <tr key={a.user_id}>
-                <td className="break-all font-medium text-ink">{a.email ?? a.user_id.slice(0, 8)}{a.user_id === me.userId && <span className="ml-2 text-xs font-normal text-muted">(you)</span>}</td>
-                <td className="whitespace-nowrap">{a.role === 'owner' ? <Badge tone="accent">Owner</Badge> : <Badge>Content admin</Badge>}</td>
-                <td className="text-xs text-muted">{a.role === 'owner' ? 'All' : (access ?? []).filter((x) => x.user_id === a.user_id).map((x) => cname.get(x.channel_id)).join(', ') || 'None'}</td>
-                <td className="whitespace-nowrap text-xs text-muted">{dateTime(a.created_at)}</td>
-                <td className="w-px whitespace-nowrap text-right">{a.user_id !== me.userId && (
-                  <form action={remove}><input type="hidden" name="user_id" value={a.user_id} />
-                    <Submit className="btn-danger" confirm={`Remove ${a.email ?? 'this admin'}? (The last owner cannot be removed.)`}>Remove</Submit></form>)}</td>
-              </tr>))}</tbody>
+      <PageHeader title="Admins" subtitle="People who can sign in to this panel." />
+
+      <div className="grid gap-6 xl:grid-cols-3">
+        <div className="xl:col-span-2">
+          <Table>
+            <thead>
+              <tr><Th>Email</Th><Th>Role</Th><Th>Channels</Th><Th>Added</Th><Th /></tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {(admins ?? []).map((a) => (
+                <tr key={a.user_id}>
+                  <Td className="font-medium" main>{a.email ?? a.user_id.slice(0, 8)}</Td>
+                  <Td side>{a.role === 'owner' ? <Badge tone="red">Owner</Badge> : <Badge>Content admin</Badge>}</Td>
+                  <Td className="text-xs text-gray-600" label="Channels">
+                    {a.role === 'owner' ? 'All' : channelsOf(a.user_id).length === 0 ? 'None' : channelsOf(a.user_id).join(', ')}
+                  </Td>
+                  <Td className="whitespace-nowrap" label="Added">{formatDate(a.created_at)}</Td>
+                  <Td className="text-right" actions>
+                    {a.user_id !== me.userId && (
+                      <form action={remove}>
+                        <input type="hidden" name="user_id" value={a.user_id} />
+                        <Submit className="text-sm text-red-700 hover:underline" confirm={`Remove ${a.email ?? 'this admin'}? (The last owner cannot be removed.)`}>Remove</Submit>
+                      </form>
+                    )}
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
           </Table>
-        </section>
+        </div>
+
         <Card>
-          <CardHeader title="Invite an admin" description="They get an email to set their password. Someone who already has an account is added straight away." />
+          <h2 className="mb-1 font-semibold">Add an admin</h2>
+          <p className="mb-4 text-sm text-gray-500">They get an email to set their password. Someone who already has an account is added straight away.</p>
           <form action={invite} className="space-y-3">
-            <div><label className="label" htmlFor="em">Email</label><input id="em" name="email" type="email" className="input" required placeholder="name@example.com" /></div>
-            <div><label className="label" htmlFor="role">Role</label><select id="role" name="role" className="input"><option value="content">Content admin (assigned channels only)</option><option value="owner">Owner (everything)</option></select>
-              <p className="help">Owners see every page, including payments and users.</p></div>
-            <fieldset><legend className="label">Channel access (content admins only)</legend>
-              <div className="max-h-48 space-y-1 overflow-y-auto rounded-lg border border-line p-2">{(channels ?? []).map((c) => (
-                <label key={c.id} className="flex items-center gap-2 text-sm max-md:min-h-10"><input type="checkbox" name="channels" value={c.id} /> {c.name}</label>))}
-                {!channels?.length && <p className="text-xs text-muted">No channels yet.</p>}</div></fieldset>
-            <div className="border-t border-line pt-4"><Submit className="btn-primary w-full" confirm="Send this admin invite?">Send invite</Submit></div>
+            <Field label="Email">
+              <Input name="email" type="email" required />
+            </Field>
+            <Field label="Role">
+              <Select name="role" defaultValue="content">
+                <option value="content">Content admin (channels &amp; posts)</option>
+                <option value="owner">Owner (full access)</option>
+              </Select>
+            </Field>
+            <fieldset>
+              <legend className="mb-1 text-sm font-medium text-gray-700">Limit to channels</legend>
+              <p className="mb-2 text-xs text-gray-500">Content admins only see the channels you tick here.</p>
+              <div className="max-h-40 space-y-1 overflow-y-auto">
+                {(channels ?? []).map((c) => (
+                  <label key={c.id} className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" name="channels" value={c.id} className="h-4 w-4" />
+                    {c.name}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <Submit className={btn('primary', 'w-full')} confirm="Send this admin invite?">Add admin</Submit>
           </form>
         </Card>
       </div>

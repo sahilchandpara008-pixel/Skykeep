@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabaseBrowser } from '@/lib/supabase/client';
 import { PasswordInput } from '@/components/ui';
-import { SHORT_CODE, APP_NAME } from '@/lib/site';
+import { APP_NAME } from '@/lib/site';
 
 export default function Login() {
   const router = useRouter();
@@ -38,7 +38,8 @@ export default function Login() {
     <main className="admin-ui flex min-h-screen items-center justify-center px-4 py-10">
       <div className="w-full max-w-sm">
         <div className="mb-7 text-center">
-          <span className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-2xl bg-accent text-lg font-bold text-white">{SHORT_CODE}</span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/icon.svg" alt="" width={56} height={56} className="mx-auto mb-3 h-14 w-14 rounded-2xl" />
           <h1 className="text-2xl font-bold text-ink">{APP_NAME} Admin</h1>
           <p className="mt-1 text-sm text-muted">Sign in to manage content and users</p>
         </div>

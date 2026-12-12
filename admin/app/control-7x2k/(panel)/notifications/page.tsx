@@ -1,14 +1,12 @@
 import { requireAdmin, supabaseServer } from '@/lib/supabase/server';
 import { run, str } from '@/lib/action';
 import { Submit } from '@/components/ui';
-import { count, dateTime, fromIstInput } from '@/lib/format';
-import { APP_NAME } from '@/lib/site';
+import { count, fromIstInput } from '@/lib/format';
 import { isMissing, MISSING_NOTE } from '@/lib/rpc';
 import { PushComposer } from './composer';
 import { AUDIENCES } from './audiences';
-import { Badge, Empty, PageHeader, RowCard, RowField, SegmentTabs, Stat, StatusBadge, Table } from '@/components/admin';
+import { Badge, btn, Empty, Note, PageHeader, SegmentTabs, Stat, Table, Td, Th } from '@/components/fv';
 import { AutoTab, type Auto, type ChannelMode, type Daily, type Kind, type ReportRow, type Settings } from './auto-tab';
-import { Note } from '@/components/report';
 
 const BACK = '/control-7x2k/notifications';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -141,13 +139,21 @@ const waiting = (m: Msg) => m.status === 'queued' || m.status === 'scheduled' ||
 function TypeBadge({ auto }: { auto: boolean }) {
   return auto ? <Badge tone="green">Automatic</Badge> : <Badge tone="blue">Manual</Badge>;
 }
+const whenText = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—');
+function MsgStatus({ status }: { status: string }) {
+  if (status === 'queued' || status === 'scheduled') return <Badge tone="amber">Scheduled</Badge>;
+  if (status === 'sending') return <Badge tone="blue">Sending</Badge>;
+  if (status === 'cancelled') return <Badge>Cancelled</Badge>;
+  if (status === 'failed') return <Badge tone="red">Failed</Badge>;
+  return <Badge tone="green">Sent</Badge>;
+}
 /** "sent / phones", and how many failed (Flixvault's Sent column). */
 function Sent({ m }: { m: Msg }) {
-  if (waiting(m)) return <span className="text-muted">—</span>;
+  if (waiting(m)) return <span>—</span>;
   return <span className="tabular-nums">{count(m.sent)} / {count(m.recipients)}{m.failed ? <span className="ml-1 text-xs text-red-700">({count(m.failed)} failed)</span> : null}</span>;
 }
 function Tapped({ m }: { m: Msg }) {
-  return m.sent > 0 ? <span className="tabular-nums">{count(m.opened)} <span className="text-xs text-muted">({tapRate(m.opened, m.sent)})</span></span> : <span className="text-muted">—</span>;
+  return m.sent > 0 ? <span className="tabular-nums">{count(m.opened)} ({tapRate(m.opened, m.sent)})</span> : <span>—</span>;
 }
 
 /** Asks the push sender whether the Firebase key is set (it reports only yes/no). */
@@ -183,26 +189,27 @@ export default async function Notifications({ searchParams }: { searchParams: Pr
   const reportRows = (report.error ? [] : report.data ?? []) as ReportRow[];
   const channelModes = (autoGet.data as AutoGet)?.channels ?? null;
   const kinds = (autoGet.error ? null : (autoGet.data as AutoGet)?.kinds) ?? null;
-  const subtitle = tab === 'send' ? `Send a message to ${APP_NAME} phones — new videos, offers and announcements. All times are India time (IST).`
-    : tab === 'auto' ? 'Messages the app sends by itself. Flip the switch to turn one on or off; open “Edit” to change its words or timing.'
+  const subtitle = tab === 'send' ? "Send a message with an image to people's phones — new videos, offers and announcements."
+    : tab === 'auto' ? 'Messages the app sends by itself. Turn each one on or off and edit its text.'
       : 'Every message sent or scheduled, and how many people tapped it.';
   return (
     <>
       <PageHeader title="Notifications" subtitle={subtitle} />
       {error && <Note>Could not load notifications: {error.message}</Note>}
       {!fb?.key && (
-        <Note>Firebase key missing: messages are kept but not delivered. Add the Firebase service-account key in Supabase › Edge Functions › Secrets as <code>FCM_SERVICE_ACCOUNT</code>.</Note>
+        <p className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          Firebase key missing: messages can&apos;t be delivered yet. Add the secret <b>FCM_SERVICE_ACCOUNT</b> in Supabase → Edge Functions → Secrets
+          (Firebase → Project settings → Service accounts → Generate new private key).
+        </p>
       )}
-      {fb?.key && !fbOk && <Note>The Firebase key is set but could not log in. Check the key in Supabase › Edge Functions › Secrets.</Note>}
-      <SegmentTabs className="mb-6" label="Sections" items={[['send', 'New message'], ['auto', 'Automatic'], ['history', 'History']].map(([k, l]) => (
+      {fb?.key && !fbOk && <p className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">Last delivery problem: the Firebase key is set but could not log in. Check the key in Supabase › Edge Functions › Secrets.</p>}
+      <SegmentTabs className="mb-6" items={[['send', 'New message'], ['auto', 'Automatic'], ['history', 'History']].map(([k, l]) => (
         { href: k === 'send' ? BACK : `${BACK}?tab=${k}`, label: l, active: k === tab }))} />
 
       {tab === 'send' && (
-        <div className="max-w-5xl">
-          <PushComposer action={sendPush} myPhones={o?.my_phones ?? null}
-            posts={(posts ?? []).map((p) => ({ id: p.id as string, name: p.title as string }))}
-            channels={(chans ?? []).map((c) => ({ id: c.id as string, name: c.name as string }))} />
-        </div>
+        <PushComposer action={sendPush} myPhones={o?.my_phones ?? null}
+          posts={(posts ?? []).map((p) => ({ id: p.id as string, name: p.title as string }))}
+          channels={(chans ?? []).map((c) => ({ id: c.id as string, name: c.name as string }))} />
       )}
 
       {tab === 'auto' && (
@@ -215,43 +222,44 @@ export default async function Notifications({ searchParams }: { searchParams: Pr
 
       {tab === 'history' && (
         <div className="space-y-5">
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-            <Stat label="Phones that can receive" value={count(o?.reachable ?? o?.phones)} icon="📱" tone="accent" hint="allowed notifications" />
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Stat label="Phones that can receive" value={count(o?.reachable ?? o?.phones)} icon="📱" hint="allowed notifications" />
             <Stat label="Phones registered" value={count(o?.tokens ?? o?.phones)} icon="🔔" tone="green" />
             <Stat label="Sent · last 7 days" value={count(sent7)} icon="✉" tone="blue" hint="messages" />
             <Stat label="Tap rate" value={tapRate(openedTotal, sentTotal)} icon="👆" tone="purple" hint="of the messages below" />
           </div>
-          {!o?.messages?.length ? <Empty icon="🔔" title="No messages yet">Write one in “New message”. Sent and scheduled messages show up here.</Empty> : (
-        <Table className="min-w-[860px]" cards={(o?.messages ?? []).map((m) => (
-          <RowCard key={m.id} title={m.title} sub={m.body || undefined} aside={<StatusBadge status={m.status} />}
-            badges={<TypeBadge auto={m.auto} />}
-            actions={m.status === 'queued' ? <form action={cancelPush}><input type="hidden" name="id" value={m.id} /><Submit className="btn-danger w-full" confirm="Cancel this notification?">Cancel</Submit></form> : undefined}>
-            <RowField label={m.status === 'queued' ? 'Scheduled' : 'When'}><span className="text-xs">{dateTime(when(m))}</span></RowField>
-            <RowField label="To"><span className="text-xs">{AUD[m.audience] ?? m.audience}</span></RowField>
-            <RowField label="Sent"><Sent m={m} /></RowField>
-            <RowField label="Tapped"><Tapped m={m} /></RowField>
-          </RowCard>
-        ))}>
-          <thead><tr><th>When</th><th>Message</th><th>To</th><th>Type</th><th>Status</th><th>Sent</th><th>Tapped</th><th /></tr></thead>
-          <tbody>
-            {(o?.messages ?? []).map((m) => (
-              <tr key={m.id}>
-                <td className="w-28 text-xs text-muted">{dateTime(when(m))}</td>
-                <td className="max-w-xs"><div className="font-semibold text-ink">{m.title}</div>{m.body && <div className="truncate text-xs text-muted">{m.body}</div>}</td>
-                <td className="whitespace-nowrap">{AUD[m.audience] ?? m.audience}</td>
-                <td><TypeBadge auto={m.auto} /></td>
-                <td><StatusBadge status={m.status} /></td>
-                <td className="whitespace-nowrap"><Sent m={m} /></td>
-                <td className="whitespace-nowrap"><Tapped m={m} /></td>
-                <td className="w-px">{m.status === 'queued' && (
-                  <form action={cancelPush}><input type="hidden" name="id" value={m.id} /><Submit className="btn-danger" confirm="Cancel this notification?">Cancel</Submit></form>
-                )}</td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
+          {!o?.messages?.length ? <Empty icon="🔔">No messages yet. Write one in “New message”.</Empty> : (
+            <Table>
+              <thead>
+                <tr><Th>When</Th><Th>Message</Th><Th>To</Th><Th>Type</Th><Th>Status</Th><Th>Sent</Th><Th>Tapped</Th><Th /></tr>
+              </thead>
+              <tbody className="divide-y divide-gray-200">
+                {(o?.messages ?? []).map((m) => (
+                  <tr key={m.id}>
+                    <Td className="whitespace-nowrap" label="When">{whenText(when(m))}</Td>
+                    <Td main>
+                      <p className="font-semibold text-gray-900">{m.title}</p>
+                      {m.body && <p className="max-w-md truncate text-xs text-gray-500">{m.body}</p>}
+                    </Td>
+                    <Td label="To">{AUD[m.audience] ?? m.audience}</Td>
+                    <Td label="Type"><TypeBadge auto={m.auto} /></Td>
+                    <Td side><MsgStatus status={m.status} /></Td>
+                    <Td className="whitespace-nowrap tabular-nums" label="Sent"><Sent m={m} /></Td>
+                    <Td className="whitespace-nowrap tabular-nums" label="Tapped"><Tapped m={m} /></Td>
+                    <Td actions>
+                      {m.status === 'queued' && (
+                        <form action={cancelPush}>
+                          <input type="hidden" name="id" value={m.id} />
+                          <Submit className={btn('danger', 'whitespace-nowrap')} confirm="Cancel this notification?">Cancel</Submit>
+                        </form>
+                      )}
+                    </Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
           )}
-          <p className="text-xs text-muted">“Sent” means Firebase accepted the message for that phone. “Tapped” counts people who opened the app from it.</p>
+          <p className="text-xs text-gray-500">“Sent” means Firebase accepted the message for that phone. “Tapped” counts people who opened the app from it.</p>
         </div>
       )}
     </>

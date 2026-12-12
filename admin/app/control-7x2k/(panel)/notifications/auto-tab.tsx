@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Submit } from '@/components/ui';
-import { Badge, SectionTitle, Stat } from '@/components/admin';
+import { Badge, Stat } from '@/components/fv';
 import { count, hourLabel, rupees } from '@/lib/format';
 import { MISSING_NOTE } from '@/lib/rpc';
 import { AutoSwitch, PhonePreview } from './auto-client';
@@ -253,7 +253,7 @@ function DailyCard({ a, msgs, s, action }: { a: Auto; msgs: Daily[]; s: Settings
         right={<AutoSwitch on={a.enabled} label="Daily messages on or off" />} />
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="text-xs font-medium text-muted">Sent at</span>
-        {hours.length ? hours.map((h) => <Badge key={h} tone="accent">{hr(h)}</Badge>) : <Badge tone="amber">No times chosen</Badge>}
+        {hours.length ? hours.map((h) => <Badge key={h} tone="blue">{hr(h)}</Badge>) : <Badge tone="amber">No times chosen</Badge>}
         <span className="text-xs text-muted">IST</span>
         <span className="mx-1 hidden h-4 w-px bg-line sm:inline-block" />
         <Badge tone="blue">First {plural(days, 'day')} after sign-up</Badge>
@@ -402,7 +402,7 @@ function Results({ rows, error }: { rows: ReportRow[]; error: string | null }) {
   return (
     <section className="min-w-0 rounded-2xl border border-line bg-white shadow-sm">
       <div className="px-5 pt-5">
-        <SectionTitle className="mb-1">Results · last 7 days</SectionTitle>
+        <h2 className="mb-1 text-base font-semibold text-gray-900">Results · last 7 days</h2>
         <p className="mb-4 text-xs text-muted">“Paid” counts people who bought a plan within 24 hours of the message, and ₹ is what they paid.</p>
       </div>
       {error ? <p className="px-5 pb-5 text-sm text-amber-800">{error}</p> : !sorted.length ? (
@@ -523,11 +523,11 @@ export function AutoTab({ autos, kinds, channels, channelsNote, settings, daily,
   return (
     <div className="space-y-8">
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <Stat label="Automatic messages on" value={`${onCount} of ${total}`} icon="⟳" tone="accent" />
+        <Stat label="Automatic messages on" value={`${onCount} of ${total}`} icon="⟳" tone="brand" />
         <Stat label="Phones that can receive" value={count(phones)} icon="📱" tone="blue" />
         <Stat label="Sent in last 7 days" value={count(sent7)} icon="✉" tone="green" />
         <Stat label="Quiet hours" value={quietOn ? `${hr(settings!.quiet_start)}–${hr(settings!.quiet_end)}` : 'Off'} hint={quietOn ? `IST · max ${settings?.daily_cap ?? 2} a day per person` : undefined}
-          icon="☾" tone="purple" small={false} />
+          icon="☾" tone="purple" />
       </div>
 
       <Results rows={report} error={reportError} />
