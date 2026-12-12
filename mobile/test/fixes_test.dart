@@ -11,6 +11,7 @@ import 'package:skykeep/screens/feed.dart';
 import 'package:skykeep/screens/login_sheet.dart';
 import 'package:skykeep/screens/post.dart';
 import 'package:skykeep/screens/premium.dart';
+import 'package:skykeep/screens/profile.dart';
 import 'package:skykeep/services/api.dart';
 import 'package:skykeep/services/flixvault.dart';
 import 'package:skykeep/services/play_queue.dart';
@@ -309,6 +310,9 @@ void main() {
       expect(c2.status.loaded, false);
       expect(find.text('Free account'), findsNothing);
       expect(find.byKey(const Key('status-loading')), findsOneWidget);
+
+      await _pump(t, FakeApi()..statusFails = true, const Scaffold(body: AccountCard(status: AppStatus(), isGuest: false)));
+      expect(find.text('Free account'), findsNothing);
     });
 
     test('next / previous: everything counts as playable until the status is known', () {
@@ -441,6 +445,32 @@ void main() {
       api.googleSignedIn('u1');
       await t.pumpAndSettle();
       expect(find.byType(LoginSheet), findsNothing);
+    });
+
+    testWidgets('back without Google, then email log-in: only the sheet closes', (t) async {
+      final api = FakeApi(guest: true, status: statusJson(guest: true));
+      final c = await pumpApp(t, api, _Do('open', (c) => Navigator.push(c, MaterialPageRoute<void>(
+          builder: (_) => _Do('go', (c) => requireMember(c))))));
+      c.googleLogin = true;
+      await t.tap(find.text('open'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('go'));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('google-login')));
+      await t.pump();
+      for (final s in [AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+        t.binding.handleAppLifecycleStateChanged(s);
+      }
+      await t.pump();
+      await t.enterText(find.byType(TextField).at(0), 'asha@example.com');
+      await t.enterText(find.byType(TextField).at(1), 'password1');
+      await t.pump();
+      await t.ensureVisible(find.widgetWithText(GradientButton, 'Log in'));
+      await t.tap(find.widgetWithText(GradientButton, 'Log in'));
+      await t.pumpAndSettle();
+      expect(find.byType(LoginSheet), findsNothing);
+      expect(find.text('go'), findsOneWidget, reason: 'the page under the sheet is still open');
+      expect(c.status.userId, 'u2');
     });
   });
 

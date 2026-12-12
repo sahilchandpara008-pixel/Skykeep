@@ -106,7 +106,7 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> _recordInstall(String key) async {
     try {
       final retry = !_referrerRetried && api.referrerRetryDue(prefs);
-      await api.recordInstall(prefs).timeout(const Duration(seconds: 15));
+      await api.recordInstall(prefs).timeout(const Duration(seconds: 10));
       _installKey = key;
       if (retry) {
         // An earlier launch could not read the Play referrer: read it again without delaying anything,

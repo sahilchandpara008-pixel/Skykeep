@@ -267,8 +267,10 @@ class AccountCard extends StatelessWidget {
   final String? email;
   @override
   Widget build(BuildContext context) {
-    final String planLine;
-    if (status.hasPlan) {
+    final String? planLine;
+    if (!status.loaded) {
+      planLine = null; // status not loaded yet: no "Free account" before the server said so
+    } else if (status.hasPlan) {
       planLine = '${status.planName ?? 'Premium'} active until ${formatPlanEnd(status.planEndsAt)}'; // guests can hold a plan too
     } else if (isGuest) {
       planLine = 'Not logged in';
@@ -290,7 +292,8 @@ class AccountCard extends StatelessWidget {
         const SizedBox(height: 10),
       ],
       if (!isGuest && email != null) row(Icons.mail_outline_rounded, C.muted, email!),
-      row(premium ? Icons.workspace_premium_rounded : Icons.person_outline_rounded, premium ? C.goldText : C.muted, planLine),
+      if (planLine != null)
+        row(premium ? Icons.workspace_premium_rounded : Icons.person_outline_rounded, premium ? C.goldText : C.muted, planLine),
       const SizedBox(height: 4),
       if (isGuest)
         GradientButton(label: 'Log in or create account', onPressed: () => requireMember(context, reason: 'Log in to your account'))

@@ -147,7 +147,7 @@ class _LoginSheetState extends State<LoginSheet> with WidgetsBindingObserver {
     try {
       await f();
       if (!mounted) return;
-      if (close) return Navigator.pop(context);
+      if (close) return _closeOnce(); // a sign-in event may have closed the sheet already: never pop twice
       setState(() => _info = info);
     } catch (e) {
       if (mounted) setState(() => _error = friendlyError(e));

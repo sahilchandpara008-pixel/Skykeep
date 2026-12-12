@@ -85,10 +85,8 @@ class FakeApi extends Api {
   /// Log in with email: another account ([loginUserId]) on this phone.
   String loginUserId = 'u2';
   @override
-  Future<void> signIn(String email, String password) async {
-    guest = false;
-    status = {...status, 'user_id': loginUserId, 'is_guest': false};
-  }
+  Future<void> signIn(String email, String password) async => googleSignedIn(loginUserId); // same signed-in event
+
 
   final googleStarts = <bool>[];
   @override
