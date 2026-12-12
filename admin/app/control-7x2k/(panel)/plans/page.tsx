@@ -1,11 +1,16 @@
 import { requireAdmin, supabaseServer } from '@/lib/supabase/server';
 import { run, str, num, bool } from '@/lib/action';
 import { Submit } from '@/components/ui';
-import { count, planLength, rupees } from '@/lib/format';
-import { PlanCard, PlanHeader } from './plan-card';
-import { Badge, Card, CardHeader, PageHeader } from '@/components/admin';
-import { clearUpi, saveUpi } from '../payments/actions';
+import { count } from '@/lib/format';
 import { isMissing, MISSING_NOTE } from '@/lib/rpc';
+import { btn, Card, Input, PageHeader, Select } from '@/components/fv';
+import { clearUpi, saveUpiSettings } from '../payments/actions';
+import { PlanHeader, PlanRow, UpiForm } from './plan-card';
+
+// Flixvault's Plans page (free mode, UPI settings, recommended plan, the plans list), on SkyKeep's tables.
+// SkyKeep-only: hour-long plans, badges, "+ Add plan", and Free plans / Show plans in app at the end.
+
+const P = '/control-7x2k/plans';
 
 async function saveMode(f: FormData) {
   'use server';
@@ -14,7 +19,7 @@ async function saveMode(f: FormData) {
   if (f.has('free_mode')) patch.free_mode = f.getAll('free_mode').includes('on');
   if (f.has('free_plans_for')) patch.free_plans_for = str(f, 'free_plans_for');
   if (f.has('plans_visible_for')) patch.plans_visible_for = str(f, 'plans_visible_for');
-  await run('/control-7x2k/plans', 'Saved — the app updates live', async () => (await supabaseServer()).from('app_mode').update(patch).eq('id', true));
+  await run(P, 'Saved — the app updates live', async () => (await supabaseServer()).from('app_mode').update(patch).eq('id', true));
 }
 
 async function savePlan(f: FormData) {
@@ -29,18 +34,18 @@ async function savePlan(f: FormData) {
     perks: str(f, 'perks').split('\n').map((p) => p.trim()).filter(Boolean), badge: str(f, 'badge') || null,
     position: num(f, 'position'), active: bool(f, 'active'), free_eligible: bool(f, 'free_eligible'),
   };
-  await run('/control-7x2k/plans', id ? 'Plan saved' : 'Plan added', async () => {
+  await run(P, id ? 'Plan saved' : 'Plan added', async () => {
     const sb = await supabaseServer();
     return id ? sb.from('plans').update(row).eq('id', id) : sb.from('plans').insert({ ...row, code: str(f, 'code').toLowerCase() });
   });
 }
 
-/** One plan is "Recommended": the app pre-selects it and shows MOST POPULAR (Flixvault's admin_set_recommended_plan). */
+/** One plan is "Recommended": the app pre-selects it and shows MOST POPULAR. */
 async function saveRecommended(f: FormData) {
   'use server';
   await requireAdmin(true);
   const id = str(f, 'plan_id');
-  await run('/control-7x2k/plans', id ? 'Recommended plan saved — the app updates live' : 'No plan is recommended now', async () => {
+  await run(P, id ? 'Recommended plan saved. The app now opens with it selected.' : 'No recommended plan: the first plan is selected.', async () => {
     const r = await (await supabaseServer()).rpc('admin_set_recommended_plan', { p_plan_id: id || null });
     return isMissing(r.error) ? { error: { message: MISSING_NOTE } } : r;
   });
@@ -52,131 +57,144 @@ const VIS = [['everyone', 'Everyone'], ['ads', 'Ads only'], ['organic', 'Organic
 export default async function Plans() {
   await requireAdmin(true);
   const sb = await supabaseServer();
-  const [{ data: mode }, { data: plans = [] }, { data: sales }, { count: claims }, { data: ps }] = await Promise.all([
+  const [{ data: mode }, { data: plans = [] }, { count: claims }, { data: upi }] = await Promise.all([
     sb.from('app_mode').select('*').single(),
     sb.from('plans').select('*').order('position'),
-    sb.rpc('admin_sales'),
     sb.from('free_plan_claims').select('*', { count: 'exact', head: true }),
-    sb.from('payment_settings').select('enabled,upi_id,payee_name').single(),
+    sb.from('payment_settings').select('enabled,upi_id,payee_name,activation_mode').single(),
   ]);
-  const live = !!(ps?.enabled && ps?.upi_id && ps?.payee_name);
-  const hasRecommended = !plans?.length || plans.some((p) => 'recommended' in p);
-  const recommended = (plans ?? []).find((p) => p.recommended);
-  const pc = (sales?.plan_counts ?? {}) as Record<string, { subscribers: number; orders: number }>;
-
-  const shown = (plans ?? []).filter((p) => p.active && p.duration_days > 0);
+  const list = plans ?? [];
+  const freeMode = !!mode?.free_mode;
+  const recommended = list.find((p) => p.recommended);
+  // Same rule as the app: lowest price per day among plans shown (3 or more).
+  const shown = list.filter((p) => p.active && p.duration_days > 0);
   const bestId = shown.length > 2 ? [...shown].sort((a, b) => a.price_inr / a.duration_days - b.price_inr / b.duration_days)[0].id : undefined;
-  const modeCard = 'mb-5 min-w-0 rounded-2xl border border-line bg-white p-5 shadow-sm';
 
   return (
     <>
       <PageHeader title="Plans" subtitle="Prices and perks shown on the app's Premium page. Users pay by UPI; the app updates live." />
 
-      <form action={saveMode} className={`${modeCard} flex flex-wrap items-center gap-x-4 gap-y-3`}>
-        <div className="min-w-0 flex-1 basis-72">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base font-semibold text-ink">Free mode</h2>
-            <Badge tone={mode?.free_mode ? 'amber' : 'green'}>{mode?.free_mode ? 'On: plans hidden' : 'Off: plans on sale'}</Badge>
+      <Card className="mb-5 py-4">
+        <form action={saveMode} className="flex flex-wrap items-center gap-x-4 gap-y-3">
+          <div className="min-w-0 flex-1 basis-72">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-semibold text-gray-900">Free mode</h2>
+              <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${freeMode ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-800'}`}>
+                {freeMode ? 'On: plans hidden' : 'Off: plans on sale'}
+              </span>
+            </div>
+            <p className="mt-1 text-xs leading-5 text-gray-500">
+              On: the app is free, no plans or payments are shown, and logged-in users get 15 GB. Off: plans and UPI payments are shown in
+              the app. Either way only people who installed from your Meta ads see Ads-only content; organic users never do, even with a plan.
+            </p>
           </div>
-          <p className="mt-1 text-sm leading-6 text-muted">On: no prices or payments anywhere and logged-in users get 15 GB. Off: plans and UPI payments are shown in the app. Either way only people who installed from your Meta ads see Ads-only content; organic users never do, even with a plan.</p>
-        </div>
-        <input type="hidden" name="free_mode" value="off" />
-        <label className="flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" name="free_mode" defaultChecked={mode?.free_mode} /> Free mode on</label>
-        <Submit confirm="Change free mode? Every app updates immediately.">Save</Submit>
-      </form>
-
-      <div className="mb-5 grid gap-5 lg:grid-cols-2">
-        <form action={saveMode} className="min-w-0 rounded-2xl border border-line bg-white p-5 shadow-sm">
-          <h2 className="text-base font-semibold text-ink">Free plans</h2>
-          <p className="mb-4 mt-1 text-sm leading-6 text-muted">Plans marked “Free when free plans are on” can be claimed once per promotion. {count(claims)} claimed so far.</p>
-          <div className="mb-4 flex flex-wrap gap-x-4 gap-y-2">{GROUPS.map(([v, l]) => (
-            <label key={v} className="flex items-center gap-1.5 text-sm"><input type="radio" name="free_plans_for" value={v} defaultChecked={mode?.free_plans_for === v} /> {l}</label>))}</div>
-          <Submit>Save</Submit>
+          <input type="hidden" name="free_mode" value="off" />
+          <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
+            <input type="checkbox" name="free_mode" defaultChecked={freeMode} className="h-4 w-4" />
+            Free mode on
+          </label>
+          <Submit className={btn()} confirm="Change free mode? Every app updates immediately.">Save</Submit>
         </form>
-        <form action={saveMode} className="min-w-0 rounded-2xl border border-line bg-white p-5 shadow-sm">
-          <h2 className="text-base font-semibold text-ink">Show plans in app</h2>
-          <p className="mb-4 mt-1 text-sm leading-6 text-muted">Hidden users see no crown, no prices and cannot buy. Existing subscribers still see their plan.</p>
-          <div className="mb-4 flex flex-wrap gap-x-4 gap-y-2">{VIS.map(([v, l]) => (
-            <label key={v} className="flex items-center gap-1.5 text-sm"><input type="radio" name="plans_visible_for" value={v} defaultChecked={mode?.plans_visible_for === v} /> {l}</label>))}</div>
-          <Submit>Save</Submit>
-        </form>
-      </div>
-
-      <Card id="upi-settings" className="mb-5">
-        <CardHeader title="UPI settings" action={<Badge tone={live ? 'green' : 'red'}>{live ? 'Payments live' : 'Payments off'}</Badge>}
-          description={<>Plan payments are paid to <b className="text-ink">{ps?.upi_id || 'no UPI ID'}</b> · {ps?.payee_name ?? 'no payee name'}. Payments on/off and instant activation are on the Payments page.</>} />
-        <form action={saveUpi} className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-          <input type="hidden" name="back" value="/control-7x2k/plans" />
-          <div><label className="label" htmlFor="upi">UPI ID (name@bank)</label>
-            <input id="upi" name="upi_id" className="input" required pattern="[A-Za-z0-9._\-]{2,255}@[A-Za-z][A-Za-z0-9]{1,63}" defaultValue={ps?.upi_id ?? ''} /></div>
-          <div><label className="label" htmlFor="payee">Payee name (exactly as your bank shows it)</label>
-            <input id="payee" name="payee_name" className="input" required maxLength={100} defaultValue={ps?.payee_name ?? ''} /></div>
-          <Submit confirm="New payments will go to the UPI ID you entered. Pending orders for the old UPI ID will be cancelled. Continue?">Save UPI</Submit>
-        </form>
-        {ps?.upi_id && <form action={clearUpi} className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4"><input type="hidden" name="back" value="/control-7x2k/plans" />
-          <p className="text-xs text-muted">Clearing the UPI ID turns payments off in every app.</p>
-          <Submit className="btn-ghost text-red-700" confirm="Clear the UPI ID? Payments will turn OFF in the app immediately.">Clear UPI ID</Submit></form>}
       </Card>
+
       <Card className="mb-5">
-        <form action={saveRecommended} className="flex flex-wrap items-start justify-between gap-4">
+        <h2 className="mb-1 font-semibold text-gray-900">UPI settings</h2>
+        <p className="mb-3 text-xs text-gray-500">Where plan payments in the app are paid to.</p>
+        <UpiForm action={saveUpiSettings} upiId={upi?.upi_id ?? ''} payee={upi?.payee_name ?? ''} enabled={upi?.enabled ?? true}
+          instant={upi?.activation_mode === 'instant'} />
+        {upi?.upi_id && (
+          <form action={clearUpi} className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-4">
+            <p className="text-xs text-gray-500">Clearing the UPI ID turns payments off in every app.</p>
+            <Submit className={btn('danger')} confirm="Clear the UPI ID? Payments will turn OFF in the app immediately.">Clear UPI ID</Submit>
+          </form>
+        )}
+      </Card>
+
+      <Card className="mb-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 flex-1 basis-80">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-base font-semibold text-ink">Recommended plan</h2>
-              <span className="badge bg-accent text-white">MOST POPULAR</span>
+              <h2 className="font-semibold text-gray-900">Recommended plan</h2>
+              <span className="rounded-full bg-brand-500 px-2.5 py-0.5 text-xs font-bold text-white">🔥 MOST POPULAR</span>
             </div>
-            <p className="mt-1 text-sm leading-6 text-muted">The app pre-selects this plan and marks it MOST POPULAR. None = the first plan is selected.</p>
-            {!hasRecommended && <p className="mt-1 text-xs text-amber-800">{MISSING_NOTE}</p>}
+            <p className="mt-1 text-xs leading-5 text-gray-500">
+              This plan is already selected when people open the Premium page, and shows a “🔥 Most popular” badge. The plan with the
+              lowest price per day keeps its “★ Best value” badge. Changes show in the app right away.
+            </p>
           </div>
-          <div className="flex flex-wrap items-end gap-2">
-            <label className="flex flex-col gap-1 text-xs font-medium text-muted">Plan
-              <select name="plan_id" className="input w-full sm:w-56" defaultValue={recommended?.id ?? ''}>
+          <form action={saveRecommended} className="flex flex-wrap items-end gap-2">
+            <label className="flex flex-col gap-1 text-xs font-medium text-gray-600">
+              Plan
+              <Select name="plan_id" defaultValue={recommended?.id ?? ''} className="w-56!">
                 <option value="">None (first plan is selected)</option>
-                {(plans ?? []).filter((p) => p.active || p.id === recommended?.id).map((p) => <option key={p.id} value={p.id}>{p.name} ({rupees(p.price_inr)})</option>)}
-              </select></label>
-            <Submit>Save</Submit>
-          </div>
-        </form>
+                {list.map((p) => <option key={p.id} value={p.id}>{p.name}{p.active ? '' : ' (hidden)'}</option>)}
+              </Select>
+            </label>
+            <Submit className={btn()}>Save</Submit>
+          </form>
+        </div>
       </Card>
 
-      <section className="mb-5 min-w-0 overflow-hidden rounded-2xl border border-line bg-white shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-3">
-          <div>
-            <h2 className="text-base font-semibold text-ink">Plans</h2>
-            <p className="text-sm text-muted">Edit a row and press Save. Price and length changes apply to new orders only.</p>
-          </div>
-          <span className="badge bg-slate-100 text-slate-700">{(plans ?? []).filter((p) => p.active).length} of {plans?.length ?? 0} shown in the app</span>
+      <Card className="mb-5 overflow-hidden p-0!">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-5 py-3">
+          <h2 className="font-semibold text-gray-900">Plans</h2>
+          <span className="text-xs text-gray-500">{list.filter((p) => p.active).length} of {list.length} shown in the app</span>
         </div>
         <PlanHeader />
-        <div className="divide-y divide-line">
-          {(plans ?? []).map((p) => (
-            <PlanCard key={p.id} plan={p} action={savePlan} freeOn={mode?.free_plans_for !== 'none'} best={p.id === bestId}
-              stats={pc[p.id] ?? { subscribers: 0, orders: 0 }} durationHint={planLength(p)} />
+        <div className="divide-y divide-gray-100">
+          {list.map((p) => (
+            <PlanRow key={p.id} plan={p} action={savePlan} best={p.id === bestId} freeOn={mode?.free_plans_for !== 'none'} />
           ))}
-          {!plans?.length && <p className="px-5 py-6 text-sm text-muted">No plans yet. Add the first one below.</p>}
+          {!list.length && <p className="px-5 py-6 text-sm text-gray-500">No plans yet. Add the first one below.</p>}
         </div>
-        <details className="border-t border-line">
-          <summary className="cursor-pointer list-none px-5 py-3 text-sm font-medium text-accent hover:bg-slate-50 [&::-webkit-details-marker]:hidden">+ Add plan</summary>
-          <form action={savePlan} className="space-y-3 border-t border-line px-5 py-4">
+        <details className="border-t border-gray-100">
+          <summary className="list-none px-5 py-3 text-sm font-medium text-brand-700 hover:bg-gray-50 [&::-webkit-details-marker]:hidden">+ Add plan</summary>
+          <form action={savePlan} className="space-y-3 border-t border-gray-100 px-5 py-4">
             <div className="grid gap-3 sm:grid-cols-3">
-              <div><label className="label" htmlFor="n-code">Code (permanent)</label><input id="n-code" name="code" className="input" required pattern="[a-z0-9_\-]{2,40}" placeholder="monthly" /></div>
-              <div><label className="label" htmlFor="n-name">Name</label><input id="n-name" name="name" className="input" required /></div>
-              <div><label className="label" htmlFor="n-price">Price ₹</label><input id="n-price" name="price_inr" type="number" min={1} step={1} className="input" required /></div>
-              <div><label className="label" htmlFor="n-days">Duration</label>
-                <div className="flex gap-1"><input id="n-days" name="duration" type="number" min={1} max={8784} className="input" required defaultValue={30} />
-                  <select name="duration_unit" aria-label="Duration unit" className="input w-28 shrink-0" defaultValue="days"><option value="days">days</option><option value="hours">hours</option></select></div></div>
-              <div><label className="label" htmlFor="n-badge">Badge</label><input id="n-badge" name="badge" className="input" placeholder="Best value" /></div>
-              <div><label className="label" htmlFor="n-pos">Order</label><input id="n-pos" name="position" type="number" className="input" defaultValue={(plans?.length ?? 0) + 1} /></div>
+              <label className="text-sm">Code (permanent)<Input name="code" required pattern="[a-z0-9_\-]{2,40}" placeholder="monthly" /></label>
+              <label className="text-sm">Name<Input name="name" required /></label>
+              <label className="text-sm">Price (₹)<Input name="price_inr" type="number" min={1} step={1} required /></label>
+              <div className="text-sm">Duration
+                <div className="flex gap-1">
+                  <Input name="duration" type="number" min={1} max={8784} required defaultValue={30} aria-label="Duration" />
+                  <Select name="duration_unit" aria-label="Duration unit" className="w-28 shrink-0" defaultValue="days"><option value="days">days</option><option value="hours">hours</option></Select>
+                </div>
+              </div>
+              <label className="text-sm">Badge<Input name="badge" placeholder="Best value" /></label>
+              <label className="text-sm">Order<Input name="position" type="number" defaultValue={list.length + 1} /></label>
             </div>
-            <div><label className="label" htmlFor="n-perks">Perks (one per line)</label><textarea id="n-perks" name="perks" rows={3} className="input" defaultValue={'2 TB cloud storage\nFull videos\nDownloads'} /></div>
+            <label className="block text-sm">Perks (one per line)
+              <textarea name="perks" rows={3} className="block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm shadow-sm" defaultValue={'2 TB cloud storage\nFull videos\nDownloads'} /></label>
             <div className="flex flex-wrap gap-4">
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="active" defaultChecked /> Show in app</label>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="free_eligible" /> Free when free plans are on</label>
             </div>
-            <div className="border-t border-line pt-4"><Submit>Add plan</Submit></div>
+            <Submit className={btn()}>Add plan</Submit>
           </form>
         </details>
-      </section>
+      </Card>
 
+      {/* SkyKeep only: free plans and who sees plans in the app. */}
+      <div className="grid gap-5 lg:grid-cols-2">
+        <Card>
+          <form action={saveMode}>
+            <h2 className="mb-1 font-semibold text-gray-900">Free plans</h2>
+            <p className="mb-3 text-xs leading-5 text-gray-500">Plans marked “Free when free plans are on” can be claimed once per promotion. {count(claims)} claimed so far.</p>
+            <div className="mb-4 flex flex-wrap gap-x-4 gap-y-2">{GROUPS.map(([v, l]) => (
+              <label key={v} className="flex items-center gap-1.5 text-sm"><input type="radio" name="free_plans_for" value={v} defaultChecked={mode?.free_plans_for === v} /> {l}</label>))}</div>
+            <Submit className={btn()}>Save</Submit>
+          </form>
+        </Card>
+        <Card>
+          <form action={saveMode}>
+            <h2 className="mb-1 font-semibold text-gray-900">Show plans in app</h2>
+            <p className="mb-3 text-xs leading-5 text-gray-500">Hidden users see no crown, no prices and cannot buy. Existing subscribers still see their plan.</p>
+            <div className="mb-4 flex flex-wrap gap-x-4 gap-y-2">{VIS.map(([v, l]) => (
+              <label key={v} className="flex items-center gap-1.5 text-sm"><input type="radio" name="plans_visible_for" value={v} defaultChecked={mode?.plans_visible_for === v} /> {l}</label>))}</div>
+            <Submit className={btn()}>Save</Submit>
+          </form>
+        </Card>
+      </div>
     </>
   );
 }

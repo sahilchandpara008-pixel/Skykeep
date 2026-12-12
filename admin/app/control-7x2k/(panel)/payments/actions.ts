@@ -9,32 +9,29 @@ const back = (f: FormData) => {
   if (b.startsWith('/control-7x2k/payments')) return b;
   return `/control-7x2k/payments${str(f, 'f') ? `?f=${str(f, 'f')}` : ''}`;
 };
-/** UPI settings are editable on both Payments and Plans; go back to the page the form was on. */
-const upiBack = (f?: FormData) => (f && str(f, 'back') === '/control-7x2k/plans' ? '/control-7x2k/plans' : '/control-7x2k/payments');
+/**
+ * UPI settings live on the Plans page (where Flixvault keeps them). One form saves the UPI ID and payee name, then
+ * payments on/off and instant activation: the same three writes the separate forms made before.
+ */
+const PLANS = '/control-7x2k/plans';
 
-export async function saveUpi(f: FormData) {
+export async function saveUpiSettings(f: FormData) {
   await requireAdmin(true);
-  await run(upiBack(f), 'UPI settings saved', async () => {
+  await run(PLANS, 'UPI settings saved', async () => {
     const sb = await supabaseServer();
-    return sb.from('payment_settings').update({ upi_id: str(f, 'upi_id'), payee_name: str(f, 'payee_name') }).eq('id', true);
+    const r1 = await sb.from('payment_settings').update({ upi_id: str(f, 'upi_id'), payee_name: str(f, 'payee_name') }).eq('id', true);
+    if (r1.error) return r1;
+    const r2 = await sb.from('payment_settings').update({ enabled: str(f, 'enabled') === 'on' }).eq('id', true);
+    if (r2.error) return r2;
+    return sb.rpc('admin_set_activation_mode', { p_mode: str(f, 'instant') === 'on' ? 'instant' : 'manual' });
   });
 }
 
-export async function clearUpi(f?: FormData) {
+export async function clearUpi() {
   await requireAdmin(true);
-  await run(upiBack(f), 'UPI ID cleared — payments are off', async () => {
+  await run(PLANS, 'UPI ID cleared — payments are off', async () => {
     const sb = await supabaseServer();
     return sb.from('payment_settings').update({ upi_id: '' }).eq('id', true);
-  });
-}
-
-export async function savePaymentMode(f: FormData) {
-  await requireAdmin(true);
-  await run('/control-7x2k/payments', 'Saved', async () => {
-    const sb = await supabaseServer();
-    const r = await sb.from('payment_settings').update({ enabled: str(f, 'enabled') === 'on' }).eq('id', true);
-    if (r.error) return r;
-    return sb.rpc('admin_set_activation_mode', { p_mode: str(f, 'instant') === 'on' ? 'instant' : 'manual' });
   });
 }
 
