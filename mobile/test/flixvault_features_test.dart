@@ -80,7 +80,7 @@ void main() {
     testWidgets('recommended plan is pre-selected and badged', (t) async {
       final api = FakeApi(status: statusJson())..recommendedPlanId = planMonthly;
       await pumpApp(t, api, const PremiumScreen());
-      expect(find.text('Get Monthly · ₹99'), findsOneWidget);
+      expect(find.text('Continue with Monthly · ₹99'), findsOneWidget);
       expect(find.text('MOST POPULAR'), findsOneWidget);
       expect(find.text('SAVE 34%'), findsOneWidget);
     });

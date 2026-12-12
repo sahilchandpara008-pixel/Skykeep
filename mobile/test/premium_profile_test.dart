@@ -48,11 +48,11 @@ void main() {
       expect(find.text('₹799'), findsOneWidget);
       expect(find.text('1 Year'), findsOneWidget);
       expect(find.text('₹2.2 / day'), findsOneWidget);
-      expect(find.text('Get Yearly · ₹799'), findsOneWidget);
+      expect(find.text('Continue with Yearly · ₹799'), findsOneWidget);
       expect(find.text('Payments are paused right now. Please try again later.'), findsOneWidget);
       await t.tap(find.text('Monthly'));
       await t.pump();
-      expect(find.text('Get Monthly · Free'), findsOneWidget);
+      expect(find.text('Continue with Monthly · Free'), findsOneWidget);
       expect(find.byKey(const Key('fake-web')), findsNothing);
     });
 

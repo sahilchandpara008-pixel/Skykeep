@@ -150,7 +150,7 @@ class Api {
   Future<Json> myStatus() async => Json.from(await db.rpc('my_status') as Map);
   Future<Json> planOffers() async => Json.from(await db.rpc('plan_offers') as Map);
   Future<List<Json>> activePlans() async =>
-      List<Json>.from(await db.from('plans').select('id,name,price_inr,duration_days,duration_hours,perks,badge').eq('active', true).order('position'));
+      List<Json>.from(await db.from('plans').select('id,name,price_inr,duration_days,duration_hours,perks,badge').eq('active', true).order('position', ascending: true));
 
   /// Realtime: app_mode / plan_catalog changes → callback.
   RealtimeChannel subscribeMode(void Function() onChange) => db
@@ -354,7 +354,7 @@ class Api {
   Future<List<Json>> fvBlockedChannels() async {
     final ids = (await fvBlockedIds()).toList();
     if (ids.isEmpty) return const [];
-    final rows = await db.from('flixvault_channels').select('id,name,icon_url').inFilter('id', ids).order('name');
+    final rows = await db.from('flixvault_channels').select('id,name,icon_url').inFilter('id', ids).order('name', ascending: true);
     final named = {for (final r in rows) r['id'] as String: Json.from(r)};
     return [for (final id in ids) named[id] ?? {'id': id, 'name': 'Channel no longer available', 'icon_url': null}];
   }
@@ -390,10 +390,10 @@ class Api {
   Future<List<Json>> cloudFolders(String? parentId) async {
     var q = db.from('cloud_folders').select();
     q = parentId == null ? q.isFilter('parent_id', null) : q.eq('parent_id', parentId);
-    return List<Json>.from(await q.order('name'));
+    return List<Json>.from(await q.order('name', ascending: true));
   }
 
-  Future<List<Json>> allFolders() async => List<Json>.from(await db.from('cloud_folders').select('id,name').order('name'));
+  Future<List<Json>> allFolders() async => List<Json>.from(await db.from('cloud_folders').select('id,name').order('name', ascending: true));
 
   Future<List<Json>> cloudFiles(String? folderId) async {
     var q = db.from('cloud_files').select();

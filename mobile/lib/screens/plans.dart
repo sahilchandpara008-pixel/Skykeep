@@ -142,7 +142,16 @@ class _PlanPickerState extends State<PlanPicker> {
         for (final p in plans)
           PlanRow(plan: p, selected: p['id'] == _selected, free: s.freePlanIds.contains(p['id']), deal: deals.badge(p),
               featured: deals.isRecommended(p), onTap: () => setState(() => _selected = p['id'] as String)),
-        const SizedBox(height: 4),
+        const SizedBox(height: 2),
+        // Support link under the plans, as on Flixvault's plans page
+        Center(child: TextButton.icon(
+          style: TextButton.styleFrom(foregroundColor: C.muted),
+          onPressed: () => emailSupport(subject: 'Question about plans'),
+          icon: const Icon(Icons.mail_outline_rounded, size: 18),
+          label: const Text.rich(TextSpan(text: 'Questions? ', children: [
+            TextSpan(text: 'Email us', style: TextStyle(color: C.primary, fontWeight: FontWeight.w700)),
+          ])),
+        )),
         const PolicyLinks(),
       ])),
       // Sticky "Get <plan> · ₹<price>" bar, as on Flixvault's plans page.
@@ -154,7 +163,7 @@ class _PlanPickerState extends State<PlanPicker> {
             if (!canPay) const Padding(padding: EdgeInsets.only(bottom: 8),
                 child: Text('Payments are paused right now. Please try again later.', textAlign: TextAlign.center, style: TextStyle(color: C.muted))),
             GradientButton(
-              label: _busy ? 'Please wait…' : 'Get ${plan['name']} · ${free ? 'Free' : '₹${_num(plan['price_inr'] as num)}'}',
+              label: _busy ? 'Please wait…' : 'Continue with ${plan['name']} · ${free ? 'Free' : '₹${_num(plan['price_inr'] as num)}'}',
               onPressed: _busy || !canPay ? null : () => _buy(plan),
             ),
           ]),
