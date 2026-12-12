@@ -94,7 +94,7 @@ reset role;
 update profiles set ads_access_status = 'approved' where id = '00000000-0000-0000-0000-0000000014a2';
 update app_mode set free_mode = true where true;
 select tests.as_user('00000000-0000-0000-0000-0000000014a2');
-select is((select array_agg(audience order by audience) from flixvault_channels), array['ads','all'], 'approved organic (full access) is treated as ads, like Puffle');
+select is((select array_agg(audience order by audience) from flixvault_channels), array['all','organic'], 'approved organic still gets organic content only (approval gives no ads content)');
 reset role;
 update profiles set ads_access_status = 'none' where id = '00000000-0000-0000-0000-0000000014a2';
 update app_mode set free_mode = false where true;

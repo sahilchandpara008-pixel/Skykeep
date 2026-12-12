@@ -124,7 +124,7 @@ select lives_ok($$ insert into cloud_files (name, storage_key, size_bytes) value
 select is((select used_bytes from profiles where id = '00000000-0000-0000-0000-0000000000a3'), 1000::bigint, 'used_bytes kept by trigger');
 select throws_ok($$ insert into cloud_files (name, storage_key, size_bytes) values ('b.bin', '00000000-0000-0000-0000-0000000000a3/b.bin', 16106127360) $$, '42501', null, 'over quota blocked by RLS');
 -- free mode: organic member requests full access
-select is(request_full_access(), 'pending', 'organic request full access -> pending');
+select is(request_full_access(), 'none', 'organic request full access -> nothing to request');
 select throws_ok($$ select create_order(gen_random_uuid()) $$, 'payments are off in free mode');
 select is((my_status() ->> 'plans_visible')::boolean, false, 'no plans in free mode');
 reset role;

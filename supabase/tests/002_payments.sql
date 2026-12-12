@@ -155,15 +155,16 @@ select tests.as_user('00000000-0000-0000-0000-0000000000b1');
 select admin_approve_review((select id from tests.o where k='i'));
 reset role;
 select tests.as_user('00000000-0000-0000-0000-0000000000b3');
-select is(my_status() ->> 'access_status', 'pending', 'organic buyer -> access pending');
+select is(my_status() ->> 'access_status', 'none', 'organic buyer is not put on a waiting list');
 select is((my_status() ->> 'is_premium')::boolean, true, 'paid mode: organic buyer gets premium items with the plan');
-select is((my_status() ->> 'has_ads_access')::boolean, false, 'organic buyer has no ads content until approved');
+select is((my_status() ->> 'has_ads_access')::boolean, false, 'organic buyer never gets ads content');
 reset role;
 select tests.as_user('00000000-0000-0000-0000-0000000000b1');
-select admin_set_access('00000000-0000-0000-0000-0000000000b3', 'approved');
+select throws_ok($$ select admin_set_access('00000000-0000-0000-0000-0000000000b3', 'approved') $$, 'P0001', null, 'owner cannot approve ads content by hand');
 reset role;
+update profiles set ads_access_status = 'approved' where id = '00000000-0000-0000-0000-0000000000b3';
 select tests.as_user('00000000-0000-0000-0000-0000000000b3');
-select is((my_status() ->> 'has_ads_access')::boolean, true, 'approved organic buyer gets ads content');
+select is((my_status() ->> 'has_ads_access')::boolean, false, 'even an old approval gives an organic buyer no ads content');
 reset role;
 
 -- ===== free plans per group =====
