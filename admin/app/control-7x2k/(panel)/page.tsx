@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { requireAdmin, supabaseServer } from '@/lib/supabase/server';
-import { count, date, paise, rupees } from '@/lib/format';
+import { count, date, paise } from '@/lib/format';
 import { dayEnd, dayStart, isDate, rangeLabel } from '@/lib/dates';
 import { isMissing, MISSING_NOTE } from '@/lib/rpc';
 import { DateFields, DatePresets, Note } from '@/components/report';
@@ -126,27 +126,18 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const alerts = [
     { n: s.channel_requests, text: 'Channel requests waiting for review', href: owner ? '/control-7x2k/channels?view=requests' : '/control-7x2k/channels' },
     ...(owner ? [
-      { n: s.organic_waiting, text: 'Organic buyers waiting for full access', href: '/control-7x2k/users#access' },
       { n: s.verify_today, text: 'Payments activated today: check them against your bank', href: '/control-7x2k/payments?f=verify_today' },
       { n: s.review_orders, text: 'Payments waiting for your review', href: '/control-7x2k/payments?f=review' },
     ] : []),
   ].filter((x) => x.n > 0);
 
-  const tiles = [
-    ['Ads installs', count(s.ads_installs)], ['Organic installs', count(s.organic_installs)],
-    ['Users', count(s.users)], ['Logged in', count(s.logged_in)], ['Premium users', count(s.premium_users)],
-    ['Channels', count(s.channels)], ['Posts', count(s.posts)],
-    ...(owner ? [['Revenue today', rupees(s.revenue_today)], ['Revenue this month', rupees(s.revenue_month)],
-      ['Free plans claimed', count(s.free_claims)]] : []),
-  ];
-
   return (
     <>
       <PageHeader title="Dashboard" subtitle="Installs, users, subscriptions and content for the dates you pick."
-        action={<Link href="/control-7x2k/posts/new" className="btn-primary">+ New post</Link>} />
+        action={<Link href="/control-7x2k/posts/new" className="btn-primary">+ Upload content</Link>} />
       <Attention items={alerts} />
 
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-3 rounded-xl border border-line bg-white p-3 shadow-sm">
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <DatePresets from={from} to={to} href={dashUrl} />
           <p className="mt-2 text-xs text-muted">Showing <b className="text-ink">{label}</b> · India time</p>
@@ -232,14 +223,13 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             </tbody>
           </Table>
         )}
+        <p className="mt-2 text-xs leading-5 text-muted">
+          All time: {count(s.users)} users ({count(s.ads_installs)} ads installs · {count(s.organic_installs)} organic), {count(s.logged_in)} logged in,{' '}
+          {count(s.premium_users)} with an active plan, {count(s.channels)} channels, {count(s.posts)} posts.{' '}
+          {owner && <Link href="/control-7x2k/users" className="underline hover:text-accent">Open Users</Link>}
+        </p>
       </section>
 
-      <section className="mt-8">
-        <SectionTitle description="Totals since the app started, whatever dates are picked above.">All time</SectionTitle>
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-          {tiles.map(([l, v]) => <Stat key={l} label={l} value={v} />)}
-        </div>
-      </section>
     </>
   );
 }

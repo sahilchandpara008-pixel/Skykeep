@@ -135,6 +135,20 @@ type AutoGet = { kinds?: Record<string, Kind>; channels?: ChannelMode[] } | null
 
 const AUD: Record<string, string> = { ...Object.fromEntries(AUDIENCES.map(([k, l]) => [k, l])), test: 'Test (my phone)' };
 const tapRate = (opened: number, sent: number) => (sent > 0 ? `${((opened / sent) * 100).toFixed(1)}%` : '—');
+const when = (m: Msg) => (m.status === 'queued' ? m.scheduled_at : m.created_at);
+const waiting = (m: Msg) => m.status === 'queued' || m.status === 'scheduled' || m.status === 'cancelled';
+
+function TypeBadge({ auto }: { auto: boolean }) {
+  return auto ? <Badge tone="green">Automatic</Badge> : <Badge tone="blue">Manual</Badge>;
+}
+/** "sent / phones", and how many failed (Flixvault's Sent column). */
+function Sent({ m }: { m: Msg }) {
+  if (waiting(m)) return <span className="text-muted">—</span>;
+  return <span className="tabular-nums">{count(m.sent)} / {count(m.recipients)}{m.failed ? <span className="ml-1 text-xs text-red-700">({count(m.failed)} failed)</span> : null}</span>;
+}
+function Tapped({ m }: { m: Msg }) {
+  return m.sent > 0 ? <span className="tabular-nums">{count(m.opened)} <span className="text-xs text-muted">({tapRate(m.opened, m.sent)})</span></span> : <span className="text-muted">—</span>;
+}
 
 /** Asks the push sender whether the Firebase key is set (it reports only yes/no). */
 async function firebaseStatus(): Promise<{ key: boolean; login?: string } | null> {
@@ -164,6 +178,8 @@ export default async function Notifications({ searchParams }: { searchParams: Pr
   const real = (o?.messages ?? []).filter((m) => m.audience !== 'test');
   const sentTotal = real.reduce((a, m) => a + Number(m.sent ?? 0), 0);
   const openedTotal = real.reduce((a, m) => a + Number(m.opened ?? 0), 0);
+  const weekAgo = Date.now() - 7 * 86400000;
+  const sent7 = real.filter((m) => !waiting(m) && Date.parse(m.created_at) >= weekAgo).length;
   const reportRows = (report.error ? [] : report.data ?? []) as ReportRow[];
   const channelModes = (autoGet.data as AutoGet)?.channels ?? null;
   const kinds = (autoGet.error ? null : (autoGet.data as AutoGet)?.kinds) ?? null;
@@ -201,34 +217,33 @@ export default async function Notifications({ searchParams }: { searchParams: Pr
         <div className="space-y-5">
           <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             <Stat label="Phones that can receive" value={count(o?.reachable ?? o?.phones)} icon="📱" tone="accent" hint="allowed notifications" />
-            <Stat label="Users" value={count(o?.users)} icon="♙" tone="green" />
-            <Stat label="Messages below" value={count(real.length)} icon="✉" tone="blue" hint="not counting tests" />
+            <Stat label="Phones registered" value={count(o?.tokens ?? o?.phones)} icon="🔔" tone="green" />
+            <Stat label="Sent · last 7 days" value={count(sent7)} icon="✉" tone="blue" hint="messages" />
             <Stat label="Tap rate" value={tapRate(openedTotal, sentTotal)} icon="👆" tone="purple" hint="of the messages below" />
           </div>
           {!o?.messages?.length ? <Empty icon="🔔" title="No messages yet">Write one in “New message”. Sent and scheduled messages show up here.</Empty> : (
-        <Table className="min-w-[760px]" cards={(o?.messages ?? []).map((m) => (
+        <Table className="min-w-[860px]" cards={(o?.messages ?? []).map((m) => (
           <RowCard key={m.id} title={m.title} sub={m.body || undefined} aside={<StatusBadge status={m.status} />}
-            badges={<><Badge>{AUD[m.audience] ?? m.audience}</Badge>{m.auto && <Badge tone="accent">Automatic</Badge>}</>}
+            badges={<TypeBadge auto={m.auto} />}
             actions={m.status === 'queued' ? <form action={cancelPush}><input type="hidden" name="id" value={m.id} /><Submit className="btn-danger w-full" confirm="Cancel this notification?">Cancel</Submit></form> : undefined}>
-            <RowField label="Phones"><span className="tabular-nums">{count(m.recipients)}</span></RowField>
-            <RowField label="Delivered"><span className="tabular-nums">{count(m.sent)}</span>{m.failed ? <span className="text-xs text-red-700"> · {m.failed} failed</span> : null}</RowField>
-            <RowField label="Tapped"><span className="tabular-nums">{count(m.opened)}</span>{m.sent > 0 && <span className="text-xs text-muted"> ({tapRate(m.opened, m.sent)})</span>}</RowField>
-            <RowField label={m.status === 'queued' ? 'Scheduled' : 'When'}><span className="text-xs">{dateTime(m.status === 'queued' ? m.scheduled_at : m.created_at)}</span></RowField>
+            <RowField label={m.status === 'queued' ? 'Scheduled' : 'When'}><span className="text-xs">{dateTime(when(m))}</span></RowField>
+            <RowField label="To"><span className="text-xs">{AUD[m.audience] ?? m.audience}</span></RowField>
+            <RowField label="Sent"><Sent m={m} /></RowField>
+            <RowField label="Tapped"><Tapped m={m} /></RowField>
           </RowCard>
         ))}>
-          <thead><tr><th>Message</th><th>To</th><th>Status</th><th className="text-right">Phones</th><th className="text-right">Delivered</th><th className="text-right">Tapped</th><th>When</th><th /></tr></thead>
+          <thead><tr><th>When</th><th>Message</th><th>To</th><th>Type</th><th>Status</th><th>Sent</th><th>Tapped</th><th /></tr></thead>
           <tbody>
             {(o?.messages ?? []).map((m) => (
               <tr key={m.id}>
-                <td className="max-w-sm"><div className="font-medium text-ink">{m.title}</div>{m.body && <div className="text-xs text-muted">{m.body}</div>}
-                  {m.auto && <Badge tone="accent" className="mt-1">Automatic</Badge>}</td>
+                <td className="w-28 text-xs text-muted">{dateTime(when(m))}</td>
+                <td className="max-w-xs"><div className="font-semibold text-ink">{m.title}</div>{m.body && <div className="truncate text-xs text-muted">{m.body}</div>}</td>
                 <td className="whitespace-nowrap">{AUD[m.audience] ?? m.audience}</td>
+                <td><TypeBadge auto={m.auto} /></td>
                 <td><StatusBadge status={m.status} /></td>
-                <td className="text-right tabular-nums">{count(m.recipients)}</td>
-                <td className="whitespace-nowrap text-right tabular-nums">{count(m.sent)}{m.failed ? <span className="text-xs text-red-700"> · {m.failed} failed</span> : null}</td>
-                <td className="whitespace-nowrap text-right tabular-nums">{count(m.opened)}{m.sent > 0 && <span className="text-xs text-muted"> ({tapRate(m.opened, m.sent)})</span>}</td>
-                <td className="whitespace-nowrap text-xs text-muted">{dateTime(m.status === 'queued' ? m.scheduled_at : m.created_at)}</td>
-                <td>{m.status === 'queued' && (
+                <td className="whitespace-nowrap"><Sent m={m} /></td>
+                <td className="whitespace-nowrap"><Tapped m={m} /></td>
+                <td className="w-px">{m.status === 'queued' && (
                   <form action={cancelPush}><input type="hidden" name="id" value={m.id} /><Submit className="btn-danger" confirm="Cancel this notification?">Cancel</Submit></form>
                 )}</td>
               </tr>
@@ -236,7 +251,7 @@ export default async function Notifications({ searchParams }: { searchParams: Pr
           </tbody>
         </Table>
           )}
-          <p className="text-xs text-muted">“Delivered” means Firebase accepted the message for that phone. “Tapped” counts people who opened the app from it.</p>
+          <p className="text-xs text-muted">“Sent” means Firebase accepted the message for that phone. “Tapped” counts people who opened the app from it.</p>
         </div>
       )}
     </>

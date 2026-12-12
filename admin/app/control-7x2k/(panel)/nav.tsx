@@ -8,14 +8,13 @@ export type NavGroup = { label: string; items: NavItem[] };
 
 const BASE = '/control-7x2k';
 
-// Line icons for the menu, by page (Flixvault's set, plus Approvals and the Flixvault content page).
+// Line icons for the menu, by page (Flixvault's set, plus the Flixvault content page).
 const ICONS: Record<string, string> = {
   [BASE]: 'M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z',
   [`${BASE}/channels`]: 'M3 6h18v13H3zM8 2l4 4 4-4',
   [`${BASE}/posts`]: 'M4 4h16v16H4zM10 9l5 3-5 3z',
   [`${BASE}/flixvault`]: 'M2 7h20v13H2zM6 3l2 4M12 3l2 4M18 3l2 4M10 11l5 2.5-5 2.5z',
   [`${BASE}/users`]: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c1-4 4-6 7-6s6 2 7 6M17 11a3 3 0 1 0 0-6M22 21c-.6-2.6-2-4.3-4-5',
-  [`${BASE}/approvals`]: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12l3 3 5-6',
   [`${BASE}/requests`]: 'M4 4h16v12H8l-4 4z',
   [`${BASE}/payments`]: 'M3 6h18v12H3zM3 10h18M7 15h3',
   [`${BASE}/plans`]: 'M12 2 3 7l9 5 9-5zM3 12l9 5 9-5M3 17l9 5 9-5',

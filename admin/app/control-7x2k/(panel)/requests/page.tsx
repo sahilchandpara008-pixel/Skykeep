@@ -70,10 +70,6 @@ export default async function Requests({ searchParams }: { searchParams: Promise
   return (
     <>
       <PageHeader title="Requests" subtitle="Account deletion requests and content reports from the website and the app." />
-      <InfoNote>
-        <b className="text-ink">Delete account:</b> press <b className="text-ink">Delete account</b> (removes the account and its files; payment records are kept for tax), then reply to the user by email.{' '}
-        <b className="text-ink">Reports:</b> check the content, then press <b className="text-ink">Hide content</b> or close the request with a note.
-      </InfoNote>
       <SegmentTabs items={STATUSES.map(([k, l]) => ({ href: urlWith(BASE, { ...keep, status: k }), label: l, active: k === status }))} />
       <DatePresets className="mb-3" from={from} to={to} href={(a, b) => urlWith(BASE, { ...keep, from: a, to: b })} />
       <FilterBar reset={BASE}>
@@ -86,6 +82,10 @@ export default async function Requests({ searchParams }: { searchParams: Promise
         <DateFields from={from} to={to} />
       </FilterBar>
       <Count n={list.length} one="request">{` · ${rangeLabel(from, to)}`}</Count>
+      <InfoNote>
+        <b className="text-ink">Delete account:</b> press <b className="text-ink">Delete account</b> (removes the account and its files; payment records are kept for tax), then reply to the user by email.{' '}
+        <b className="text-ink">Reports:</b> check the content, then press <b className="text-ink">Hide content</b> or close the request with a note.
+      </InfoNote>
       {error && <Note>Could not load requests: {error.message}</Note>}
       {!list.length ? <Empty icon="✓" title={status === 'open' ? 'Nothing waiting' : 'No requests match'}>{status === 'open' ? 'There are no open deletion requests or reports.' : 'Change the filters or the dates.'}</Empty> : (
         <div className="space-y-3">

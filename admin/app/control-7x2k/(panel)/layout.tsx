@@ -33,7 +33,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
       {
         label: 'People',
         items: [
-          { href: `${B}/users`, label: 'Users', badge: n(s?.organic_waiting) },
+          { href: `${B}/users`, label: 'Users' },
           { href: `${B}/requests`, label: 'Requests', badge: n(s?.open_requests) },
         ],
       },
