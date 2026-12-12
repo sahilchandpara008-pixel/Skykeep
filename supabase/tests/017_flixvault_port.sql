@@ -46,14 +46,21 @@ select is(record_install('i17-play-handmade', 'play_ok', 'utm_source=meta&utm_ca
   'hand-made Play link with utm_source=meta is organic');
 reset role;
 select tests.as_user('00000000-0000-0000-0000-0000000017a2');
-select is(record_install('i17-play-metaads', 'play_ok', 'utm_source=apps.facebook.com&utm_campaign=fb4a', 'secret-17-2222222222'), 'ads',
-  'Meta app-install ad on Play (apps.facebook.com) is ads');
+select is(record_install('i17-play-metaads', 'play_ok',
+  'utm_source=apps.facebook.com&utm_campaign=fb4a&utm_content=%7B%22app%22%3A123456789012345%2C%22t%22%3A1%2C%22source%22%3A%7B%22data%22%3A%22x%22%2C%22nonce%22%3A%22y%22%7D%7D',
+  'secret-17-2222222222'), 'ads', 'Meta app-install ad on Play (apps.facebook.com + Meta-written utm_content) is ads');
 reset role;
 select tests.as_user('00000000-0000-0000-0000-0000000017a3');
 select is(record_install('i17-play-content', 'play_ok',
   'utm_campaign=x&utm_content=%7B%22app%22%3A123456789012345%2C%22t%22%3A1%2C%22source%22%3A%7B%22data%22%3A%22abc%22%7D%7D',
   'secret-17-3333333333'), 'ads', 'Meta-written referrer for this app is ads');
 reset role;
+-- changed by 20261125000015 (Flixvault rule): a bare apps.facebook.com / apps.instagram.com Play link can be hand-made,
+-- so it no longer counts as ads on its own
+select is(private.is_strict_ads_referrer('play_ok', 'utm_source=apps.facebook.com&utm_campaign=fb4a'), false,
+  'bare apps.facebook.com Play link is organic');
+select is(private.is_strict_ads_referrer('play_ok', 'utm_source=apps.instagram.com'), false,
+  'bare apps.instagram.com Play link is organic');
 select is(private.is_strict_ads_referrer('play_ok', 'utm_content=%7B%22app%22%3A999%2C%22source%22%3A%7B%7D%7D'), false,
   'Meta referrer of another app is not ads');
 select is(private.is_strict_ads_referrer('apk_define', 'utm_source=meta&utm_campaign=apk_download'), true, 'ads APK is ads');
@@ -75,12 +82,15 @@ reset role;
 -- ===== A16 referrer retry =====
 select tests.as_user('00000000-0000-0000-0000-0000000017a5');
 select is(record_install('i17-retry', 'not_available', '', 'secret-17-5555555555'), 'organic', 'failed read: organic');
-select is(record_install('i17-retry', 'play_ok', 'utm_source=apps.facebook.com&utm_campaign=fb4a', 'secret-17-5555555555'), 'ads',
+select is(record_install('i17-retry', 'play_ok',
+  'utm_source=apps.facebook.com&utm_campaign=fb4a&utm_content=%7B%22app%22%3A123456789012345%2C%22t%22%3A1%2C%22source%22%3A%7B%22data%22%3A%22x%22%2C%22nonce%22%3A%22y%22%7D%7D', 'secret-17-5555555555'), 'ads',
   'successful later read upgrades the same install');
 select is(record_install('i17-retry', 'play_ok', 'utm_source=google-play', 'secret-17-5555555555'), 'ads', 'a third read changes nothing');
 reset role;
 select tests.as_user('00000000-0000-0000-0000-0000000017a1');
-select is(record_install('i17-play-handmade', 'play_ok', 'utm_source=apps.facebook.com', 'secret-17-1111111111'), 'organic',
+-- a real Meta referrer (a bare apps.facebook.com link would be organic anyway, proving nothing)
+select is(record_install('i17-play-handmade', 'play_ok',
+  'utm_source=apps.facebook.com&utm_campaign=fb4a&utm_content=%7B%22app%22%3A123456789012345%2C%22t%22%3A1%2C%22source%22%3A%7B%22data%22%3A%22x%22%2C%22nonce%22%3A%22y%22%7D%7D', 'secret-17-1111111111'), 'organic',
   'a successful first read is never replaced');
 reset role;
 select throws_ok($$ update private.user_sources set source = 'ads' where user_id = '00000000-0000-0000-0000-0000000017a1' $$,

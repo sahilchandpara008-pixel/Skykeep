@@ -31,6 +31,11 @@ insert into private.user_sources (user_id, source) values
   ('00000000-0000-0000-0000-000000000106', 'ads'),
   ('00000000-0000-0000-0000-000000000107', 'ads'),
   ('00000000-0000-0000-0000-000000000108', 'organic');
+-- ads users are verified ads users: an ads install from the ads APK (built-in Meta referrer)
+insert into installs (install_id, user_id, source, referrer_status, raw_referrer, secret_hash) values
+  ('inst003-102', '00000000-0000-0000-0000-000000000102', 'ads', 'apk', 'utm_source=meta&utm_medium=paid_social', 'x'),
+  ('inst003-106', '00000000-0000-0000-0000-000000000106', 'ads', 'apk', 'utm_source=meta&utm_medium=paid_social', 'x'),
+  ('inst003-107', '00000000-0000-0000-0000-000000000107', 'ads', 'apk', 'utm_source=meta&utm_medium=paid_social', 'x');
 insert into public.admins (user_id, role) values ('00000000-0000-0000-0000-000000000108', 'owner');
 update profiles set ads_access_status = 'approved' where id = '00000000-0000-0000-0000-000000000105';
 insert into plans (id, code, name, price_inr, duration_days) values ('00000000-0000-0000-0000-0000000001f1', 'm1', 'Monthly', 99, 30);
@@ -64,15 +69,16 @@ select is(can_read_media('m/adsfree.mp4'), false, 'paid: guest_org no signed URL
 select is((my_status() ->> 'is_premium')::boolean, false, 'paid: guest_org my_status.is_premium');
 reset role;
 select tests.as_user('00000000-0000-0000-0000-000000000102');
-select is((select string_agg(title, ',' order by title) from posts), 'all', 'paid: guest_ads sees posts [all]');
-select is((select count(*)::int from post_items), 2, 'paid: guest_ads item count follows post visibility');
+-- changed by 20261125000015 (like Flixvault): a verified ads guest gets ads content without a plan
+select is((select string_agg(title, ',' order by title) from posts), 'ads,all', 'paid: guest_ads sees posts [ads,all]');
+select is((select count(*)::int from post_items), 3, 'paid: guest_ads item count follows post visibility');
 select is(playable_key('00000000-0000-0000-0000-0000000001e2') ->> 'kind', 'full', 'paid: guest_ads free item plays in full');
 select is(playable_key('00000000-0000-0000-0000-0000000001e1') ->> 'kind', 'trailer', 'paid: guest_ads premium item -> trailer');
 select is(can_read_media('m/prem.mp4'), false, 'paid: guest_ads signed URL for full premium media refused');
 select is(can_read_media('m/trailer.mp4'), true, 'paid: guest_ads may read the trailer');
 select is((can_view('00000000-0000-0000-0000-0000000001e1') ->> 'download')::boolean, false, 'paid: guest_ads download refused');
-select is(playable_key('00000000-0000-0000-0000-0000000001e3'), null, 'paid: guest_ads gets nothing for hidden ads item');
-select is(can_read_media('m/adsfree.mp4'), false, 'paid: guest_ads no signed URL for hidden ads item');
+select is(playable_key('00000000-0000-0000-0000-0000000001e3') ->> 'kind', 'full', 'paid: guest_ads free ads item plays in full');
+select is(can_read_media('m/adsfree.mp4'), true, 'paid: guest_ads signed URL for the free ads item');
 select is((my_status() ->> 'is_premium')::boolean, false, 'paid: guest_ads my_status.is_premium');
 reset role;
 select tests.as_user('00000000-0000-0000-0000-000000000103');
@@ -160,15 +166,16 @@ select is(can_read_media('m/adsfree.mp4'), false, 'free: guest_org no signed URL
 select is((my_status() ->> 'is_premium')::boolean, false, 'free: guest_org my_status.is_premium');
 reset role;
 select tests.as_user('00000000-0000-0000-0000-000000000102');
-select is((select string_agg(title, ',' order by title) from posts), 'all', 'free: guest_ads sees posts [all]');
-select is((select count(*)::int from post_items), 2, 'free: guest_ads item count follows post visibility');
+-- changed by 20261125000015 (like Flixvault): a verified ads guest gets ads content without a plan
+select is((select string_agg(title, ',' order by title) from posts), 'ads,all', 'free: guest_ads sees posts [ads,all]');
+select is((select count(*)::int from post_items), 3, 'free: guest_ads item count follows post visibility');
 select is(playable_key('00000000-0000-0000-0000-0000000001e2') ->> 'kind', 'full', 'free: guest_ads free item plays in full');
 select is(playable_key('00000000-0000-0000-0000-0000000001e1') ->> 'kind', 'trailer', 'free: guest_ads premium item -> trailer');
 select is(can_read_media('m/prem.mp4'), false, 'free: guest_ads signed URL for full premium media refused');
 select is(can_read_media('m/trailer.mp4'), true, 'free: guest_ads may read the trailer');
 select is((can_view('00000000-0000-0000-0000-0000000001e1') ->> 'download')::boolean, false, 'free: guest_ads download refused');
-select is(playable_key('00000000-0000-0000-0000-0000000001e3'), null, 'free: guest_ads gets nothing for hidden ads item');
-select is(can_read_media('m/adsfree.mp4'), false, 'free: guest_ads no signed URL for hidden ads item');
+select is(playable_key('00000000-0000-0000-0000-0000000001e3') ->> 'kind', 'full', 'free: guest_ads free ads item plays in full');
+select is(can_read_media('m/adsfree.mp4'), true, 'free: guest_ads signed URL for the free ads item');
 select is((my_status() ->> 'is_premium')::boolean, false, 'free: guest_ads my_status.is_premium');
 reset role;
 select tests.as_user('00000000-0000-0000-0000-000000000103');

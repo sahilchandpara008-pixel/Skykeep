@@ -27,7 +27,8 @@ insert into auth.users (id, email, is_anonymous) values
   ('00000000-0000-0000-0000-0000000016a0', 'owner16@x.test', false),
   ('00000000-0000-0000-0000-0000000016a1', null, true),     -- guest, will install from a Meta app ad on Google Play
   ('00000000-0000-0000-0000-0000000016a2', null, true),     -- organic Play install
-  ('00000000-0000-0000-0000-0000000016a3', null, true);     -- ads APK, says no to advertising
+  ('00000000-0000-0000-0000-0000000016a3', null, true),     -- ads APK, says no to advertising
+  ('00000000-0000-0000-0000-0000000016a4', null, true);     -- bare apps.facebook.com Play link (hand-made), organic
 insert into admins (user_id, role) values ('00000000-0000-0000-0000-0000000016a0', 'owner');
 update plans set active = false where true;
 insert into plans (id, code, name, price_inr, duration_days) values ('00000000-0000-0000-0000-0000000016f1', 'm16_gold', 'Gold', 259, 30);
@@ -59,7 +60,14 @@ select is(private.is_meta_referrer('utm_source=google-play&utm_medium=organic'),
 select is(private.is_meta_referrer(''), false, 'no referrer is organic');
 
 select tests.as_user('00000000-0000-0000-0000-0000000016a1');
-select is(record_install('inst16aaaaaaaaaa', 'play_ok', 'utm_source=apps.facebook.com&utm_campaign=fb4a', 'secret-16-aaaaaaaaaaaa'), 'ads', 'Meta app ad install → ads');
+select is(record_install('inst16aaaaaaaaaa', 'play_ok',
+  'utm_source=apps.facebook.com&utm_campaign=fb4a&utm_content=%7B%22app%22%3A987654321%2C%22t%22%3A1%2C%22source%22%3A%7B%22data%22%3A%22x%22%2C%22nonce%22%3A%22y%22%7D%7D',
+  'secret-16-aaaaaaaaaaaa'), 'ads', 'Meta app ad install (Meta-written referrer for this app) → ads');
+reset role;
+-- changed by 20261125000015 (Flixvault rule): a bare apps.facebook.com link can be hand-made, so it is organic now
+select tests.as_user('00000000-0000-0000-0000-0000000016a4');
+select is(record_install('inst16dddddddddd', 'play_ok', 'utm_source=apps.facebook.com&utm_campaign=fb4a', 'secret-16-dddddddddddd'), 'organic',
+  'bare apps.facebook.com Play link → organic');
 reset role;
 select tests.as_user('00000000-0000-0000-0000-0000000016a2');
 select is(record_install_attribution('inst16bbbbbbbbbb', 'play_ok', 'utm_source=google-play&utm_medium=organic', 'secret-16-bbbbbbbbbbbb'), 'organic', 'Play organic (Puffle RPC name)');

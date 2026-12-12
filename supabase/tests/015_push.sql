@@ -30,6 +30,9 @@ insert into admins (user_id, role) values ('00000000-0000-0000-0000-0000000015a0
 insert into private.user_sources values ('00000000-0000-0000-0000-0000000015a1', 'ads'),
   ('00000000-0000-0000-0000-0000000015a2', 'organic'), ('00000000-0000-0000-0000-0000000015a3', 'organic')
   on conflict (user_id) do nothing;
+-- the ads user is a verified ads user: an ads install from the ads APK (built-in Meta referrer)
+insert into installs (install_id, user_id, source, referrer_status, raw_referrer, secret_hash) values
+  ('inst015-a1', '00000000-0000-0000-0000-0000000015a1', 'ads', 'apk', 'utm_source=meta&utm_medium=paid_social', 'x');
 update profiles set is_guest = false where id::text like '00000000-0000-0000-0000-0000000015a%';
 update plans set active = false where true;
 insert into plans (id, code, name, price_inr, duration_days, duration_hours) values

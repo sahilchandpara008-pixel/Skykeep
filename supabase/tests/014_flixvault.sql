@@ -22,11 +22,15 @@ insert into auth.users (id, email, is_anonymous) values
   ('00000000-0000-0000-0000-0000000014a0', 'admin14@x.test', false),
   ('00000000-0000-0000-0000-0000000014a1', 'ads14@x.test', false),
   ('00000000-0000-0000-0000-0000000014a2', 'org14@x.test', false),
-  ('00000000-0000-0000-0000-0000000014a3', null, true);           -- guest from an ad (no ads access)
+  ('00000000-0000-0000-0000-0000000014a3', null, true);           -- guest from an ad (verified: gets ads content, like Flixvault)
 insert into admins (user_id, role) values ('00000000-0000-0000-0000-0000000014a0', 'content');
 insert into private.user_sources values ('00000000-0000-0000-0000-0000000014a1', 'ads'),
   ('00000000-0000-0000-0000-0000000014a2', 'organic'), ('00000000-0000-0000-0000-0000000014a3', 'ads')
   on conflict (user_id) do nothing;
+-- the ads users are verified ads users: an ads install from the ads APK (built-in Meta referrer)
+insert into installs (install_id, user_id, source, referrer_status, raw_referrer, secret_hash) values
+  ('inst014-a1', '00000000-0000-0000-0000-0000000014a1', 'ads', 'apk', 'utm_source=meta&utm_medium=paid_social', 'x'),
+  ('inst014-a3', '00000000-0000-0000-0000-0000000014a3', 'ads', 'apk', 'utm_source=meta&utm_medium=paid_social', 'x');
 update profiles set is_guest = false where id in ('00000000-0000-0000-0000-0000000014a1', '00000000-0000-0000-0000-0000000014a2');
 
 -- snapshot: channel A (all), B (ads), C (organic); posts with the same audiences
