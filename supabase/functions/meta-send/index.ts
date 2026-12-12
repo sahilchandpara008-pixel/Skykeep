@@ -113,9 +113,10 @@ serve(async (req) => {
         inst = data;
       }
       const event = await buildEvent(e as QueuedEvent, e.user_id ? emails.get(e.user_id) : null, Date.now(), inst);
-      const res = await graph('/events', { data: [event], ...(cfg.test_code ? { test_event_code: cfg.test_code } : {}) });
+      // real events always go to live data; the test event code is only for the test buttons above
+      const res = await graph('/events', { data: [event] });
       if (Number(res.events_received) !== 1) throw new Error('Meta did not acknowledge the event');
-      status = cfg.test_code ? 'test_sent' : 'sent';
+      status = 'sent';
       trace = res.fbtrace_id ?? null;
       sent++;
     } catch (x) {

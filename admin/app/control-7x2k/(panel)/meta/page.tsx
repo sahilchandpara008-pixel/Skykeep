@@ -125,7 +125,7 @@ export default async function Meta() {
               <div className="sm:col-span-2"><label className="label" htmlFor="tok">Conversions API token {masked && <span className="text-muted">(saved: {masked})</span>}</label>
                 <input id="tok" name="capi_token" type="password" autoComplete="off" className="input" placeholder={masked ? 'Leave empty to keep the saved token' : 'Paste the token from Events Manager'} /></div>
               <div><label className="label" htmlFor="tc">Test event code</label><input id="tc" name="test_code" className="input" defaultValue={m?.test_code ?? ''} placeholder="TEST12345" />
-                <p className="help">Needed for the test buttons below. While a code is saved, real events also go to Test events only — remove it before you start ads.</p></div>
+                <p className="help">Only used by the test buttons below — real events always go to your live data. You can remove it after testing.</p></div>
               <label className="flex items-center gap-2 self-start text-sm sm:pt-7"><input type="checkbox" name="enabled" defaultChecked={m?.enabled} /> Send events</label>
             </div>
             <p className="text-xs text-muted">Last success: {dateTime(m?.last_success_at)}{m?.last_error && <> · Last error: <span className="text-red-700">{m.last_error}</span></>}</p>
@@ -147,7 +147,7 @@ export default async function Meta() {
         </div>
         <details className="mt-4 text-sm text-slate-600">
           <summary className="cursor-pointer font-medium text-ink">Before starting ads</summary>
-          <p className="mt-2">Link this dataset to your Meta app in Events Manager once. Enter a test event code, send a test, check Events Manager, then remove the code for live campaigns.
+          <p className="mt-2">Link this dataset to your Meta app in Events Manager once. Enter a test event code, press “Send all test events”, then check Events Manager › Test events.
             A website Download tap is measured once (browser Pixel and server share one event ID, so Meta counts it once). Purchases are sent only after the payment is verified.</p>
           <p className="mt-2">Never paste access tokens into chat or public pages.</p>
         </details>
