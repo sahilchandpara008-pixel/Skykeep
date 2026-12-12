@@ -116,7 +116,7 @@ insert into tests.o select 'a', (j->>'order_id')::uuid, j->>'reference' from (se
 select is(report_result((select id from tests.o where k='a'), 'Status=SUCCESS&ApprovalRefNo=616116161616&txnRef=' || (select ref from tests.o where k='a')) ->> 'status', 'paid', 'instant activation');
 reset role;
 select is((select value_inr from meta_events where event_id = 'checkout_' || (select id from tests.o where k='a')), 259.00, 'InitiateCheckout with the order amount');
-select is((select count(*)::int from meta_events where event_name = 'Purchase'), 0, 'no Purchase from the phone''s SUCCESS');
+select is((select count(*)::int from meta_events where event_name = 'Purchase'), 1, 'Purchase queued on the phone''s SUCCESS (like Flixvault)');
 select tests.as_user('00000000-0000-0000-0000-0000000016a0');
 select admin_confirm_bank((select id from tests.o where k='a'));
 reset role;

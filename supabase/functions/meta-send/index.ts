@@ -1,5 +1,5 @@
 // Sends queued Meta Conversions API events (MobileAppInstall, CompleteRegistration, ViewContent, InitiateCheckout,
-// verified Purchase, website Lead) with hashed user data. Ported from Puffle's meta-send.
+// Purchase of a paid order, website Lead) with hashed user data. Ported from Puffle's meta-send.
 //
 // Who may call it: pg_cron / the database (header x-cron-key, checked with meta_cron_ok), the service role
 // (old dashboard cron), or the signed-in owner (admin panel).
@@ -96,11 +96,11 @@ serve(async (req) => {
     let status = 'sent', err: string | null = null, trace: string | null = null;
     try {
       if (e.config_revision !== cfg.revision) throw new Error('SUPPRESS: dataset changed');
-      // recheck right before sending: a revoked / unverified order never becomes a Purchase
+      // recheck right before sending: a revoked / rejected order never becomes a Purchase
       if (e.event_name === 'Purchase') {
-        const { data: o } = await sb.from('payment_orders').select('status,bank_verified,amount_paise,user_id').eq('id', e.order_id).maybeSingle();
-        if (o?.status !== 'paid' || !o.bank_verified || o.user_id !== e.user_id || Number(e.value_inr) !== Number(o.amount_paise) / 100) {
-          throw new Error('SUPPRESS: not a verified paid order');
+        const { data: o } = await sb.from('payment_orders').select('status,amount_paise').eq('id', e.order_id).maybeSingle();
+        if (o?.status !== 'paid' || Number(e.value_inr) !== Number(o.amount_paise) / 100) {
+          throw new Error('SUPPRESS: not a paid order');
         }
       }
       if (e.user_id && !emails.has(e.user_id)) {
