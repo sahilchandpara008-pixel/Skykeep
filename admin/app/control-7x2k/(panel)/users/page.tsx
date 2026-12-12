@@ -2,14 +2,16 @@ import Link from 'next/link';
 import { requireAdmin, supabaseServer } from '@/lib/supabase/server';
 import { run, str, num } from '@/lib/action';
 import { Submit } from '@/components/ui';
-import { bytes, count, date, dateTime, paise } from '@/lib/format';
+
 import { dayEnd, dayStart, isDate, rangeLabel } from '@/lib/dates';
 import { isMissing, MISSING_NOTE } from '@/lib/rpc';
-import { DateFields, DatePresets, Note, Pager, pageParams, urlWith } from '@/components/report';
-import { Badge, CardHeader, Count, Empty, FilterBar, FilterField, PageHeader, RowCard, RowField, SourceBadge, Stat, Table } from '@/components/admin';
+import { urlWith } from '@/components/report';
+import { Badge, btn, DatePresets, Empty, Input, Note, PageHeader, Select, SourceBadge, Stat, Table, Td, Th, formatDate } from '@/components/fv';
+
+// Flixvault's Users page, on SkyKeep's admin_users / admin_user_stats / admin_grant_premium.
 
 const BASE = '/control-7x2k/users';
-type SP = { q?: string; filter?: string; sort?: string; from?: string; to?: string; per?: string; page?: string;
+type SP = { q?: string; filter?: string; sort?: string; from?: string; to?: string; page?: string;
   source?: string; plan?: string; guest?: string };
 type U = { id: string; email: string | null; display_name: string | null; is_guest: boolean; source: string;
   plan_name: string | null; plan_ends_at: string | null; used_bytes?: number | null; created_at: string;
@@ -43,6 +45,9 @@ function legacyFilter(sp: SP) {
   return 'all';
 }
 
+const PAGE_SIZE = 100;
+const inr = (p: number) => `₹${(Number(p) / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+
 export default async function Users({ searchParams }: { searchParams: Promise<SP> }) {
   await requireAdmin(true);
   const sp = await searchParams;
@@ -51,13 +56,13 @@ export default async function Users({ searchParams }: { searchParams: Promise<SP
   const q = (sp.q ?? '').trim();
   const from = isDate(sp.from) ? sp.from : undefined;
   const to = isDate(sp.to) ? sp.to : undefined;
-  const keep = { q: q || undefined, filter: filter === 'all' ? undefined : filter, sort: sort === 'newest' ? undefined : sort, from, to, per: sp.per };
-  const back = urlWith(BASE, { ...keep, page: sp.page });
-  const req = pageParams(sp.per, sp.page, undefined, 100);
+  const page = Math.max(1, Number(sp.page) || 1);
+  const keep = { q: q || undefined, filter: filter === 'all' ? undefined : filter, sort: sort === 'newest' ? undefined : sort, from, to };
+  const back = urlWith(BASE, { ...keep, page: page > 1 ? String(page) : undefined });
   const sb = await supabaseServer();
 
   const [res, { data: plans = [] }, statsRes] = await Promise.all([
-    sb.rpc('admin_users', { p_filter: filter, p_search: q || null, p_limit: req.size, p_offset: req.offset,
+    sb.rpc('admin_users', { p_filter: filter, p_search: q || null, p_limit: PAGE_SIZE, p_offset: (page - 1) * PAGE_SIZE,
       p_from: dayStart(from), p_to: dayEnd(to), p_sort: sort }),
     sb.from('plans').select('id,name,duration_days').order('position'),
     sb.rpc('admin_user_stats', { p_from: dayStart(from), p_to: dayEnd(to) }),
@@ -71,133 +76,164 @@ export default async function Users({ searchParams }: { searchParams: Promise<SP
     const old = await sb.rpc('admin_users', {
       p_search: q || null, p_source: filter === 'ads' || filter === 'organic' ? filter : null,
       p_plan: filter === 'premium' ? 'active' : null, p_guest: filter === 'guest' ? true : filter === 'registered' ? false : null,
-      p_limit: req.size, p_offset: req.offset,
+      p_limit: PAGE_SIZE, p_offset: (page - 1) * PAGE_SIZE,
     });
     users = (old.data ?? []) as U[];
     error = old.error;
   }
-  const total = legacy ? req.offset + users.length + (users.length === req.size ? 1 : 0) : Number(users[0]?.total_count ?? users.length);
+  const total = legacy ? (page - 1) * PAGE_SIZE + users.length + (users.length === PAGE_SIZE ? 1 : 0) : Number(users[0]?.total_count ?? users.length);
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const stats = (statsRes.data ?? null) as Stats | null;
   const range = rangeLabel(from, to);
-  const hasMoney = users.some((u) => u.spent_paise != null);
-  const hasBytes = users.some((u) => u.used_bytes != null);
-  const pager = <Pager total={total} size={req.size} page={req.page} href={(patch) => urlWith(BASE, keep, patch)} />;
-
-  // A user's grant form, built once for the table (desktop) and the card (phones).
-  const grantForm = (u: U, phone = false) => (
-    <details className={phone ? 'group w-full' : 'group'}>
-      <summary className={`btn-ghost cursor-pointer list-none [&::-webkit-details-marker]:hidden${phone ? ' w-full' : ''}`}>Grant…</summary>
-      <form action={grant} className={`mt-2 grid ${phone ? 'w-full' : 'w-52'} grid-cols-[minmax(0,1fr)_auto] gap-1.5 rounded-lg border border-line bg-bg p-2`}>
-      <input type="hidden" name="user_id" value={u.id} /><input type="hidden" name="back" value={back} />
-      <select name="plan_id" className="input col-span-2" aria-label="Plan">{(plans ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
-      <label className="flex min-w-0 items-center gap-1.5 text-xs text-muted"><input name="days" type="number" min={1} max={3660} defaultValue={30} className="input tabular-nums" aria-label="Days" /> days</label>
-      <Submit className="btn-primary" confirm="Grant premium to this user?">Grant</Submit>
-    </form></details>
-  );
+  const filtered = filter !== 'all' || !!q;
 
   return (
     <>
       <PageHeader title="Users" subtitle="App users, where they came from, and their plans." />
+
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <DatePresets from={from} to={to} href={(a, b) => urlWith(BASE, { ...keep, from: a, to: b })} />
-        <p className="text-xs text-muted">Showing <b className="text-ink">{range}</b> · sign-up date for users, payment date for sales · India time</p>
+        <p className="text-xs text-gray-500">Showing <b className="text-gray-800">{range}</b> · sign-up date for users, payment date for sales</p>
       </div>
 
       {stats ? (
         <section className="mb-6" aria-label="Summary">
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Stat label="New users" value={count(stats.new_users)} icon="♙" tone="accent" hint={`${count(stats.registered)} logged in · ${count(stats.guests)} guests`} href={urlWith(BASE, { ...keep, filter: undefined })} />
-            <Stat label="From ads / organic" value={`${count(stats.from_ads)} / ${count(stats.organic)}`} icon="📣" tone="blue"
-              hint={stats.new_users ? `${Math.round((stats.from_ads / stats.new_users) * 100)}% from ads` : '—'} href={urlWith(BASE, { ...keep, filter: 'ads' })} />
-            <Stat label="Paying customers" value={count(stats.paying_customers)} icon="💳" tone="green" hint={`${count(stats.new_customers)} first-time · ${count(stats.repeat_customers)} bought again`}
-              href={urlWith(BASE, { ...keep, filter: 'paying', from: undefined, to: undefined })} />
-            <Stat label="Sales" value={paise(stats.revenue_paise)} icon="₹" tone="amber" hint={`${count(stats.purchases)} plan${stats.purchases === 1 ? '' : 's'} sold`}
+            <Stat label="New users" value={stats.new_users.toLocaleString('en-IN')} hint={`${stats.registered} registered · ${stats.guests} guests`} icon="👥" tone="brand"
+              href={urlWith(BASE, { ...keep, filter: undefined })} />
+            <Stat label="From ads / organic" value={`${stats.from_ads.toLocaleString('en-IN')} / ${stats.organic.toLocaleString('en-IN')}`}
+              hint={stats.new_users ? `${Math.round((stats.from_ads / stats.new_users) * 100)}% from ads` : '—'} icon="📣" tone="blue"
+              href={urlWith(BASE, { ...keep, filter: 'ads' })} />
+            <Stat label="Paying customers" value={stats.paying_customers.toLocaleString('en-IN')} hint={`${stats.new_customers} first-time · ${stats.repeat_customers} bought again`}
+              icon="💳" tone="green" href={urlWith(BASE, { ...keep, filter: 'paying', from: undefined, to: undefined })} />
+            <Stat label="Sales" value={inr(stats.revenue_paise)} hint={`${stats.purchases} plan${stats.purchases === 1 ? '' : 's'} sold`} icon="₹" tone="amber"
               href={`/control-7x2k/payments?view=plans${from ? `&from=${from}` : ''}${to ? `&to=${to}` : ''}`} />
           </div>
-          <div className="mt-4 rounded-2xl border border-line bg-white p-5 shadow-sm">
-            <CardHeader className="mb-3"
-              title={<>Subscribers now: <span className="tabular-nums">{count(stats.active_subscribers)}</span><span className="text-sm font-normal text-muted">of {count(stats.all_users)} users</span></>}
-              action={<Link href={urlWith(BASE, { filter: 'premium' })} className="text-sm font-medium text-accent hover:underline">See subscribers →</Link>} />
-            <ul className="-mx-5 divide-y divide-line border-t border-line md:hidden">{(stats.by_plan ?? []).map((p) => (
-              <li key={p.plan} className="px-5 py-3">
-                <p className="text-sm font-medium text-ink">{p.plan} {p.price_inr != null && <span className="ml-1 text-xs font-normal text-muted">₹{p.price_inr}</span>}</p>
-                <dl className="mt-1 grid grid-cols-3 gap-2 text-xs">
-                  <div><dt className="text-muted">Active now</dt><dd className="font-semibold tabular-nums text-ink">{count(p.active_now)}</dd></div>
-                  <div><dt className="text-muted">Sold</dt><dd className="font-semibold tabular-nums text-ink">{count(p.sold)}</dd></div>
-                  <div><dt className="text-muted">Revenue</dt><dd className="font-semibold tabular-nums text-ink">{paise(p.revenue_paise)}</dd></div>
-                </dl>
-              </li>))}
-              {!stats.by_plan?.length && <li className="px-5 py-3 text-sm text-muted">No plans yet.</li>}
-              <li className="px-5 py-2 text-[11px] text-muted">Sold and revenue: {range}</li>
-            </ul>
-            <div className="-mx-5 hidden overflow-x-auto border-t border-line md:block">
-              <table className="table min-w-[480px]">
-                <thead><tr><th>Plan</th><th className="text-right">Active now</th><th className="text-right">Sold ({range})</th><th className="text-right">Revenue ({range})</th></tr></thead>
-                <tbody>{(stats.by_plan ?? []).map((p) => (
-                  <tr key={p.plan}><td className="font-medium text-ink">{p.plan} {p.price_inr != null && <span className="ml-1 text-xs font-normal text-muted">₹{p.price_inr}</span>}</td>
-                    <td className="text-right tabular-nums">{count(p.active_now)}</td><td className="text-right tabular-nums">{count(p.sold)}</td>
-                    <td className="text-right tabular-nums">{paise(p.revenue_paise)}</td></tr>))}
-                  {!stats.by_plan?.length && <tr><td colSpan={4} className="text-muted">No plans yet.</td></tr>}</tbody>
+          <div className="mt-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="font-semibold text-gray-900">
+                Subscribers now: <span className="tabular-nums">{stats.active_subscribers}</span>
+                <span className="ml-2 text-sm font-normal text-gray-500">of {stats.all_users.toLocaleString('en-IN')} users</span>
+              </h2>
+              <Link href={urlWith(BASE, { filter: 'premium' })} className="text-sm font-medium text-brand-700 hover:underline">See subscribers</Link>
+            </div>
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full min-w-[480px] text-sm max-md:min-w-0 max-md:text-xs">
+                <thead>
+                  <tr className="text-left text-xs uppercase tracking-wide text-gray-500">
+                    <th className="py-1.5 pr-3 font-semibold">Plan</th>
+                    <th className="py-1.5 pr-3 text-right font-semibold">Active now</th>
+                    <th className="py-1.5 pr-3 text-right font-semibold">Sold ({range})</th>
+                    <th className="py-1.5 text-right font-semibold">Revenue ({range})</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {(stats.by_plan ?? []).map((p) => (
+                    <tr key={p.plan}>
+                      <td className="py-1.5 pr-3">{p.plan} {p.price_inr != null && <span className="text-xs text-gray-400">₹{p.price_inr}</span>}</td>
+                      <td className="py-1.5 pr-3 text-right tabular-nums">{p.active_now}</td>
+                      <td className="py-1.5 pr-3 text-right tabular-nums">{p.sold}</td>
+                      <td className="py-1.5 text-right tabular-nums">{inr(p.revenue_paise)}</td>
+                    </tr>
+                  ))}
+                </tbody>
               </table>
             </div>
           </div>
         </section>
       ) : statsRes.error && <Note>{isMissing(statsRes.error) ? `User summary: ${MISSING_NOTE}` : `Could not load the summary: ${statsRes.error.message}`}</Note>}
 
-
-      <FilterBar reset={BASE}>
-        {sp.per && <input type="hidden" name="per" value={sp.per} />}
-        <FilterField label="Search" grow><input name="q" className="input" defaultValue={q} placeholder="Email, name or user ID" /></FilterField>
-        <FilterField label="Show">
-          <select name="filter" className="input w-52" defaultValue={filter}>{FILTERS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></FilterField>
-        <FilterField label="Sort by">
-          <select name="sort" className="input w-48" defaultValue={sort}>{SORTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></FilterField>
-        <DateFields from={from} to={to} fromLabel="Joined from" toLabel="to" />
-      </FilterBar>
+      <form className="mb-3 flex flex-wrap items-end gap-3 rounded-xl border border-gray-200 bg-white p-3 shadow-sm">
+        <label className="flex min-w-48 flex-1 flex-col gap-1 text-xs font-medium text-gray-600">
+          Search
+          <Input name="q" defaultValue={q} placeholder="Name, email or user ID" />
+        </label>
+        <label className="flex flex-col gap-1 text-xs font-medium text-gray-600">
+          Show
+          <Select name="filter" defaultValue={filter} className="w-52">{FILTERS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>
+        </label>
+        <label className="flex flex-col gap-1 text-xs font-medium text-gray-600">
+          Sort by
+          <Select name="sort" defaultValue={sort} className="w-44">{SORTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>
+        </label>
+        <label className="flex flex-col gap-1 text-xs font-medium text-gray-600">
+          Joined from
+          <Input type="date" name="from" defaultValue={from ?? ''} className="w-40" />
+        </label>
+        <label className="flex flex-col gap-1 text-xs font-medium text-gray-600">
+          to
+          <Input type="date" name="to" defaultValue={to ?? ''} className="w-40" />
+        </label>
+        <div className="flex items-center gap-3">
+          <button type="submit" className={btn()}>Apply</button>
+          <Link href={BASE} className="text-sm font-medium text-gray-500 hover:text-gray-800 max-md:inline-flex max-md:min-h-10 max-md:items-center max-md:px-2">Reset</Link>
+        </div>
+      </form>
       {legacy && <Note>Sorting, dates, the extra filters and money columns: {MISSING_NOTE}</Note>}
       {error && !isMissing(error) && <p className="error-alert mb-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error.message}</p>}
-      <Count n={total} one="user">{filter !== 'all' || q || from || to ? ' match' : ''}</Count>
-      {!users.length ? <Empty icon="♙" title="No users found">Change the search or filters, or pick a longer date range.</Empty> : (
-        <>
-          {pager}
-          <Table className="min-w-[960px]" cards={users.map((u) => (
-            <RowCard key={u.id} title={u.is_guest ? 'Guest' : u.display_name ?? '—'} sub={<span className="break-all">{u.email ?? u.id.slice(0, 8)}</span>}
-              aside={u.plan_name ? <Badge tone="amber">{u.plan_name}</Badge> : <span className="text-xs text-muted">Free</span>}
-              badges={<SourceBadge source={u.source} />}
-              actions={u.is_guest ? <p className="text-xs text-muted">Grant premium: must log in first</p> : grantForm(u, true)}>
-              {u.plan_name && <RowField label="Plan until"><span className="text-xs">{date(u.plan_ends_at)}</span></RowField>}
-              {u.campaign && <RowField label="Campaign"><span className="text-xs">{u.campaign}</span></RowField>}
-              <RowField label="Ads content"><AdsContent u={u} /></RowField>
-              {hasMoney && <RowField label="Paid">{u.spent_paise ? <><b className="tabular-nums">{paise(u.spent_paise)}</b>{' '}
-                <Link href={`/control-7x2k/payments?f=all&user=${u.id}`} className="text-xs text-accent underline">{count(u.purchases)} purchase{u.purchases === 1 ? '' : 's'}</Link>
-                {u.last_purchase_at && <span className="block text-xs text-muted">last {date(u.last_purchase_at)}</span>}</> : <span className="text-xs text-muted">—</span>}</RowField>}
-              {hasBytes && <RowField label="Storage"><span className="text-xs tabular-nums">{bytes(u.used_bytes)}</span></RowField>}
-              <RowField label="Joined"><span className="text-xs">{dateTime(u.created_at)}</span></RowField>
-            </RowCard>
-          ))}>
-            <thead><tr><th>User</th><th>Source</th><th>Plan</th>{hasMoney && <th className="text-right">Paid</th>}<th>Ads content</th>{hasBytes && <th className="text-right">Storage</th>}<th>Joined</th><th>Grant premium</th></tr></thead>
-            <tbody>
-              {users.map((u) => (
-                <tr key={u.id}>
-                  <td className="max-w-60"><p className="break-words font-medium text-ink">{u.is_guest ? 'Guest' : u.display_name ?? '—'}</p><p className="break-all text-xs text-muted">{u.email ?? u.id.slice(0, 8)}</p></td>
-                  <td className="max-w-44"><SourceBadge source={u.source} />{u.campaign && <p className="mt-1 break-all text-xs text-muted">{u.campaign}</p>}</td>
-                  <td>{u.plan_name ? <><Badge tone="amber">{u.plan_name}</Badge><p className="mt-1 whitespace-nowrap text-xs text-muted">until {date(u.plan_ends_at)}</p></> : <span className="text-muted">Free</span>}</td>
-                  {hasMoney && <td className="whitespace-nowrap text-right">{u.spent_paise ? <>
-                    <p className="font-semibold tabular-nums">{paise(u.spent_paise)}</p>
-                    <Link href={`/control-7x2k/payments?f=all&user=${u.id}`} className="text-xs text-accent underline">{count(u.purchases)} purchase{u.purchases === 1 ? '' : 's'}</Link>
-                    {u.last_purchase_at && <p className="text-xs text-muted">last {date(u.last_purchase_at)}</p>}</> : <span className="text-xs text-muted">—</span>}</td>}
-                  <td className="max-w-56"><AdsContent u={u} /></td>
-                  {hasBytes && <td className="whitespace-nowrap text-right text-xs tabular-nums">{bytes(u.used_bytes)}</td>}
-                  <td className="whitespace-nowrap text-xs text-muted">{dateTime(u.created_at)}</td>
-                  <td>
-                    {u.is_guest ? <span className="text-xs text-muted">Must log in first</span> : grantForm(u)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-          {pager}
-        </>
+
+      <p className="mb-3 text-sm text-gray-500">
+        <b className="text-gray-800">{total.toLocaleString('en-IN')}</b> user{total === 1 ? '' : 's'}
+        {filtered || from || to ? ' match' : ''}
+        {total > PAGE_SIZE && ` · page ${page} of ${pages}`}
+      </p>
+
+      {users.length === 0 ? <Empty>No users found.</Empty> : (
+        <Table>
+          <thead>
+            <tr><Th>User</Th><Th>Source</Th><Th>Plan</Th><Th>Paid</Th><Th>Ads content</Th><Th>Joined</Th><Th>Grant premium</Th></tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100">
+            {users.map((u) => (
+              <tr key={u.id}>
+                <Td main>
+                  <p className="font-medium">{u.is_guest ? 'Guest' : u.display_name ?? '—'}</p>
+                  <p className="text-xs text-gray-500 max-md:break-all">{u.is_guest ? 'Guest' : u.email ?? u.id.slice(0, 8)}</p>
+                </Td>
+                <Td side>
+                  <SourceBadge source={u.source} />
+                  {u.campaign && <p className="mt-1 text-xs text-gray-500 max-md:break-all">{u.campaign}</p>}
+                </Td>
+                <Td label="Plan">
+                  {u.plan_name ? (
+                    <><Badge tone="amber">👑 {u.plan_name}</Badge><p className="mt-1 text-xs text-gray-500">until {formatDate(u.plan_ends_at)}</p></>
+                  ) : <span className="text-gray-400">Free</span>}
+                </Td>
+                <Td className="whitespace-nowrap" label="Paid">
+                  {u.purchases ? (
+                    <>
+                      <p className="font-semibold tabular-nums">{inr(u.spent_paise ?? 0)}</p>
+                      <p className="text-xs text-gray-500">
+                        <Link href={`/control-7x2k/payments?f=all&user=${u.id}`} className="underline">{u.purchases} purchase{u.purchases === 1 ? '' : 's'}</Link>
+                        {u.last_purchase_at ? ` · last ${formatDate(u.last_purchase_at)}` : ''}
+                      </p>
+                    </>
+                  ) : <span className="text-xs text-gray-400">—</span>}
+                </Td>
+                <Td label="Ads content"><AdsContent u={u} /></Td>
+                <Td className="whitespace-nowrap" label="Joined">{formatDate(u.created_at)}</Td>
+                <Td actions>
+                  {u.is_guest ? <span className="text-xs text-gray-400">Must log in first</span> : (
+                    <form action={grant} className="flex gap-2">
+                      <input type="hidden" name="user_id" value={u.id} /><input type="hidden" name="back" value={back} />
+                      <Select name="plan_id" aria-label="Plan" className="w-auto! min-w-28">{(plans ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
+                      <Input name="days" type="number" min={1} max={3660} defaultValue={30} aria-label="Days" className="w-16! tabular-nums" />
+                      <Submit className={btn('secondary')} confirm="Grant premium to this user?">Grant</Submit>
+                    </form>
+                  )}
+                </Td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      )}
+
+      {pages > 1 && (
+        <nav className="mt-4 flex items-center justify-between text-sm" aria-label="Pages">
+          {page > 1 ? <Link href={urlWith(BASE, { ...keep, page: String(page - 1) })} className="font-medium text-brand-700 hover:underline">← Previous</Link> : <span />}
+          <span className="text-gray-500">Page {page} of {pages}</span>
+          {page < pages ? <Link href={urlWith(BASE, { ...keep, page: String(page + 1) })} className="font-medium text-brand-700 hover:underline">Next →</Link> : <span />}
+        </nav>
       )}
     </>
   );
@@ -207,5 +243,5 @@ export default async function Users({ searchParams }: { searchParams: Promise<SP
 function AdsContent({ u }: { u: U }) {
   const yes = u.ads_content ?? u.source === 'ads';
   if (yes) return <Badge tone="purple">Yes · Meta ad install</Badge>;
-  return <span className="text-xs text-muted">No{u.source === 'ads' ? ' (not a verified ad install, or Gujarat / Maharashtra)' : ''}</span>;
+  return <span className="text-xs text-gray-500">No{u.source === 'ads' ? ' (not a verified ad install, or Gujarat / Maharashtra)' : ''}</span>;
 }

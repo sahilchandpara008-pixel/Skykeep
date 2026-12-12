@@ -1,11 +1,13 @@
 import { requireAdmin, supabaseServer } from '@/lib/supabase/server';
 import { run, str, bool } from '@/lib/action';
 import { Submit } from '@/components/ui';
-import { count, dateTime } from '@/lib/format';
 import { ADS_APK_URL, APK_URL, APP_NAME, SITE_URL } from '@/lib/site';
 import { ApkUpload } from '@/components/apk-upload';
+import { CopyButton } from '@/components/copy-button';
 import { MISSING_NOTE } from '@/lib/rpc';
-import { Badge, Card, CardHeader, Empty, PageHeader, RowCard, SectionTitle, StatusBadge, Table } from '@/components/admin';
+import { Badge, btn, Card, Empty, Input, PageHeader, Table, Td, Th, formatDate } from '@/components/fv';
+
+// Flixvault's Meta Pixel page, on SkyKeep's meta_settings / meta_events and the meta-send function.
 
 const BACK = '/control-7x2k/meta';
 
@@ -77,12 +79,22 @@ async function flush() {
 }
 
 type Ev = { event_name: string; status: string; created_at: string; sent_at: string | null; last_error: string | null; value_inr?: number | null };
-const LABEL: Record<string, string> = {
-  PageView: 'Opened the website', Lead: 'Tapped Download on the website, or first app open', MobileAppInstall: 'First open of the app',
-  CompleteRegistration: 'Created an account', InitiateCheckout: 'Started a payment', Purchase: 'Bank-verified paid plan (INR)',
-};
-const STATUSES = ['queued', 'sent', 'failed', 'skipped'] as const;
-const sentenceCase = (v: string) => v[0].toUpperCase() + v.slice(1);
+
+const EVENTS = [
+  ['PageView', 'Website opened (browser Pixel)'],
+  ['Lead', 'Download tapped on the website (browser Pixel + server, counted once), or the first app open'],
+  ['MobileAppInstall', "First time the app is opened on a phone. This is Meta's own install event: Ads Manager counts it as App installs"],
+  ['CompleteRegistration', 'A guest creates an account or logs in for the first time'],
+  ['InitiateCheckout', 'A payment is started (UPI order created), with the plan price'],
+  ['Purchase', 'A bank-verified payment, with the amount paid in INR — use this for ROAS'],
+];
+
+function EventStatus({ e }: { e: Ev }) {
+  if (e.status === 'sent') return <Badge tone="green">Received by Meta</Badge>;
+  if (e.status === 'failed') return <Badge tone="red">Failed</Badge>;
+  if (e.status === 'skipped') return <Badge>Not sent</Badge>;
+  return <Badge tone="amber">Waiting</Badge>;
+}
 
 export default async function Meta() {
   await requireAdmin(true);
@@ -95,181 +107,174 @@ export default async function Meta() {
   ]);
   const events = (q ?? []) as Ev[];
   const by = (s: string) => events.filter((e) => e.status === s).length;
-  const names = [...new Set(events.map((e) => e.event_name))].sort();
+  const list = events.slice(0, 100);
+  const ok = list.filter((e) => e.status === 'sent').length;
+  const failed = list.filter((e) => e.status === 'failed').length;
   const lastSent = events.find((e) => e.sent_at)?.sent_at;
-  const problems = events.filter((e) => e.last_error).slice(0, 10);
-  const recent = events.slice(0, 20);
-  const answer = (e: Ev) => e.last_error ?? (e.status === 'sent' ? 'Received' : e.status === 'queued' ? 'Waiting to send' : e.status === 'skipped' ? 'Not sent' : '—');
-  const healthy = m?.enabled && m?.last_success_at && !m?.last_error;
+  const ready = !!m?.pixel_id && !!masked && !!m?.enabled;
   const hasAppId = !!m && 'app_id' in m;
   const hasDownload = !!m && 'page_title' in m;
+  const downloadPage = `${SITE_URL}/get`;
   const adLink = `${SITE_URL}/get?utm_source=meta&utm_medium=paid_social&utm_campaign=skykeep_meta`;
-  const steps: [boolean, string][] = [
-    [!!m?.pixel_id, 'Dataset / Pixel ID saved'],
-    [!!masked, 'Conversions API token saved'],
-    ...(hasAppId ? [[!!m?.app_id, 'Meta App ID saved'] as [boolean, string]] : []),
-    [!!m?.enabled, 'Sending events is on'],
-    [!!m?.last_success_at, 'At least one event delivered'],
-  ];
 
   return (
     <>
-      <PageHeader title="Meta Pixel" subtitle="One place for the website Pixel and the server-side app events (Conversions API). Changing the IDs or token here needs no app update." />
+      <PageHeader title="Meta Pixel" subtitle="Enter your Pixel ID and access token once. Everything else is automatic." />
 
       <Card className="mb-6">
-        <CardHeader title="Connect your Pixel" description="Copy these from Meta Events Manager › your dataset › Settings."
-          action={<Badge tone={healthy ? 'green' : m?.last_error ? 'red' : 'amber'}>{healthy ? 'Connected · sending' : m?.last_error ? 'Error' : 'Not sending yet'}</Badge>} />
-        <div className="grid gap-6 lg:grid-cols-3">
-          <form action={save} className="space-y-4 lg:col-span-2">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div><label className="label" htmlFor="pixel">Dataset / Pixel ID</label><input id="pixel" name="pixel_id" className="input" inputMode="numeric" pattern="[0-9]{5,20}" defaultValue={m?.pixel_id ?? ''} placeholder="e.g. 123456789012345" /></div>
-              {hasAppId && <div><label className="label" htmlFor="app">Meta App ID</label><input id="app" name="app_id" className="input" inputMode="numeric" pattern="[0-9]{5,20}" defaultValue={m?.app_id ?? ''} /></div>}
-              <div className="sm:col-span-2"><label className="label" htmlFor="tok">Conversions API token {masked && <span className="text-muted">(saved: {masked})</span>}</label>
-                <input id="tok" name="capi_token" type="password" autoComplete="off" className="input" placeholder={masked ? 'Leave empty to keep the saved token' : 'Paste the token from Events Manager'} /></div>
-              <div><label className="label" htmlFor="tc">Test event code</label><input id="tc" name="test_code" className="input" defaultValue={m?.test_code ?? ''} placeholder="TEST12345" />
-                <p className="help">Only used by the test buttons below — real events always go to your live data. You can remove it after testing.</p></div>
-              <label className="flex items-center gap-2 self-start text-sm sm:pt-7"><input type="checkbox" name="enabled" defaultChecked={m?.enabled} /> Send events</label>
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h2 className="font-semibold">Connect your Pixel</h2>
+          {ready ? <Badge tone="green">Connected · tracking on</Badge> : m?.last_error ? <Badge tone="red">Error</Badge> : <Badge tone="amber">Not connected</Badge>}
+        </div>
+        <p className="mb-4 text-sm text-gray-600">
+          Paste the values and press Save. That is all: the Pixel is on the website and the download page, and every app version reports installs,
+          sign-ups, checkouts and purchases with the amount paid. No app update is needed.
+        </p>
+        <form action={save} className="grid gap-4 sm:grid-cols-2">
+          <label className="text-sm font-medium">
+            Pixel ID
+            <Input name="pixel_id" defaultValue={m?.pixel_id ?? ''} placeholder="e.g. 123456789012345" inputMode="numeric" pattern="[0-9]{5,20}" />
+          </label>
+          <label className="text-sm font-medium">
+            Access token
+            <Input name="capi_token" type="password" autoComplete="off" placeholder={masked ? `Saved (${masked}) — leave empty to keep` : 'Paste the token'} />
+          </label>
+          {hasAppId && (
+            <label className="text-sm font-medium">
+              Meta App ID
+              <Input name="app_id" defaultValue={m?.app_id ?? ''} inputMode="numeric" pattern="[0-9]{5,20}" />
+            </label>
+          )}
+          <label className="text-sm font-medium">
+            Test event code <span className="font-normal text-gray-500">(only while testing in Events Manager)</span>
+            <Input name="test_code" defaultValue={m?.test_code ?? ''} placeholder="e.g. TEST12345" />
+          </label>
+          <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" name="enabled" defaultChecked={m?.enabled} /> Tracking on (send events to Meta)</label>
+          <div className="flex flex-wrap gap-2 sm:col-span-2">
+            <Submit className={btn()}>Save</Submit>
+          </div>
+        </form>
+        <p className="mt-3 text-xs text-gray-500">Last success: {formatDate(m?.last_success_at)}{m?.last_error && <> · Last error: <span className="text-red-700">{m.last_error}</span></>}</p>
+        <div className="mt-5 grid gap-3 text-sm">
+          <div>
+            <p className="mb-1 font-medium">Download page (open it to check)</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <a href="/get" target="_blank" className="break-all font-mono text-xs text-brand-700 underline">{downloadPage}</a>
+              <CopyButton text={downloadPage} />
             </div>
-            <p className="text-xs text-muted">Last success: {dateTime(m?.last_success_at)}{m?.last_error && <> · Last error: <span className="text-red-700">{m.last_error}</span></>}</p>
-            <div className="border-t border-line pt-4"><Submit>Save</Submit></div>
-          </form>
-          <div className="self-start rounded-xl border border-line bg-bg p-4">
-            <h3 className="mb-2 text-sm font-semibold">Setup checklist</h3>
-            <ul className="space-y-1.5 text-sm">
-              {steps.map(([ok, label]) => (
-                <li key={label} className="flex items-center gap-2"><span className={ok ? 'text-emerald-600' : 'text-slate-300'} aria-hidden>{ok ? '✔' : '○'}</span><span className={ok ? '' : 'text-muted'}>{label}</span></li>
-              ))}
-            </ul>
+          </div>
+          <div>
+            <p className="mb-1 font-medium">Website URL for your Meta ads (paste in the ad&apos;s Website URL)</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <code className="break-all rounded bg-gray-100 px-2 py-1 text-xs">{adLink}</code>
+              <CopyButton text={adLink} />
+            </div>
           </div>
         </div>
-        <div className="mt-5 grid gap-3 border-t border-line pt-4 text-sm">
-          <p className="font-medium">Website URL for your Meta ads</p>
-          <a className="break-all font-mono text-xs text-accent underline" href={adLink} target="_blank" rel="noreferrer">{adLink}</a>
-          <p className="text-xs text-muted">Visitors from a paid Meta link (or with a Meta click ID) get the Ads APK; everyone else gets the normal APK. Change only <code>skykeep_meta</code> for separate campaign reporting.</p>
-        </div>
-        <details className="mt-4 text-sm text-slate-600">
-          <summary className="cursor-pointer font-medium text-ink">Before starting ads</summary>
-          <p className="mt-2">Link this dataset to your Meta app in Events Manager once. Enter a test event code, press “Send all test events”, then check Events Manager › Test events.
-            A website Download tap is measured once (browser Pixel and server share one event ID, so Meta counts it once). Purchases are sent only after the payment is verified.</p>
-          <p className="mt-2">Never paste access tokens into chat or public pages.</p>
+        <details className="mt-4 text-sm text-gray-600">
+          <summary className="font-medium text-gray-900">How to create the ROAS campaign in Meta Ads Manager</summary>
+          <ol className="mt-2 list-decimal space-y-1 pl-5">
+            <li>Create campaign → objective <b>Sales</b>.</li>
+            <li>Conversion location <b>Website</b>, choose this Pixel, conversion event <b>Purchase</b>.</li>
+            <li>Performance goal <b>Maximise value of conversions</b> (needs purchase history; start with <b>Maximise number of conversions</b>, then switch once you have about 50 purchases a week).</li>
+            <li>In the ad, Website URL = the link above. Call to action: <b>Download</b>. Visitors from a paid Meta link get the Ads APK; everyone else gets the normal APK.</li>
+            <li>Check Events Manager → this Pixel → Overview: PageView and Lead arrive from the page, Purchase from the server.</li>
+          </ol>
         </details>
       </Card>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6 lg:grid-cols-[1fr_1fr]">
         <Card>
-          <CardHeader title="Download page and testing" description="Title and text on /get and /d, and an Ads APK uploaded here instead of the automatic build. Leave empty to use the defaults." />
+          <h2 className="mb-1 font-semibold">Download page and testing</h2>
+          <p className="mb-4 text-sm text-gray-600">Optional. Tracking works without changing anything here.</p>
           {!hasDownload ? <p className="mb-4 text-sm text-amber-800">{MISSING_NOTE}</p> : (
-            <form action={saveDownload} className="mb-4 grid gap-4">
-              <ApkUpload defaultValue={m?.apk_url} />
-              <div><label className="label" htmlFor="pt">Download page title</label>
-                <input id="pt" name="page_title" className="input" maxLength={60} defaultValue={m?.page_title ?? ''} placeholder={`Get ${APP_NAME}`} /></div>
-              <div><label className="label" htmlFor="ps">Download page text</label>
-                <input id="ps" name="page_subtitle" className="input" maxLength={160} defaultValue={m?.page_subtitle ?? ''} placeholder="15 GB free private cloud storage…" /></div>
-              <div><Submit>Save</Submit></div>
+            <form action={saveDownload} className="grid gap-4">
+              <div className="text-sm font-medium"><ApkUpload defaultValue={m?.apk_url} /></div>
+              <label className="text-sm font-medium">
+                Download page title
+                <Input name="page_title" defaultValue={m?.page_title ?? ''} placeholder={`Get ${APP_NAME}`} maxLength={60} />
+              </label>
+              <label className="text-sm font-medium">
+                Download page text
+                <Input name="page_subtitle" defaultValue={m?.page_subtitle ?? ''} placeholder="15 GB free private cloud storage…" maxLength={160} />
+              </label>
+              <div className="flex flex-wrap gap-2"><Submit className={btn()}>Save</Submit></div>
             </form>
           )}
-          <div className="flex flex-wrap gap-2 border-t border-line pt-4">
-            <form action={testAll}><Submit className="btn-ghost">Send all test events</Submit></form>
-            <form action={test}><Submit className="btn-ghost">Send one test event</Submit></form>
-            <form action={flush}><Submit className="btn-ghost">Send waiting events now</Submit></form>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <form action={testAll}><Submit className={btn('secondary')}>Send all test events</Submit></form>
+            <form action={test}><Submit className={btn('secondary')}>Send one test event</Submit></form>
+            <form action={flush}><Submit className={btn('secondary')}>Send waiting events now</Submit></form>
           </div>
-          <div className="mt-4 space-y-1 border-t border-line pt-4">
-            <p className="text-sm font-semibold text-ink">APK files</p>
-            <p className="text-xs text-muted">Every build on main publishes the newest APKs automatically. /get and /d give Meta ad visitors the Ads APK and everyone else the normal APK.</p>
-            <p className="break-all text-xs">Ads APK: <a className="text-accent underline" href={m?.apk_url || ADS_APK_URL}>{m?.apk_url || ADS_APK_URL}</a>{m?.apk_url && <span className="text-muted"> (uploaded here)</span>}</p>
-            <p className="break-all text-xs">Normal APK: <a className="text-accent underline" href={APK_URL}>{APK_URL}</a></p>
+          <div className="mt-4 space-y-1 border-t border-gray-100 pt-4 text-xs">
+            <p className="break-all">Ads APK: <a className="text-brand-700 underline" href={m?.apk_url || ADS_APK_URL}>{m?.apk_url || ADS_APK_URL}</a>{m?.apk_url && <span className="text-gray-500"> (uploaded here)</span>}</p>
+            <p className="break-all">Normal APK: <a className="text-brand-700 underline" href={APK_URL}>{APK_URL}</a></p>
           </div>
         </Card>
 
         <div className="grid content-start gap-6">
           <Card>
-            <CardHeader title="Event health" description="Last 30 days" className="mb-3" />
+            <h2 className="mb-3 font-semibold">Event health (last 30 days)</h2>
             <div className="grid grid-cols-2 gap-3 text-sm">
-              {([['queued', 'Waiting to send'], ['sent', 'Sent'], ['failed', 'Failed'], ['skipped', 'Skipped']] as const).map(([k, l]) => (
-                <div key={k} className="rounded-xl border border-line bg-bg px-4 py-3">
-                  <p className="text-xs font-medium text-muted">{l}</p>
-                  <p className={`mt-1 text-2xl font-bold tabular-nums ${k === 'failed' && by(k) ? 'text-red-700' : 'text-ink'}`}>{count(by(k))}</p>
-                </div>))}
+              <div><p className="text-2xl font-bold">{by('sent')}</p><p className="text-gray-500">Received by Meta</p></div>
+              <div><p className="text-2xl font-bold">{by('queued')}</p><p className="text-gray-500">Waiting to send</p></div>
+              <div><p className={`text-2xl font-bold ${by('failed') ? 'text-red-600' : ''}`}>{by('failed')}</p><p className="text-gray-500">Failed</p></div>
+              <div><p className="text-2xl font-bold">{by('skipped')}</p><p className="text-gray-500">Not sent</p></div>
             </div>
-            <p className="mt-3 text-xs text-muted">Last sent: {lastSent ? dateTime(lastSent) : 'Never'}</p>
+            <p className="mt-3 text-xs text-gray-500">Last sent: {lastSent ? formatDate(lastSent) : 'Never'}</p>
           </Card>
+
           <Card>
-            <CardHeader title="Events sent automatically" className="mb-3" />
+            <h2 className="mb-3 font-semibold">Events sent automatically</h2>
             <ul className="space-y-2 text-sm">
-              {Object.entries(LABEL).map(([name, text]) => (
-                <li key={name} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5"><code className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-ink">{name}</code><span className="text-slate-600">{text}</span></li>
+              {EVENTS.map(([name, text]) => (
+                <li key={name} className="flex gap-3">
+                  <code className="shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-xs font-semibold">{name}</code>
+                  <span className="text-gray-600">{text}</span>
+                </li>
               ))}
             </ul>
+            <h3 className="mb-2 mt-6 text-sm font-semibold">How to get the Pixel ID and token</h3>
+            <ol className="list-decimal space-y-1 pl-5 text-sm text-gray-600">
+              <li>Open Meta <b>Events Manager</b> → <b>Data sources</b> → your Pixel/dataset (create one if needed). Copy its ID.</li>
+              <li>In that dataset open <b>Settings</b> → <b>Conversions API</b> → <b>Generate access token</b>. Copy it.</li>
+              <li>Paste both at the top of this page, tick <b>Tracking on</b> and press <b>Save</b>.</li>
+              <li>To check: in Events Manager open <b>Test events</b>, copy the test code, paste it above, Save, then press <b>Send all test events</b>. Remove the test code when done.</li>
+            </ol>
+            <p className="mt-4 text-xs text-gray-500">
+              Emails and user ids are sent only as SHA-256 hashes. The token stays on the server and is never sent to the app or the website.
+              Purchase is sent once per order, only after the payment is verified.
+            </p>
           </Card>
         </div>
       </div>
 
-      <section className="mt-8">
-        <SectionTitle className="mb-3" description="Last 30 days, per event">Event status</SectionTitle>
-        {!names.length ? <Empty icon="◎" title="No events yet">They appear once sending is on and someone uses the app or the website.</Empty> : (
-          <Table className="sm:min-w-[640px]" cards={names.map((n) => (
-            <RowCard key={n} title={n} sub={LABEL[n] ?? n}>
-              <div className="grid grid-cols-4 gap-2 text-xs">
-                {STATUSES.map((s) => {
-                  const c = events.filter((e) => e.event_name === n && e.status === s).length;
-                  return <div key={s}><p className="text-muted">{s === 'queued' ? 'Waiting' : sentenceCase(s)}</p>
-                    <p className={`font-semibold tabular-nums ${s === 'failed' && c ? 'text-red-700' : 'text-ink'}`}>{count(c)}</p></div>;
-                })}
-              </div>
-            </RowCard>
-          ))}>
-            <thead><tr><th>Event</th><th className="hidden sm:table-cell">What it means</th>{STATUSES.map((s) => <th key={s} className="text-right">{s === 'queued' ? 'Waiting' : s}</th>)}</tr></thead>
-            <tbody>
-              {names.map((n) => (
-                <tr key={n}>
-                  <td className="font-medium text-ink">{n}</td><td className="hidden text-muted sm:table-cell">{LABEL[n] ?? n}</td>
-                  {STATUSES.map((s) => {
-                    const c = events.filter((e) => e.event_name === n && e.status === s).length;
-                    return <td key={s} className={`text-right tabular-nums ${s === 'failed' && c ? 'text-red-700' : ''}`}>{count(c)}</td>;
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        )}
-      </section>
-
-      {problems.length > 0 && (
-        <section className="mt-8">
-          <SectionTitle className="mb-3" description="The last 10 events Meta did not accept">Latest problems</SectionTitle>
-          <Table className="min-w-[560px]" cards={problems.map((e, i) => (
-            <RowCard key={i} title={e.event_name} sub={dateTime(e.created_at)} aside={<StatusBadge status={e.status} />}>
-              <p className="break-words text-xs text-red-700">{e.last_error}</p>
-            </RowCard>
-          ))}>
-            <thead><tr><th>Time</th><th>Event</th><th>Status</th><th>Problem</th></tr></thead>
-            <tbody>{problems.map((e, i) => (
-              <tr key={i}><td className="whitespace-nowrap text-xs text-muted">{dateTime(e.created_at)}</td><td>{e.event_name}</td><td><StatusBadge status={e.status} /></td><td className="text-xs text-red-700">{e.last_error}</td></tr>
-            ))}</tbody>
-          </Table>
-        </section>
+      <div className="mb-3 mt-8 flex items-center justify-between">
+        <h2 className="font-semibold">Recent events</h2>
+        <p className="text-sm text-gray-500">{ok} received · {failed} failed (last {list.length})</p>
+      </div>
+      {list.length === 0 ? <Empty>No events yet. They appear here once tracking is on and people use the app.</Empty> : (
+        <Table>
+          <thead>
+            <tr><Th>Event</Th><Th>Value</Th><Th>Status</Th><Th>Meta&apos;s answer</Th><Th>Time</Th></tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100">
+            {list.map((e, i) => (
+              <tr key={i}>
+                <Td className="font-medium" main>{e.event_name}</Td>
+                <Td label="Value">{e.value_inr != null ? `₹${Number(e.value_inr).toFixed(2)}` : '—'}</Td>
+                <Td side><EventStatus e={e} /></Td>
+                <Td label="Meta's answer">
+                  <code className={`block max-w-72 break-all text-[11px] ${e.last_error ? 'text-red-700' : 'text-gray-600'}`}>
+                    {e.last_error ?? (e.status === 'sent' ? 'Received' : e.status === 'queued' ? 'Waiting to send' : '—')}
+                  </code>
+                </Td>
+                <Td className="whitespace-nowrap text-xs text-gray-600" label="Time">{formatDate(e.created_at)}</Td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
       )}
-
-      <section className="mt-8">
-        <SectionTitle className="mb-3" description={`${count(by('sent'))} received · ${count(by('failed'))} failed (last 30 days)`}>Recent events</SectionTitle>
-        {!recent.length ? <Empty icon="◎" title="No events yet">They appear here once tracking is on and people use the app.</Empty> : (
-          <Table className="min-w-[640px]" cards={recent.map((e, i) => (
-            <RowCard key={i} title={e.event_name} sub={dateTime(e.created_at)} aside={<StatusBadge status={e.status} />}>
-              {e.value_inr != null && <p className="text-xs text-muted">Value <b className="tabular-nums text-ink">₹{count(e.value_inr)}</b></p>}
-              <p className={`break-words text-xs ${e.last_error ? 'text-red-700' : 'text-muted'}`}>{answer(e)}</p>
-            </RowCard>
-          ))}>
-            <thead><tr><th>Event</th><th className="text-right">Value</th><th>Status</th><th>Meta&apos;s answer</th><th>Time</th></tr></thead>
-            <tbody>{recent.map((e, i) => (
-              <tr key={i}><td className="font-medium text-ink">{e.event_name}</td>
-                <td className="text-right tabular-nums">{e.value_inr != null ? `₹${count(e.value_inr)}` : '—'}</td>
-                <td><StatusBadge status={e.status} /></td>
-                <td className={`max-w-sm break-words text-xs ${e.last_error ? 'text-red-700' : 'text-muted'}`}>{answer(e)}</td>
-                <td className="whitespace-nowrap text-xs text-muted">{dateTime(e.created_at)}</td></tr>
-            ))}</tbody>
-          </Table>
-        )}
-      </section>
     </>
   );
 }

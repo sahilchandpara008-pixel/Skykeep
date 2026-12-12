@@ -1,11 +1,12 @@
 import { requireAdmin, supabaseServer } from '@/lib/supabase/server';
 import { run, str } from '@/lib/action';
 import { Submit } from '@/components/ui';
-import { dateTime } from '@/lib/format';
 import { dayEnd, dayStart, isDate, rangeLabel } from '@/lib/dates';
-import { Badge, Count, Empty, FilterBar, FilterField, InfoNote, PageHeader, SegmentTabs, sentence } from '@/components/admin';
 import { isMissing } from '@/lib/rpc';
-import { DateFields, DatePresets, Note, urlWith } from '@/components/report';
+import { urlWith } from '@/components/report';
+import { Badge, btn, Card, DatePresets, Empty, Input, Note, PageHeader, SegmentTabs, Select, formatDate } from '@/components/fv';
+
+// Flixvault's Requests page, on SkyKeep's support_requests (deletion, website report, in-app report).
 
 const BASE = '/control-7x2k/requests';
 const KINDS = [['all', 'All types'], ['deletion', 'Account deletion'], ['report', 'Content report'], ['in_app', 'In-app report']] as const;
@@ -62,62 +63,80 @@ export default async function Requests({ searchParams }: { searchParams: Promise
   if (dayStart(from)) q = q.gte('created_at', dayStart(from)!);
   if (dayEnd(to)) q = q.lt('created_at', dayEnd(to)!);
   const { data: rows = [], error } = await q;
-
   const list = rows ?? [];
-  const kindBadge = (k: string) => k === 'deletion' ? <Badge tone="red">Delete account</Badge>
-    : <Badge tone="amber">{KINDS.find(([x]) => x === k)?.[1] ?? k}</Badge>;
 
   return (
     <>
-      <PageHeader title="Requests" subtitle="Account deletion requests and content reports from the website and the app." />
-      <SegmentTabs items={STATUSES.map(([k, l]) => ({ href: urlWith(BASE, { ...keep, status: k }), label: l, active: k === status }))} />
+      <PageHeader title="Requests" subtitle="Account deletion requests and content / copyright reports from the website and the app." />
+      <SegmentTabs className="mb-4" items={STATUSES.map(([k, l]) => ({ href: urlWith(BASE, { ...keep, status: k }), label: l, active: k === status }))} />
       <DatePresets className="mb-3" from={from} to={to} href={(a, b) => urlWith(BASE, { ...keep, from: a, to: b })} />
-      <FilterBar reset={BASE}>
+      <form className="mb-3 flex flex-wrap items-end gap-3 rounded-xl border border-gray-200 bg-white p-3 shadow-sm">
         <input type="hidden" name="status" value={status} />
-        <FilterField label="Search" grow><input name="q" className="input" defaultValue={search} placeholder="Email, reason or text" /></FilterField>
-        <FilterField label="Type">
-          <select name="kind" className="input w-44" defaultValue={kind}>{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></FilterField>
-        <FilterField label="Sort by">
-          <select name="sort" className="input w-36" defaultValue={sort}><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></FilterField>
-        <DateFields from={from} to={to} />
-      </FilterBar>
-      <Count n={list.length} one="request">{` · ${rangeLabel(from, to)}`}</Count>
-      <InfoNote>
-        <b className="text-ink">Delete account:</b> press <b className="text-ink">Delete account</b> (removes the account and its files; payment records are kept for tax), then reply to the user by email.{' '}
-        <b className="text-ink">Reports:</b> check the content, then press <b className="text-ink">Hide content</b> or close the request with a note.
-      </InfoNote>
+        <label className="flex min-w-44 flex-1 flex-col gap-1 text-xs font-medium text-gray-600">
+          Search
+          <Input name="q" defaultValue={search} placeholder="Email, reason or text" />
+        </label>
+        <label className="flex flex-col gap-1 text-xs font-medium text-gray-600">
+          Type
+          <Select name="kind" defaultValue={kind} className="w-44">{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>
+        </label>
+        <label className="flex flex-col gap-1 text-xs font-medium text-gray-600">
+          Sort by
+          <Select name="sort" defaultValue={sort} className="w-36"><option value="newest">Newest first</option><option value="oldest">Oldest first</option></Select>
+        </label>
+        <label className="flex flex-col gap-1 text-xs font-medium text-gray-600">
+          From
+          <Input type="date" name="from" defaultValue={from ?? ''} className="w-40" />
+        </label>
+        <label className="flex flex-col gap-1 text-xs font-medium text-gray-600">
+          To
+          <Input type="date" name="to" defaultValue={to ?? ''} className="w-40" />
+        </label>
+        <div className="flex items-center gap-3">
+          <button type="submit" className={btn()}>Apply</button>
+          <a href={BASE} className="text-sm font-medium text-gray-500 hover:text-gray-800 max-md:inline-flex max-md:min-h-10 max-md:items-center max-md:px-2">Reset</a>
+        </div>
+      </form>
+      <p className="mb-3 text-sm text-gray-500"><b className="text-gray-800">{list.length}</b> request{list.length === 1 ? '' : 's'} · {rangeLabel(from, to)}</p>
+      <Card className="mb-4 text-sm text-gray-600">
+        <b>Delete account:</b> press <b>Delete this account now</b> (removes the account, its cloud files and data; payment records are kept for tax),
+        then reply to the user by email. We promise deletion within 7 days.{' '}
+        <b>Reports:</b> check the content, press <b>Hide content</b> or hide it under Posts / Channels, then mark done.
+      </Card>
       {error && <Note>Could not load requests: {error.message}</Note>}
-      {!list.length ? <Empty icon="✓" title={status === 'open' ? 'Nothing waiting' : 'No requests match'}>{status === 'open' ? 'There are no open deletion requests or reports.' : 'Change the filters or the dates.'}</Empty> : (
+      {list.length === 0 ? <Empty>No requests match.</Empty> : (
         <div className="space-y-3">
           {list.map((r) => (
-            <form key={r.id} action={act} className="min-w-0 rounded-2xl border border-line bg-white p-5 shadow-sm">
-              <input type="hidden" name="id" value={r.id} /><input type="hidden" name="back" value={back} />
-              <input type="hidden" name="user_id" value={r.user_id ?? ''} />
-              <input type="hidden" name="target_type" value={r.target_type ?? ''} /><input type="hidden" name="target_id" value={r.target_id ?? ''} />
+            <Card key={r.id}>
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {kindBadge(r.kind)}
-                    {r.status !== 'open' && <Badge tone={r.status === 'closed' ? 'green' : 'gray'}>{sentence(r.status)}</Badge>}
-                    {r.target_type && <span className="text-xs text-muted">{sentence(r.target_type)} · <span className="font-mono">{r.target_id?.slice(0, 8)}</span></span>}
-                  </div>
-                  <p className="mt-2 font-semibold text-ink">{r.reason ?? (r.kind === 'deletion' ? 'Deletion request' : 'Report')}</p>
-                  <p className="text-xs text-muted">{r.email ?? (r.user_id ? `User ${r.user_id.slice(0, 8)}` : 'Anonymous')}</p>
+                  {r.kind === 'deletion' ? <Badge tone="red">Delete account</Badge> : <Badge tone="amber">{KINDS.find(([x]) => x === r.kind)?.[1] ?? r.kind}</Badge>}{' '}
+                  {r.status !== 'open' && <Badge>{r.status}</Badge>}
+                  <p className="mt-2 break-words font-semibold">{r.reason ? `${r.reason} · ` : ''}{r.email ?? (r.user_id ? `User ${r.user_id.slice(0, 8)}` : 'Anonymous')}</p>
+                  {r.kind === 'deletion' && <p className="text-xs text-gray-500">{r.user_id ? 'Matches an account' : 'No account with this email'}</p>}
                 </div>
-                <p className="whitespace-nowrap text-xs text-muted">{dateTime(r.created_at)}</p>
+                <p className="text-xs text-gray-500">{formatDate(r.created_at)}</p>
               </div>
-              {r.details && <p className="mt-3 whitespace-pre-wrap break-words rounded-lg bg-bg px-3 py-2 text-sm text-slate-700">{r.details}</p>}
-              {r.note && <p className="mt-2 text-xs text-muted">Note: {r.note}{r.closed_at ? ` · closed ${dateTime(r.closed_at)}` : ''}</p>}
-              {r.kind === 'deletion' && !r.user_id && r.status === 'open' && <p className="mt-2 text-xs text-muted">Web request by email — find the user in Users, then delete from the app account or reply to {r.email}.</p>}
+              {r.target_id && <p className="mt-2 text-sm"><b>Content:</b> {r.target_type ?? 'post'} <span className="font-mono">{r.target_id}</span></p>}
+              {r.details && <p className="mt-1 whitespace-pre-line break-words text-sm text-gray-700">{r.details}</p>}
+              {r.note && <p className="mt-2 text-xs text-gray-500">Note: {r.note} · closed {formatDate(r.closed_at)}</p>}
               {r.status === 'open' ? (
-                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
-                  <input name="note" className="input min-w-0 flex-1 basis-56 sm:max-w-xs" maxLength={500} placeholder="Note (optional)" aria-label="Close note" />
-                  {r.kind === 'deletion' && r.user_id && <Submit name="op" value="delete_account" className="btn-danger" confirm="Permanently delete this account and its files? Payment records are kept for tax. This cannot be undone.">Delete account</Submit>}
-                  {r.target_id && <Submit name="op" value="hide" className="btn-danger" confirm="Hide this content from the app?">Hide content</Submit>}
-                  <Submit name="op" value="close" className="btn-success">Mark done</Submit>
-                </div>
-              ) : <div className="mt-4 border-t border-line pt-4"><Submit name="op" value="reopen" className="btn-ghost">Reopen</Submit></div>}
-            </form>
+                <form action={act} className="mt-3 flex flex-wrap items-center gap-2">
+                  <input type="hidden" name="id" value={r.id} /><input type="hidden" name="back" value={back} />
+                  <input type="hidden" name="user_id" value={r.user_id ?? ''} />
+                  <input type="hidden" name="target_type" value={r.target_type ?? ''} /><input type="hidden" name="target_id" value={r.target_id ?? ''} />
+                  <Input name="note" placeholder="Note (optional)" maxLength={500} aria-label="Note" className="max-w-xs" />
+                  {r.kind === 'deletion' && r.user_id && <Submit name="op" value="delete_account" className={btn('danger')} confirm="Permanently delete this account and its files? Payment records are kept for tax. This cannot be undone.">Delete this account now</Submit>}
+                  {r.target_id && <Submit name="op" value="hide" className={btn('danger')} confirm="Hide this content from the app?">Hide content</Submit>}
+                  <Submit name="op" value="close" className={btn('success')}>Mark done</Submit>
+                </form>
+              ) : (
+                <form action={act} className="mt-3">
+                  <input type="hidden" name="id" value={r.id} /><input type="hidden" name="back" value={back} />
+                  <Submit name="op" value="reopen" className={btn('secondary')}>Reopen</Submit>
+                </form>
+              )}
+            </Card>
           ))}
         </div>
       )}
