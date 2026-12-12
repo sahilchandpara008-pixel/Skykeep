@@ -53,15 +53,18 @@ void main() {
     expect(fvImage('user/key.jpg'), isNull);
   });
 
-  test('playback access: organic guests log in, Premium plays full, free gets the preview', () {
+  test('playback access: organic guests log in, Premium plays full, ads users get the preview, organic go to plans', () {
     PlaybackAccess a({bool guest = false, String source = 'organic', bool can = false, bool premium = true, bool preview = true}) =>
         playbackAccess(guest: guest, source: source, canPlayPremium: can, premium: premium, hasPreview: preview);
     expect(a(guest: true), PlaybackAccess.login);
     expect(a(guest: true, source: 'ads', premium: false), PlaybackAccess.full);
     expect(a(can: true), PlaybackAccess.full);
     expect(a(premium: false), PlaybackAccess.full);
-    expect(a(), PlaybackAccess.preview);
-    expect(a(preview: false), PlaybackAccess.subscribe);
+    expect(a(source: 'ads'), PlaybackAccess.preview);
+    expect(a(source: 'ads', guest: true), PlaybackAccess.preview);
+    expect(a(source: 'ads', preview: false), PlaybackAccess.subscribe);
+    expect(a(), PlaybackAccess.subscribe); // organic, no plan: never a preview
+    expect(a(guest: true, source: 'ads', can: true), PlaybackAccess.full); // ads guest who bought a plan
   });
 
   testWidgets('free user: premium video plays the preview from flixvault-feed', (t) async {

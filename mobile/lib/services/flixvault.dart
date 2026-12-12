@@ -101,5 +101,6 @@ PlaybackAccess playbackAccess({required bool guest, required String source, requ
     required bool premium, required bool hasPreview}) {
   if (guest && source != 'ads') return PlaybackAccess.login; // organic guests log in before anything plays
   if (!premium || canPlayPremium) return PlaybackAccess.full;
-  return hasPreview ? PlaybackAccess.preview : PlaybackAccess.subscribe;
+  // previews are for ads users only (Flixvault refuses them for organic); organic users go straight to plans
+  return hasPreview && source == 'ads' ? PlaybackAccess.preview : PlaybackAccess.subscribe;
 }
