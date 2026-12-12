@@ -113,11 +113,17 @@ void main() {
   final skip = _out == null;
   setUpAll(() async { if (!skip) await _loadFonts(); });
 
-  testWidgets('explore', (t) async {
+  testWidgets('home', (t) async {
     await _pump(t, _ShotApi(status: statusJson(quota: 16106127360, used: 3221225472)), const HomeShell());
-    await _shoot(t, 'explore');
+    await _shoot(t, 'home_top');
     await t.drag(find.byType(CustomScrollView).first, const Offset(0, -420));
-    await _shoot(t, 'explore_grid');
+    await _shoot(t, 'home_grid');
+  }, skip: skip);
+
+  // The whole home page in one picture: a phone-width window tall enough for every poster.
+  testWidgets('home full', (t) async {
+    await _pump(t, _ShotApi(status: statusJson(quota: 16106127360, used: 3221225472)), const HomeShell(), height: 1660);
+    await _shoot(t, 'home_full');
   }, skip: skip);
 
   testWidgets('feed', (t) async {
