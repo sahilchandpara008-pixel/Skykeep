@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -8,7 +10,7 @@ import 'package:skykeep/services/flixvault.dart';
 import 'package:skykeep/services/play_integrity.dart';
 import 'package:skykeep/services/thumbs.dart';
 import 'package:skykeep/services/upi.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show User;
+import 'package:supabase_flutter/supabase_flutter.dart' show AuthChangeEvent, AuthState, Session, User;
 
 const planMonthly = '11111111-1111-1111-1111-111111111111';
 const planYearly = '22222222-2222-2222-2222-222222222222';
@@ -57,6 +59,51 @@ class FakeApi extends Api {
   User? get user => null;
   @override
   Future<void> ensureGuest() async {}
+
+  // ---------- install / session ----------
+  /// Who the server says is signed in ("uid|guest"), like [Api.sessionKey].
+  @override
+  String? get sessionKey => '${status['user_id']}|$guest';
+
+  /// Every record_install, as the session it was sent for; [calls] has it in order with my_status.
+  final installCalls = <String?>[];
+  final calls = <String>[];
+  bool installFails = false, referrerRetry = false;
+  void Function()? onRecordInstall;
+  @override
+  Future<void> recordInstall(SharedPreferences prefs, {bool retryReferrer = false}) async {
+    if (installFails) throw Exception('offline');
+    calls.add(retryReferrer ? 'record_install(retry)' : 'record_install');
+    installCalls.add(sessionKey);
+    if (retryReferrer) referrerRetry = false;
+    onRecordInstall?.call();
+  }
+
+  @override
+  bool referrerRetryDue(SharedPreferences prefs) => referrerRetry;
+
+  /// Log in with email: another account ([loginUserId]) on this phone.
+  String loginUserId = 'u2';
+  @override
+  Future<void> signIn(String email, String password) async => googleSignedIn(loginUserId); // same signed-in event
+
+
+  final googleStarts = <bool>[];
+  @override
+  Future<void> signInWithGoogle({bool linkGuest = true}) async => googleStarts.add(linkGuest);
+
+  /// Auth events (the browser coming back from Google); see [googleSignedIn].
+  final auth = StreamController<AuthState>.broadcast();
+  @override
+  Stream<AuthState> get authChanges => auth.stream;
+
+  /// Google login finished in the browser as account [userId].
+  void googleSignedIn(String userId) {
+    guest = false;
+    status = {...status, 'user_id': userId, 'is_guest': false};
+    auth.add(AuthState(AuthChangeEvent.signedIn, Session(accessToken: 't', tokenType: 'bearer',
+        user: User(id: userId, appMetadata: const {}, userMetadata: const {}, aud: 'authenticated', createdAt: '2026-11-01T00:00:00Z'))));
+  }
   @override
   Future<bool> googleEnabled() async => false;
   String? savedName;
@@ -65,8 +112,13 @@ class FakeApi extends Api {
     savedName = name;
     status = {...status, 'display_name': name};
   }
+  bool statusFails = false;
   @override
-  Future<Json> myStatus() async => status;
+  Future<Json> myStatus() async {
+    if (statusFails) throw Exception('offline');
+    calls.add('my_status');
+    return status;
+  }
   String? recommendedPlanId;
   @override
   Future<Json> planOffers() async => {'free_plan_ids': freePlanIds, 'payments_available': status['payments_available'],
@@ -121,6 +173,16 @@ class FakeApi extends Api {
     if (offset > 0) return const [];
     final q = search?.toLowerCase() ?? '';
     return _visible.where((p) => q.isEmpty || (p['title'] as String? ?? '').toLowerCase().contains(q)).toList();
+  }
+
+  /// Rows the server sends per page before blocked channels are left out (null: as many as are shown).
+  int? exploreRaw;
+  final exploreOffsets = <int>[];
+  @override
+  Future<FvExplorePage> fvExplorePage({String tab = 'all', int offset = 0, String? search}) async {
+    exploreOffsets.add(offset);
+    final rows = await fvExplore(tab: tab, offset: offset, search: search);
+    return (rows: rows, raw: exploreRaw ?? rows.length);
   }
 
   @override

@@ -112,30 +112,60 @@ class PendingPaymentsQueue {
 
   Future<void> _save(List<Map<String, dynamic>> xs) => _prefs.setString(_key, jsonEncode(xs));
 
-  Future<void> add(String orderId, String raw) async {
-    final xs = items..removeWhere((e) => e['order_id'] == orderId);
-    xs.add({'order_id': orderId, 'raw': raw, 'attempts': 0, 'next_at': _now().millisecondsSinceEpoch});
-    await _save(xs);
+  // Changes to the saved list run one after another, and flushes run one at a time, so a flush that is waiting
+  // for the server can never write an old copy of the list over an item added meanwhile.
+  Future<void> _tail = Future.value();
+  Future<T> _exclusive<T>(Future<T> Function() f) {
+    final r = _tail.then((_) => f());
+    _tail = r.then((_) {}, onError: (Object _) {});
+    return r;
   }
 
+  Future<void> _flushTail = Future.value();
+
+  Future<void> add(String orderId, String raw) => _exclusive(() async {
+        final xs = items..removeWhere((e) => e['order_id'] == orderId);
+        xs.add({'order_id': orderId, 'raw': raw, 'attempts': 0, 'next_at': _now().millisecondsSinceEpoch});
+        await _save(xs);
+      });
+
   /// Sends due items. Returns the server statuses by order id. Failures back off: 2^n s, max 1 h.
-  Future<Map<String, String>> flush(Future<String> Function(String orderId, String raw) report) async {
+  /// The server is asked outside the list's lock (an [add] never waits for the network); the list is read again
+  /// when the answers are saved, so items added or replaced meanwhile stay.
+  Future<Map<String, String>> flush(Future<String> Function(String orderId, String raw) report) {
+    final r = _flushTail.then((_) => _flush(report));
+    _flushTail = r.then((_) {}, onError: (Object _) {});
+    return r;
+  }
+
+  Future<Map<String, String>> _flush(Future<String> Function(String orderId, String raw) report) async {
     final out = <String, String>{};
-    final keep = <Map<String, dynamic>>[];
     final now = _now().millisecondsSinceEpoch;
+    final sent = <Map<String, dynamic>>[], failed = <Map<String, dynamic>>[];
     for (final e in items) {
-      if ((e['next_at'] as int) > now) {
-        keep.add(e);
-        continue;
-      }
+      if ((e['next_at'] as int) > now) continue;
       try {
         out[e['order_id'] as String] = await report(e['order_id'] as String, e['raw'] as String);
+        sent.add(e);
       } catch (_) {
-        final n = (e['attempts'] as int) + 1;
-        keep.add({...e, 'attempts': n, 'next_at': now + min(3600, pow(2, n).toInt()) * 1000});
+        failed.add(e);
       }
     }
-    await _save(keep);
+    if (sent.isEmpty && failed.isEmpty) return out;
+    bool same(Map<String, dynamic> a, Map<String, dynamic> b) => a['order_id'] == b['order_id'] && a['raw'] == b['raw'];
+    await _exclusive(() async {
+      final keep = <Map<String, dynamic>>[];
+      for (final e in items) {
+        if (sent.any((x) => same(x, e))) continue; // the server has it
+        if (failed.any((x) => same(x, e))) {
+          final n = (e['attempts'] as int) + 1;
+          keep.add({...e, 'attempts': n, 'next_at': now + min(3600, pow(2, n).toInt()) * 1000});
+        } else {
+          keep.add(e); // not due yet, or added / replaced while the server was being asked
+        }
+      }
+      await _save(keep);
+    });
     return out;
   }
 }

@@ -125,9 +125,10 @@ class Push {
     if (api == null || uid == null) return;
     try {
       final prefs = await SharedPreferences.getInstance();
-      final key = '$token|$uid';
+      final installId = prefs.getString('install_id');
+      final key = '$token|$uid|${installId ?? ''}';
       if (!force && prefs.getString('push_token_sent') == key) return;
-      await api.registerPushToken(token);
+      await api.registerPushToken(token, installId: installId);
       await prefs.setString('push_token_sent', key);
     } catch (_) {}
   }

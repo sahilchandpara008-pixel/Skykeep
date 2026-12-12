@@ -75,6 +75,16 @@ class _ExploreGridState extends State<_ExploreGrid> with AutomaticKeepAliveClien
   bool _loading = true, _more = true, _error = false;
   String? _accessKey;
 
+  // Paging: rows the server has sent so far (blocked channels included), the next page's offset.
+  int _offset = 0;
+
+  // Counts reloads (pull to refresh, access change): an answer to an older one is dropped. Each pill has its
+  // own page and state, so pills cannot mix; this keeps a reload apart from a "load more" still on its way.
+  int _gen = 0;
+
+  /// A page can be all blocked channels: ask for the next one straight away, at most this many times in a row.
+  static const _maxEmptyPages = 4;
+
   @override
   bool get wantKeepAlive => true;
 
@@ -98,23 +108,34 @@ class _ExploreGridState extends State<_ExploreGrid> with AutomaticKeepAliveClien
 
   Future<void> _reload() async {
     if (!mounted) return;
-    setState(() { _posts.clear(); _more = true; _error = false; _loading = true; });
+    _gen++;
+    setState(() { _posts.clear(); _offset = 0; _more = true; _error = false; _loading = true; });
     await _load(force: true);
   }
 
   Future<void> _load({bool force = false}) async {
     if (!mounted || (!force && (_loading || !_more))) return;
+    final gen = _gen;
+    bool stale() => !mounted || gen != _gen;
     setState(() => _loading = true);
     try {
       // Flixvault videos only; the server decides what this user may see (ads / organic).
-      final xs = await AppScope.read(context).api.fvExplore(tab: widget.tab, offset: _posts.length);
-      if (!mounted) return;
-      final seen = {for (final p in _posts) p['id']};
-      setState(() { _posts.addAll(xs.where((p) => !seen.contains(p['id']))); _more = xs.length >= fvPageSize; });
+      final api = AppScope.read(context).api;
+      for (var empty = 0; empty < _maxEmptyPages; empty++) {
+        final page = await api.fvExplorePage(tab: widget.tab, offset: _offset);
+        if (stale()) return;
+        final seen = {for (final p in _posts) p['id']};
+        final fresh = page.rows.where((p) => !seen.contains(p['id'])).toList();
+        // the offset and "more" count what the server sent, not what is left after blocked channels
+        final more = page.raw >= fvPageSize;
+        _offset += page.raw;
+        setState(() { _posts.addAll(fresh); _more = more; });
+        if (fresh.isNotEmpty || !more) break;
+      }
     } catch (_) {
-      if (mounted) setState(() => _error = true);
+      if (!stale()) setState(() => _error = true);
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (!stale()) setState(() => _loading = false);
     }
   }
 

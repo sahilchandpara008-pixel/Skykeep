@@ -103,7 +103,7 @@ void main() {
         'ch2': [_post('c', channel: 'ch2')],
         'ch3': [_post('d', channel: 'ch3', premium: true, preview: false), _post('e', channel: 'ch3')],
       })..blocked.add('ch2');
-      const s = AppStatus(source: 'ads', isGuest: false, loaded: true);
+      const s = AppStatus(source: 'ads', hasAdsAccess: true, isGuest: false, loaded: true);
       bool playable(Json p) => playableInQueue(p, s, guest: false);
       expect((await PlayQueue.neighbor(api, _post('a'), 1, playable))?['id'], 'b');
       expect((await PlayQueue.neighbor(api, _post('b'), 1, playable))?['id'], 'e', reason: 'ch2 blocked, d is Premium-only');

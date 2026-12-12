@@ -62,32 +62,54 @@ class LoginSheet extends StatefulWidget {
   State<LoginSheet> createState() => _LoginSheetState();
 }
 
-class _LoginSheetState extends State<LoginSheet> {
+class _LoginSheetState extends State<LoginSheet> with WidgetsBindingObserver {
   final _email = TextEditingController();
   final _password = TextEditingController();
   late bool _signUp = widget.signUp;
   bool _busy = false, _googleBusy = false, _retried = false, _closed = false;
+
+  /// A Google login was started from this sheet (the browser's answer is still listened for). Unlike
+  /// [_googleBusy], which only drives the button, it stays set when the user comes back without finishing.
+  bool _googleStarted = false;
   String? _error, _info;
   StreamSubscription<AuthState>? _auth;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     // Google login finishes in the browser and comes back through the login-callback link: close the sheet as
     // soon as a real (non-guest) session arrives.
     try {
       _auth = AppScope.read(context).api.authChanges.listen((s) {
         final u = s.session?.user;
         final event = s.event == AuthChangeEvent.signedIn || s.event == AuthChangeEvent.userUpdated || s.event == AuthChangeEvent.tokenRefreshed;
-        if (u != null && !u.isAnonymous && _googleBusy && event) _closeOnce();
+        if (u != null && !u.isAnonymous && _googleStarted && event) _signedIn();
       }, onError: _googleError);
     } catch (_) {/* no auth client (tests) */}
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _auth?.cancel();
     super.dispose();
+  }
+
+  /// Back from the browser and still a guest (closed it, pressed back): the Google button works again instead of
+  /// staying on "Opening Google…". A login that is still finishing closes the sheet as before.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || !_googleBusy || _closed || !mounted) return;
+    if (AppScope.read(context).api.isGuest) setState(() => _googleBusy = false);
+  }
+
+  /// Google login finished (linked to the guest account, or logged in to an existing account): the install is
+  /// recorded for this account and status, plans and the pending order are read again, so a plan bought as a
+  /// guest on this phone shows at once.
+  void _signedIn() {
+    unawaited(AppScope.read(context).refresh());
+    _closeOnce();
   }
 
   void _closeOnce() {
@@ -97,18 +119,18 @@ class _LoginSheetState extends State<LoginSheet> {
   }
 
   Future<void> _google({bool linkGuest = true}) async {
-    setState(() { _googleBusy = true; _error = null; _info = null; });
+    setState(() { _googleBusy = true; _googleStarted = true; _error = null; _info = null; });
     try {
       await AppScope.read(context).api.signInWithGoogle(linkGuest: linkGuest);
     } catch (e) {
-      if (mounted) setState(() { _googleBusy = false; _error = friendlyError(e); });
+      if (mounted) setState(() { _googleBusy = false; _googleStarted = false; _error = friendlyError(e); });
     }
   }
 
   /// The browser came back with an error. When this Google account already has a SkyKeep account, adding it to
   /// the guest account fails: log in to that account instead (once).
   void _googleError(Object e) {
-    if (_closed || !mounted || !_googleBusy) return;
+    if (_closed || !mounted || !_googleStarted) return;
     final text = (e is AuthException ? '${e.code} ${e.statusCode} ${e.message}' : '$e').toLowerCase();
     final existing = ['already linked', 'identity_already_exists', 'already been registered', 'already registered', 'email_exists']
         .any(text.contains);
@@ -117,7 +139,7 @@ class _LoginSheetState extends State<LoginSheet> {
       unawaited(_google(linkGuest: false));
       return;
     }
-    setState(() { _googleBusy = false; _error = "Google login didn't finish. Please try again."; });
+    setState(() { _googleBusy = false; _googleStarted = false; _error = "Google login didn't finish. Please try again."; });
   }
 
   Future<void> _run(Future<void> Function() f, {String? info, bool close = false}) async {
@@ -125,7 +147,7 @@ class _LoginSheetState extends State<LoginSheet> {
     try {
       await f();
       if (!mounted) return;
-      if (close) return Navigator.pop(context);
+      if (close) return _closeOnce(); // a sign-in event may have closed the sheet already: never pop twice
       setState(() => _info = info);
     } catch (e) {
       if (mounted) setState(() => _error = friendlyError(e));
@@ -207,7 +229,12 @@ class _LoginSheetState extends State<LoginSheet> {
                     await app.refresh();
                     if (!api.isGuest) _close(); // account ready at once
                   }, info: 'Check your email to confirm, then come back.')
-                : _run(() => api.signIn(_email.text.trim(), _password.text), close: true),
+                : _run(() async {
+                    await api.signIn(_email.text.trim(), _password.text);
+                    // record_install for this account (moves a plan bought as a guest on this phone to it),
+                    // then status, plans and the pending order
+                    await app.refresh();
+                  }, close: true),
           ),
           const SizedBox(height: 4),
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Not now')),

@@ -42,7 +42,7 @@ Future<void> startPurchase(BuildContext context, BuyMessage msg) async {
 
 /// UPI intent checkout. The phone's answer is only a hint: the server moves the order to verification
 /// and the owner approves it — premium is never activated from the app.
-/// Website / ads APK only — the Play Store build never shows a checkout.
+/// Only in builds that sell plans (Config.sellsPlans): the website / ads APKs, and the Play build with PLAY_SELLS_UPI.
 Future<void> upiCheckout(BuildContext context, {required Json plan, required num? shownPriceInr}) async {
   final app = AppScope.read(context);
   if (!await confirmPlanPurchase(context, plan: plan, priceInr: shownPriceInr ?? plan['price_inr'] as num? ?? 0)) return;
@@ -69,16 +69,17 @@ Future<void> upiCheckout(BuildContext context, {required Json plan, required num
     if (context.mounted) toast(context, e.message ?? 'Could not open UPI');
     return;
   }
+  if (!res.noApp) {
+    // Save locally FIRST, then report (retried on resume/launch until the server answers). This happens even
+    // when the page that started the payment is gone, so the answer is never left for the next cold start.
+    await app.queue.add(orderId, res.response ?? (res.cancelled ? 'Status=CANCELLED' : 'Status=NO_RESPONSE'));
+    await app.upi.clear(orderId); // the native copy (kept in case Android killed the app) is no longer needed
+    await app.flushPayments();
+  }
   if (!context.mounted) return;
   if (res.noApp) {
     await showNoUpiAppSheet(context, upiId: order['upi_id'] as String, amount: amount,
         reference: order['reference'] as String, payee: order['payee_name'] as String?, uri: uri);
-    if (!context.mounted) return;
-  } else {
-    // save locally FIRST, then report (retried on resume/launch until the server answers)
-    await app.queue.add(orderId, res.response ?? (res.cancelled ? 'Status=CANCELLED' : 'Status=NO_RESPONSE'));
-    await app.upi.clear(orderId); // the native copy (kept in case Android killed the app) is no longer needed
-    await app.flushPayments();
   }
   if (!context.mounted) return;
   await Navigator.push(context, MaterialPageRoute(builder: (_) => PaymentStatusScreen(orderId: orderId, uri: uri)));
@@ -305,13 +306,14 @@ class _PaymentProofSheetState extends State<PaymentProofSheet> {
             ext == 'png' ? 'image/png' : ext == 'webp' ? 'image/webp' : 'image/jpeg');
       }
       final r = await api.submitPaymentProof(widget.reference, _digits, screenshotKey: key);
+      if (!mounted) return;
       if (r['error'] != null) {
         setState(() => _error = _friendlyProofError(r['error'] as String));
-      } else if (mounted) {
+      } else {
         Navigator.pop(context, true);
       }
     } catch (e) {
-      setState(() => _error = friendlyError(e));
+      if (mounted) setState(() => _error = friendlyError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

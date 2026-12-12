@@ -24,25 +24,30 @@ class Api {
   bool get isGuest => user == null || user!.isAnonymous;
   Stream<AuthState> get authChanges => db.auth.onAuthStateChange;
 
-  /// First open: anonymous sign-in, then record_install with the APK / Play referrer.
-  ///
-  /// A Play referrer read can fail on the first launch (Play services not ready). That failure is not kept:
-  /// later launches read the referrer again and call record_install again for the same install (up to 20
-  /// launches), so a real ad install is not stuck as organic (the server upgrades the install, like Flixvault's
-  /// referrer retry). Retries run in the background and never delay the app's start.
-  Future<void> ensureSession(SharedPreferences prefs) async {
-    if (db.auth.currentSession == null) await db.auth.signInAnonymously();
-    if (prefs.getBool('install_recorded') == true) return;
-    if ((prefs.getInt('referrer_tries') ?? 0) > 0) {
-      unawaited(recordInstall(prefs).then((_) {}, onError: (Object _) {}));
-      return;
-    }
-    await recordInstall(prefs);
+  /// Who is signed in right now ("uid|guest"), or null without a session. The install is recorded again
+  /// whenever this changes (see [recordInstall]).
+  String? get sessionKey {
+    final u = user;
+    return u == null ? null : '${u.id}|${u.isAnonymous}';
   }
+
+  /// Server RPC (tests override this).
+  Future<Object?> callRpc(String fn, [Map<String, dynamic>? params]) async => await db.rpc(fn, params: params);
+
+  /// First open: anonymous sign-in. The install itself is recorded by [recordInstall] (AppController.refresh).
+  Future<void> ensureSession() => ensureGuest();
 
   static const maxReferrerTries = 20;
 
-  Future<void> recordInstall(SharedPreferences prefs) async {
+  /// record_install for the signed-in user: links this account to this phone's install (an ads install stays ads
+  /// for a new account; a logged-in account gets the plans and orders of this install's guest accounts). Sent once
+  /// per cold start and whenever the signed-in user changes, before my_status is read.
+  ///
+  /// The first call for a new install reads the APK / Play referrer and sends it; later calls send the stored one
+  /// (the server never downgrades an install). A Play referrer read can fail on the first launch (Play services not
+  /// ready). That failure is not kept: on later launches [retryReferrer] reads it again in the background (up to 20
+  /// reads), so a real ad install is not stuck as organic. Those retries never delay the app's start.
+  Future<void> recordInstall(SharedPreferences prefs, {bool retryReferrer = false}) async {
     final rnd = Random.secure();
     String token(int n) => List.generate(n, (_) => rnd.nextInt(16).toRadixString(16)).join();
     final id = prefs.getString('install_id') ?? token(32);
@@ -51,22 +56,39 @@ class Api {
     await prefs.setString('install_secret', secret);
     // Google Play installs: the Play install referrer (a Meta ad install carries utm_source=apps.facebook.com /
     // utm_source=meta; the server classifies it as ads). Sideloaded APKs: the referrer baked into the ads APK.
-    final cached = prefs.getString('install_referrer');
-    var play = cached != null ? Json.from(jsonDecode(cached) as Map) : null;
-    if (play == null || play['status'] == 'not_available') play = await readPlayReferrer();
-    await prefs.setString('install_referrer', jsonEncode(play));
+    final stored = _storedReferrer(prefs);
+    final read = stored == null || (retryReferrer && stored['status'] == 'not_available');
+    final play = stored == null || read ? await readPlayReferrer() : stored;
+    if (read) await prefs.setString('install_referrer', jsonEncode(play));
     final fromPlay = play['status'] == 'play_ok';
     final status = fromPlay ? 'play_ok' : Config.apkReferrer.isEmpty ? (play['status'] ?? 'none') : 'apk_define';
-    await db.rpc('record_install', params: {
+    await callRpc('record_install', {
       'p_install_id': id,
       'p_referrer_status': status,
       'p_raw_referrer': fromPlay ? (play['referrer'] ?? '') : Config.apkReferrer,
       'p_install_secret': secret,
     });
-    final tries = (prefs.getInt('referrer_tries') ?? 0) + 1;
-    await prefs.setInt('referrer_tries', tries);
-    if (status != 'not_available' || tries >= maxReferrerTries) await prefs.setBool('install_recorded', true);
+    if (status != 'not_available') {
+      await prefs.setBool('install_recorded', true);
+    } else if (read) {
+      final tries = (prefs.getInt('referrer_tries') ?? 0) + 1;
+      await prefs.setInt('referrer_tries', tries);
+      if (tries >= maxReferrerTries) await prefs.setBool('install_recorded', true);
+    }
   }
+
+  Json? _storedReferrer(SharedPreferences prefs) {
+    try {
+      final cached = prefs.getString('install_referrer');
+      return cached == null ? null : Json.from(jsonDecode(cached) as Map);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// An earlier launch could not read the Play referrer: read it again in the background this launch.
+  bool referrerRetryDue(SharedPreferences prefs) =>
+      prefs.getBool('install_recorded') != true && _storedReferrer(prefs)?['status'] == 'not_available';
 
   static const _referrer = MethodChannel('app/install-referrer');
 
@@ -263,7 +285,7 @@ class Api {
   }
 
   // ---------- Flixvault (the only videos and channels users see; see services/flixvault.dart) ----------
-  Future<Object?> _fvRpc(String fn, [Map<String, dynamic>? params]) async => await db.rpc(fn, params: params);
+  Future<Object?> _fvRpc(String fn, [Map<String, dynamic>? params]) => callRpc(fn, params);
 
   /// Channels this user blocked (hidden everywhere).
   Future<Set<String>> fvBlockedIds() async {
@@ -272,7 +294,13 @@ class Api {
   }
 
   /// tab: all | latest | popular | most_watched
-  Future<List<Json>> fvExplore({String tab = 'all', int offset = 0, String? search}) async {
+  Future<List<Json>> fvExplore({String tab = 'all', int offset = 0, String? search}) async =>
+      (await fvExplorePage(tab: tab, offset: offset, search: search)).rows;
+
+  /// One page of [fvExplore] with [FvExplorePage.raw], the number of rows the server sent before this user's
+  /// blocked channels were left out: the next page starts at offset + raw, and there is more while
+  /// raw >= [fvPageSize].
+  Future<FvExplorePage> fvExplorePage({String tab = 'all', int offset = 0, String? search}) async {
     final s = search?.trim() ?? '';
     final r = await Future.wait([
       _fvRpc('fv_explore', {'p_tab': fvExploreTabs.containsKey(tab) ? tab : 'all', 'p_offset': offset, 'p_limit': fvPageSize,
@@ -280,7 +308,8 @@ class Api {
       fvBlockedIds(),
     ]);
     final blocked = r[1] as Set<String>;
-    return fvPostRows(r[0]).where((p) => !blocked.contains(p['channel_id'])).toList();
+    final rows = fvPostRows(r[0]);
+    return (rows: rows.where((p) => !blocked.contains(p['channel_id'])).toList(), raw: rows.length);
   }
 
   /// Newest posts from the Flixvault channels this user follows (blocked channels already left out).
@@ -373,7 +402,10 @@ class Api {
   }
 
   // ---------- push / measurement (best effort; never block the app) ----------
-  Future<void> registerPushToken(String token) => db.rpc('register_push_token', params: {'p_token': token});
+  /// [installId] links the token to this phone's install (register_push_token(p_install_id, p_token));
+  /// without a stored install id the token is saved alone.
+  Future<void> registerPushToken(String token, {String? installId}) => callRpc('register_push_token',
+      installId == null || installId.isEmpty ? {'p_token': token} : {'p_install_id': installId, 'p_token': token});
   /// Android's notification setting for this install: allowed | denied (admin's allowed / not allowed numbers).
   Future<void> recordNotifStatus(String installId, String status) =>
       db.rpc('record_notif_status', params: {'p_install_id': installId, 'p_status': status});

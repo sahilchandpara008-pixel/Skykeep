@@ -25,7 +25,8 @@ class PremiumScreen extends StatelessWidget {
     final app = AppScope.of(context);
     final s = app.status;
     final mode = premiumMode(s, playStore: !Config.sellsPlans);
-    final body = switch (mode) {
+    // Status not loaded yet: nothing is known about this user, so no "Free account" / plans until it is.
+    final body = !s.loaded ? const SkeletonList(key: Key('status-loading'), count: 3) : switch (mode) {
       PremiumMode.freeAccount => FreeAccountCard(status: s, isGuest: app.api.isGuest),
       PremiumMode.hidden => HiddenPlansView(status: s),
       PremiumMode.web => s.hasPlan ? HiddenPlansView(status: s) : const PlanPicker(),

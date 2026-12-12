@@ -236,7 +236,7 @@ class CloudPrompt extends StatelessWidget {
   final bool isGuest;
   @override
   Widget build(BuildContext context) {
-    final freeStorage = status.freeMode || Config.playStore;
+    final freeStorage = status.freeMode || !Config.sellsPlans;
     if (isGuest) {
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const SizedBox(height: 12),
@@ -246,7 +246,7 @@ class CloudPrompt extends StatelessWidget {
       ]);
     }
     if (status.quotaBytes > 0) return const SizedBox();
-    if (Config.playStore) return const Padding(padding: EdgeInsets.only(top: 12), child: Text('Verifying your device for 15 GB free storage…', style: TextStyle(color: C.muted)));
+    if (!Config.sellsPlans) return const Padding(padding: EdgeInsets.only(top: 12), child: Text('Verifying your device for 15 GB free storage…', style: TextStyle(color: C.muted)));
     if (status.plansVisible) {
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const SizedBox(height: 12),
