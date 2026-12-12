@@ -64,11 +64,13 @@ Json? firstVideo(Json post) {
 }
 
 /// Next / previous may only land on a video this viewer can actually play (full or preview; no login or
-/// Premium wall on the way). The server checks again when it plays.
+/// Premium wall on the way). The server checks again when it plays. While the status is not loaded yet nothing
+/// is known about the viewer, so every video counts as playable.
 bool playableInQueue(Json post, AppStatus s, {required bool guest}) {
   final v = firstVideo(post);
   if (v == null) return false;
-  final a = playbackAccess(guest: guest, source: s.source, canPlayPremium: s.canPlayPremium,
+  if (!s.loaded) return true;
+  final a = playbackAccess(guest: guest, ads: s.hasAdsAccess, canPlayPremium: s.canPlayPremium,
       premium: v['is_premium'] == true, hasPreview: v['has_preview'] == true);
   return a == PlaybackAccess.full || a == PlaybackAccess.preview;
 }

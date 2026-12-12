@@ -22,9 +22,9 @@ Future<void> main() async {
   final prefs = await SharedPreferences.getInstance();
   final api = Api();
   try {
-    await api.ensureSession(prefs);
+    await api.ensureSession();
   } catch (e) {
-    debugPrint('session start failed: $e'); // offline: app still opens; retried on next launch
+    debugPrint('session start failed: $e'); // offline: app still opens; retried on every refresh
   }
   final app = AppController(api: api, prefs: prefs, measurement: Measurement(api: api, prefs: prefs),
       onUserChanged: () => unawaited(Push.register()));

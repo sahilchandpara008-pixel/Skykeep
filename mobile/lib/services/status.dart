@@ -36,7 +36,11 @@ class AppStatus {
   final String? planName, displayName, avatarUrl;
   final DateTime? planEndsAt;
   final int usedBytes, quotaBytes;
-  final bool freeMode, paidEnabled, paymentsAvailable, plansVisible, playVerified, playBillingEnabled, loaded;
+  final bool freeMode, paidEnabled, paymentsAvailable, plansVisible, playVerified, playBillingEnabled;
+
+  /// False until the server answered once. The defaults above are placeholders, not "organic guest with no plan":
+  /// screens show a neutral loading state while this is false.
+  final bool loaded;
   final List<String> freePlanIds;
 
   /// The plan the owner marked "Recommended" (admin › Plans): pre-selected, with a MOST POPULAR badge.
@@ -82,7 +86,7 @@ String? recommendedFrom(Map<String, dynamic>? offers) {
 enum PremiumMode { freeAccount, hidden, web }
 
 PremiumMode premiumMode(AppStatus s, {required bool playStore}) {
-  // Play Store build: never any purchase (UPI checkout only in the website / ads APKs).
+  // A build that sells no plans (the Play build without PLAY_SELLS_UPI): never any purchase or price.
   if (playStore) return PremiumMode.freeAccount;
   if (s.freeMode) return PremiumMode.freeAccount;
   if (!s.plansVisible) return PremiumMode.hidden;

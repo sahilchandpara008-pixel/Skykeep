@@ -35,6 +35,20 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
   String? _lastUser;
   bool _playSyncing = false;
 
+  // record_install: once per cold start and again whenever the signed-in user changes (see _syncInstall).
+  String? _installKey;
+  Future<void>? _installing;
+  bool _referrerRetried = false;
+
+  // refresh(): a newer answer is never replaced by an older one; a failed one is tried again soon.
+  int _refreshSeq = 0, _refreshApplied = 0, _refreshFails = 0;
+  Timer? _retry;
+  bool _started = false;
+
+  /// First retry of a failed refresh; doubles up to the 60 s poll.
+  static const refreshRetry = Duration(seconds: 3);
+  static const _pollEvery = Duration(seconds: 60);
+
   AppStatus status = const AppStatus();
   List<Json> plans = const [];
   Json? pendingOrder;
@@ -43,18 +57,21 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> start() async {
     WidgetsBinding.instance.addObserver(this);
+    _started = true;
     await refresh();
     unawaited(flushPayments());
     unawaited(checkGoogleLogin());
     unawaited(syncPlay());
     if (realtime) _channel = api.subscribeMode(() => refresh());
-    _poll = Timer.periodic(const Duration(seconds: 60), (_) => refresh());
+    _poll = Timer.periodic(_pollEvery, (_) => refresh());
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _poll?.cancel();
+    _retry?.cancel();
+    _started = false;
     if (_channel != null) api.unsubscribe(_channel!);
     super.dispose();
   }
@@ -68,14 +85,56 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  /// Links the signed-in user to this phone's install before the status is read, so an ads install stays ads for
+  /// a new account (first launch offline, log out, delete account, another login) and a logged-in account gets the
+  /// plan its guest bought on this phone. One call per signed-in user change; concurrent refreshes share it. It
+  /// never blocks the app: a failure is ignored and tried again on the next refresh.
+  Future<void> _syncInstall() async {
+    while (_installing != null) {
+      await _installing; // a call for an earlier refresh (maybe an earlier user) is on its way
+    }
+    final key = api.sessionKey;
+    if (key == null || key == _installKey) return;
+    final call = _installing = _recordInstall(key);
+    try {
+      await call;
+    } finally {
+      if (identical(_installing, call)) _installing = null;
+    }
+  }
+
+  Future<void> _recordInstall(String key) async {
+    try {
+      final retry = !_referrerRetried && api.referrerRetryDue(prefs);
+      await api.recordInstall(prefs).timeout(const Duration(seconds: 15));
+      _installKey = key;
+      if (retry) {
+        // An earlier launch could not read the Play referrer: read it again without delaying anything,
+        // then show what the server says now.
+        _referrerRetried = true;
+        unawaited(api.recordInstall(prefs, retryReferrer: true).then((_) => refresh(), onError: (Object _) {}));
+      }
+    } catch (e) {
+      debugPrint('record_install failed: $e');
+    }
+  }
+
   Future<void> refresh() async {
+    final seq = ++_refreshSeq;
     try {
       await api.ensureGuest(); // every user is at least a guest (organic or from ads)
+      await _syncInstall();
       final r = await Future.wait([api.myStatus(), api.planOffers(), api.activePlans()]);
+      // guests can buy too, so everyone with a session gets their pending-payment card
+      final pending = await api.latestPendingOrder();
+      if (seq < _refreshApplied) return; // a refresh that started later already answered
+      _refreshApplied = seq;
+      _refreshFails = 0;
+      _retry?.cancel();
+      _retry = null;
       status = AppStatus.fromServer(r[0] as Json, r[1] as Json);
       plans = r[2] as List<Json>;
-      // guests can buy too, so everyone with a session gets their pending-payment card
-      pendingOrder = await api.latestPendingOrder();
+      pendingOrder = pending;
       notifyListeners();
       if (status.userId != _lastUser) {
         _lastUser = status.userId;
@@ -84,7 +143,17 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
       }
     } catch (e) {
       debugPrint('status refresh failed: $e');
+      if (seq == _refreshSeq) _retryRefresh();
     }
+  }
+
+  /// A failed refresh is tried again after 3 s, 6 s, 12 s … (at most the 60 s poll) instead of waiting for the poll.
+  void _retryRefresh() {
+    if (!_started) return;
+    final wait = refreshRetry * (1 << _refreshFails.clamp(0, 5));
+    _refreshFails++;
+    _retry?.cancel();
+    _retry = Timer(wait < _pollEvery ? wait : _pollEvery, refresh);
   }
 
   /// Live catalog lookup; refetches once if the plan is unknown.

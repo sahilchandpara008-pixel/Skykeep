@@ -24,6 +24,16 @@ class _FeedScreenState extends State<FeedScreen> {
   bool _loading = true, _more = true, _error = false;
   final _scroll = ScrollController();
 
+  // For You paging: rows the server has sent so far (blocked channels included), the next page's offset.
+  int _offset = 0;
+
+  // Counts reloads (tab change, pull to refresh, access change): an answer to an older one is dropped, so a slow
+  // answer for the previous tab never lands in the new tab.
+  int _gen = 0;
+
+  /// A page can be all blocked channels: ask for the next one straight away, at most this many times in a row.
+  static const _maxEmptyPages = 4;
+
   @override
   void initState() {
     super.initState();
@@ -54,24 +64,42 @@ class _FeedScreenState extends State<FeedScreen> {
   }
 
   Future<void> _reload() async {
-    setState(() { _posts.clear(); _more = true; _error = false; _loading = true; });
+    if (!mounted) return;
+    _gen++;
+    setState(() { _posts.clear(); _offset = 0; _more = true; _error = false; _loading = true; });
     await _load(force: true);
   }
 
   Future<void> _load({bool force = false}) async {
     if (!mounted || (!force && (_loading || !_more))) return;
+    final gen = _gen;
+    bool stale() => !mounted || gen != _gen;
     setState(() => _loading = true);
     try {
       final api = AppScope.read(context).api;
       final following = _tab == 0;
-      final xs = following ? await api.fvFollowing() : await api.fvExplore(tab: 'latest', offset: _posts.length);
-      if (!mounted) return;
-      final seen = {for (final p in _posts) p['id']};
-      setState(() { _posts.addAll(xs.where((p) => !seen.contains(p['id']))); _more = !following && xs.length >= fvPageSize; });
+      for (var empty = 0; empty < _maxEmptyPages; empty++) {
+        final List<Json> xs;
+        var more = false;
+        if (following) {
+          xs = await api.fvFollowing();
+        } else {
+          final page = await api.fvExplorePage(tab: 'latest', offset: _offset);
+          if (stale()) return;
+          xs = page.rows;
+          _offset += page.raw;
+          more = page.raw >= fvPageSize;
+        }
+        if (stale()) return;
+        final seen = {for (final p in _posts) p['id']};
+        final fresh = xs.where((p) => !seen.contains(p['id'])).toList();
+        setState(() { _posts.addAll(fresh); _more = more; });
+        if (fresh.isNotEmpty || !more) break;
+      }
     } catch (_) {
-      if (mounted) setState(() => _error = true);
+      if (!stale()) setState(() => _error = true);
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (!stale()) setState(() => _loading = false);
     }
   }
 

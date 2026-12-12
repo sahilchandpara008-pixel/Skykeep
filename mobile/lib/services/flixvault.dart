@@ -21,6 +21,10 @@ const fvChannelSorts = {'trending': 'Most members', 'latest': 'Latest', 'top': '
 /// Page size of fv_explore (the server caps it at 100).
 const fvPageSize = 30;
 
+/// One fv_explore page: the visible [rows] and [raw], how many rows the server sent (before blocked channels
+/// were left out). Paging uses [raw].
+typedef FvExplorePage = ({List<FvJson> rows, int raw});
+
 /// Page size of fv_channel posts (fixed on the server).
 const fvChannelPageSize = 50;
 
@@ -97,10 +101,11 @@ class FlixvaultError implements Exception {
 enum PlaybackAccess { login, full, preview, subscribe }
 
 /// Which play button flow to show. The server checks again; this never grants anything.
-PlaybackAccess playbackAccess({required bool guest, required String source, required bool canPlayPremium,
+/// [ads] is the server's verified ads flag (my_status.has_ads_access), the only thing that makes a user "ads".
+PlaybackAccess playbackAccess({required bool guest, required bool ads, required bool canPlayPremium,
     required bool premium, required bool hasPreview}) {
-  if (guest && source != 'ads') return PlaybackAccess.login; // organic guests log in before anything plays
+  if (guest && !ads) return PlaybackAccess.login; // organic guests log in before anything plays
   if (!premium || canPlayPremium) return PlaybackAccess.full;
   // previews are for ads users only (Flixvault refuses them for organic); organic users go straight to plans
-  return hasPreview && source == 'ads' ? PlaybackAccess.preview : PlaybackAccess.subscribe;
+  return hasPreview && ads ? PlaybackAccess.preview : PlaybackAccess.subscribe;
 }

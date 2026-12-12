@@ -45,7 +45,7 @@ class PostScreen extends StatefulWidget {
 class _PostScreenState extends State<PostScreen> {
   Json? _post;
   List<Json> _more = const [];
-  bool _loading = true, _finding = false;
+  bool _loading = true, _finding = false, _error = false;
   int _part = 0;
   bool _partPicked = false;
 
@@ -68,13 +68,16 @@ class _PostScreenState extends State<PostScreen> {
   Future<void> _load() async {
     final app = AppScope.read(context);
     final api = app.api;
+    var failed = false;
     try {
       _post = await api.fvPost(widget.postId);
-    } catch (_) {}
+    } catch (_) {
+      failed = true; // network / server error: not the same as "the server has no such video"
+    }
     if (!mounted) return;
-    setState(() => _loading = false);
+    setState(() { _loading = false; _error = failed; });
     final p = _post;
-    if (p == null) return;
+    if (p == null || failed) return;
     app.measurement.track('ViewContent', {'screen': 'Post'});
     try {
       // "More to watch": newer videos from this channel first, then popular videos from other channels.
@@ -82,10 +85,11 @@ class _PostScreenState extends State<PostScreen> {
       final same = channelId == null
           ? const <Json>[]
           : ((await api.fvChannelPage(channelId))?.posts ?? const <Json>[]).where((x) => x['id'] != widget.postId).take(6).toList();
-      final page = await api.fvExplore(tab: 'popular');
-      final other = page.where((x) => x['channel_id'] != channelId && x['id'] != widget.postId).toList();
-      _popularOffset = page.length;
-      _popularDone = page.length < fvPageSize;
+      final page = await api.fvExplorePage(tab: 'popular');
+      final other = page.rows.where((x) => x['channel_id'] != channelId && x['id'] != widget.postId).toList();
+      // paging counts what the server sent, not what is left after blocked channels
+      _popularOffset = page.raw;
+      _popularDone = page.raw < fvPageSize;
       _pool..clear()..addAll(other.skip(6));
       if (mounted) setState(() => _more = [...same, ...other.take(6)]);
     } catch (_) {
@@ -101,11 +105,11 @@ class _PostScreenState extends State<PostScreen> {
     _moreBusy = true;
     try {
       if (_pool.length < _moreStep && !_popularDone) {
-        final page = await AppScope.read(context).api.fvExplore(tab: 'popular', offset: _popularOffset);
-        _popularOffset += page.length;
-        _popularDone = page.length < fvPageSize;
+        final page = await AppScope.read(context).api.fvExplorePage(tab: 'popular', offset: _popularOffset);
+        _popularOffset += page.raw;
+        _popularDone = page.raw < fvPageSize;
         final seen = {widget.postId, for (final x in _more) x['id'], for (final x in _pool) x['id']};
-        _pool.addAll(page.where((x) => x['channel_id'] != p['channel_id'] && !seen.contains(x['id'])));
+        _pool.addAll(page.rows.where((x) => x['channel_id'] != p['channel_id'] && !seen.contains(x['id'])));
       }
       if (!mounted) return;
       final next = _pool.take(_moreStep).toList();
@@ -193,6 +197,11 @@ class _PostScreenState extends State<PostScreen> {
       ),
       body: _loading
           ? const SkeletonList(count: 3)
+          : _error
+          ? ErrorRetry(message: 'Could not load this video.', onRetry: () {
+              setState(() { _loading = true; _error = false; });
+              _load();
+            })
           : p == null
           ? const EmptyState(icon: Icons.lock_outline_rounded, title: 'This video is not available', message: 'It may have been removed.')
           : NotificationListener<ScrollNotification>(
@@ -419,6 +428,11 @@ class _MediaItemState extends State<MediaItem> {
   bool _locked = false, _started = false;
   late bool _play = widget.autoPlay;
 
+  // What the status allowed the last time this was built. When it changes (the plan became active, login,
+  // ads / organic) the preview / lock decisions are made again and the player reloads with the right video.
+  PlaybackAccess? _access;
+  int _accessVersion = 0;
+
   bool get _hasPreview => widget.item['has_preview'] == true;
   bool get _premium => widget.item['is_premium'] == true;
 
@@ -460,13 +474,24 @@ class _MediaItemState extends State<MediaItem> {
         ),
       );
     }
+    if (!s.loaded) {
+      // Nothing is known about this user yet (status still loading): no login or Premium wall, just wait.
+      return _Gate(thumb: thumb, radius: radius, loading: true);
+    }
     final access = playbackAccess(
       guest: app.api.isGuest,
-      source: s.source,
+      ads: s.hasAdsAccess,
       canPlayPremium: s.canPlayPremium,
       premium: _premium,
       hasPreview: _hasPreview,
     );
+    if (access != _access) {
+      if (_access != null) _accessVersion++;
+      _access = access;
+      _preview = null;
+      _locked = false;
+      _started = false;
+    }
     if (access == PlaybackAccess.login) {
       return _Gate(
         thumb: thumb,
@@ -529,6 +554,7 @@ class _MediaItemState extends State<MediaItem> {
           )
         else
           ProPlayer(
+            key: ValueKey('player-${widget.item['id']}-$_accessVersion'),
             autoPlay: true,
             itemId: widget.item['id'] as String,
             storageKey: widget.item['id'] as String,
@@ -565,11 +591,15 @@ class _MediaItemState extends State<MediaItem> {
 }
 
 class _Gate extends StatelessWidget {
-  const _Gate({required this.thumb, required this.icon, required this.title, this.action, this.gold = false, this.radius = 12});
+  const _Gate({required this.thumb, this.icon = Icons.hourglass_empty_rounded, this.title = '', this.action, this.gold = false,
+      this.radius = 12, this.loading = false});
   final String? thumb;
   final IconData icon;
   final bool gold;
   final String title;
+
+  /// Status not loaded yet: only a spinner over the thumbnail (no wall, no wording).
+  final bool loading;
   final Widget? action;
   final double radius;
   @override
@@ -583,7 +613,8 @@ class _Gate extends StatelessWidget {
           MediaThumb(keyName: thumb),
           ColoredBox(
             color: C.navy.withValues(alpha: .72),
-            child: Column(
+            child: loading ? const Center(child: SizedBox(width: 28, height: 28,
+                child: CircularProgressIndicator(key: Key('status-loading'), strokeWidth: 2.5, color: Colors.white))) : Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Container(

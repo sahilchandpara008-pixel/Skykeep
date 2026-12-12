@@ -24,6 +24,9 @@ void main() {
     expect(find.text('Free account'), findsOneWidget);
     await pumpApp(t, api, const CloudScreen());
     expect(find.text('See Premium'), findsNothing);
+    expect(find.textContaining('Verifying your device'), findsOneWidget);
+    await pumpApp(t, FakeApi(guest: true, status: statusJson(guest: true)), const CloudScreen());
+    expect(find.text('Log in to get 15 GB free cloud storage.'), findsOneWidget);
   }, skip: skip != null);
 
   test('Play build uses the Play package for the login callback', () {
