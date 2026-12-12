@@ -26,8 +26,8 @@ const sorts = [
 ];
 // SkyKeep's order states (the filter names the database understands).
 const filters = [
-  { value: 'review', label: 'To verify' },
   { value: 'all', label: 'All' },
+  { value: 'review', label: 'To verify' },
   { value: 'verify_today', label: 'Paid today — bank not ticked' },
   { value: 'pending', label: 'Pending' },
   { value: 'paid', label: 'Success' },
@@ -79,7 +79,7 @@ export default async function Payments({ searchParams }: { searchParams: Promise
       : view === 'plans' ? <PlansView sb={sb} sp={sp} fallback={sales?.per_plan ?? []} />
         : <BuyersView sb={sb} sp={sp} fallback={sales?.repeat_buyers ?? []} />;
   } else {
-    const f = filters.some((x) => x.value === sp.f) ? sp.f! : 'review';
+    const f = filters.some((x) => x.value === sp.f) ? sp.f! : 'all';
     const plan = sp.plan && UUID.test(sp.plan) ? sp.plan : undefined;
     const user = sp.user && UUID.test(sp.user) ? sp.user : undefined;
     const sort = sorts.some((s) => s.value === sp.sort) ? sp.sort! : 'date_desc';
