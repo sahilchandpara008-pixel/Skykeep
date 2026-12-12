@@ -148,6 +148,7 @@ export function PushComposer({ action, posts, channels, myPhones }: {
             })}
           </div>
           <input type="hidden" name="audience" value={audience} />
+          <input type="hidden" name="timing" value={when} />
           {audience === 'channels' && (
             <div className="mt-4 flex max-h-48 flex-wrap gap-2 overflow-y-auto">
               {channels.map((c) => {
@@ -194,7 +195,15 @@ export function PushComposer({ action, posts, channels, myPhones }: {
             {myPhones === null ? 'Test goes to the phones logged in as you'
               : myPhones > 0 ? `Test goes to your ${myPhones} phone${myPhones === 1 ? '' : 's'}` : 'Open the app on your phone (logged in as you) to receive tests'}
           </span>
-          <Submit name="mode" value="test" className={btn('secondary')}>📲 Send test to my phone</Submit>
+          {/* A test never needs the schedule time: the time is required for the real send only. */}
+          <span className="contents" onClickCapture={(e) => {
+            const field = e.currentTarget.closest('form')?.elements.namedItem('when');
+            if (!(field instanceof HTMLInputElement)) return;
+            field.required = false;
+            setTimeout(() => { field.required = true; }, 0);
+          }}>
+            <Submit name="mode" value="test" className={btn('secondary')}>📲 Send test to my phone</Submit>
+          </span>
           <Submit name="mode" value="send" className={btn()} confirm="Send this notification?">
             {when === 'later' ? 'Schedule' : reach ? `Send to ${reach.toLocaleString('en-IN')} phones` : 'Send'}
           </Submit>

@@ -34,13 +34,26 @@ async function act(f: FormData) {
   });
   if (op === 'hide') return run(back, 'Content hidden and request closed', async () => {
     const table = str(f, 'target_type') === 'channel' ? 'channels' : 'posts';
-    const r = await sb.from(table).update({ hidden: true }).eq('id', str(f, 'target_id'));
+    const r = await sb.from(table).update({ hidden: true }).eq('id', str(f, 'target_id')).select('id');
     if (r.error) return r;
-    return closeWithNote(sb, str(f, 'id'), note ?? 'Content hidden');
+    // Nothing matched: the post or channel no longer exists, so nothing was hidden.
+    const gone = !(r.data ?? []).length;
+    const c = await closeWithNote(sb, str(f, 'id'), note ?? (gone ? 'Content was already removed' : 'Content hidden'));
+    if (c.error) return c;
+    return gone ? { okMessage: 'That content was already removed; request closed.' } : c;
   });
   if (op === 'delete_account') return run(back, 'Account deleted', async () => {
     const { error } = await sb.functions.invoke('admin-delete-account', { body: { user_id: str(f, 'user_id'), request_id: str(f, 'id') } });
-    return { error: error ? { message: error.message } : null };
+    if (!error) return { error: null };
+    // The function answers with a plain reason ({error: 'remove admin role first'}); show that, not "non-2xx status code".
+    const reason = await (error as { context?: Response }).context?.json?.().catch(() => null);
+    const text: Record<string, string> = {
+      'remove admin role first': 'This account is an admin. Remove it under Admins first, then delete it.',
+      'cannot delete yourself here': 'This is your own account; it cannot be deleted from here.',
+      'owner only': 'Only an owner can delete accounts.', 'user_id required': 'This request is not linked to an account.',
+    };
+    const why = typeof reason?.error === 'string' ? reason.error : typeof reason?.message === 'string' ? reason.message : error.message;
+    return { error: { message: `Account not deleted: ${text[why] ?? why}` } };
   });
 }
 

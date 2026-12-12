@@ -93,14 +93,17 @@ export function PlanRow({ plan: p, action, best, freeOn }: { plan: Plan; action:
   );
 }
 
-/** Flixvault's UPI settings form. Asks first only when the UPI ID changes (pending orders for the old one are cancelled). */
+/** Flixvault's UPI settings form. Asks first when payments are being turned off, and when the UPI ID changes (pending orders for the old one are cancelled). */
 export function UpiForm({ action, upiId, payee, enabled, instant }: {
   action: (f: FormData) => Promise<void>; upiId: string; payee: string; enabled: boolean; instant: boolean;
 }) {
   return (
     <form action={action} className="grid gap-3 sm:grid-cols-2"
       onSubmit={(e) => {
-        const v = String(new FormData(e.currentTarget).get('upi_id') ?? '').trim();
+        const data = new FormData(e.currentTarget);
+        const v = String(data.get('upi_id') ?? '').trim();
+        if (enabled && data.get('enabled') !== 'on'
+          && !window.confirm('This turns payments off in every app. Nobody can buy a plan until you turn it on again. Continue?')) { e.preventDefault(); return; }
         if (upiId && v !== upiId && !window.confirm('New payments will go to the UPI ID you entered. Pending orders for the old UPI ID will be cancelled. Continue?')) e.preventDefault();
       }}>
       <label className="text-sm">

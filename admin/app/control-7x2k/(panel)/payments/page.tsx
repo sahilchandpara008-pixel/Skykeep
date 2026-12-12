@@ -90,15 +90,26 @@ export default async function Payments({ searchParams }: { searchParams: Promise
     const filter = { p_status: f, p_plan: plan ?? null, p_user: user ?? null, p_from: dayStart(from), p_to: dayEnd(to) };
     const pgReq = pageParams(sp.per, sp.page);
 
-    const [paged, totalsRes, { data: planRows }] = await Promise.all([
+    const [first, totalsRes, { data: planRows }, { data: stats }] = await Promise.all([
       sb.rpc('admin_payment_orders_page', { ...filter, p_sort: sort, p_limit: pgReq.size, p_offset: pgReq.offset }),
       sb.rpc('admin_payment_orders_totals', filter),
       sb.from('plans').select('id,name,price_inr').order('position'),
+      sb.rpc('admin_stats'),
     ]);
+    let paged = first;
+    // After acting on the last row of a later page that page no longer exists: show the last page that does.
+    const known = Number((totalsRes.data as { orders?: number } | null)?.orders ?? 0);
+    if (!paged.error && !(paged.data ?? []).length && pgReq.offset > 0 && known > 0) {
+      paged = await sb.rpc('admin_payment_orders_page', { ...filter, p_sort: sort, p_limit: pgReq.size, p_offset: pageParams(sp.per, sp.page, known).offset });
+    }
+    // Waiting counts on the two "to do" tabs: the numbers behind the sidebar badge.
+    const waitingOn: Record<string, number> = { review: Number((stats as Record<string, number> | null)?.review_orders ?? 0),
+      verify_today: Number((stats as Record<string, number> | null)?.verify_today ?? 0) };
+    const byPaidDate = f === 'paid' || f === 'verify_today';
     const plans = (planRows ?? []) as { id: string; name: string; price_inr: number }[];
     let list: Order[];
     let total: number;
-    let totals = (totalsRes.data ?? null) as { orders?: number; successful?: number; received_paise?: number } | null;
+    let totals = (totalsRes.data ?? null) as { orders?: number; successful?: number; received_paise?: number; test_orders?: number } | null;
     let fallbackNote = false;
     let loadError: string | null = null;
     if (!paged.error) {
@@ -142,7 +153,8 @@ export default async function Payments({ searchParams }: { searchParams: Promise
 
     body = (
       <>
-        <SegmentTabs className="mb-3" items={filters.map((x) => ({ href: urlWith(BASE, { ...keep, f: x.value, page: undefined }), label: x.label, active: x.value === f }))} />
+        <SegmentTabs className="mb-3" items={filters.map((x) => ({ href: urlWith(BASE, { ...keep, f: x.value, page: undefined }),
+          label: waitingOn[x.value] ? `${x.label} (${waitingOn[x.value]})` : x.label, active: x.value === f }))} />
         <DatePresets className="mb-3" from={from} to={to} href={(a, b) => urlWith(BASE, { ...keep, from: a, to: b, page: undefined })} />
         <form className="mb-4 flex flex-wrap items-end gap-3 rounded-xl border border-gray-200 bg-white p-3 shadow-sm">
           <input type="hidden" name="f" value={f} />
@@ -187,7 +199,12 @@ export default async function Payments({ searchParams }: { searchParams: Promise
             </div>
           ))}
         </div>
-        <p className="-mt-2 mb-4 text-xs text-gray-500">Dates are when the order was made.</p>
+        <p className="-mt-2 mb-4 text-xs text-gray-500">
+          {byPaidDate ? 'Dates are when the payment was received.' : 'Dates are when the order was made.'}
+          {Number(totals?.test_orders ?? 0) > 0 && (
+            <> {totals!.test_orders} admin test payment{totals!.test_orders === 1 ? ' is' : 's are'} not counted in these totals.</>
+          )}
+        </p>
         {list.length === 0 ? (
           <Empty>{f === 'review' ? 'No orders to verify. New payments with a UTR or a UPI answer show up here.' : 'No orders.'}</Empty>
         ) : (

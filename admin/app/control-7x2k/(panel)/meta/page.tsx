@@ -43,14 +43,31 @@ async function saveDownload(f: FormData) {
   });
 }
 
+/**
+ * The sender answers 200 {skipped: …} when it sent nothing (no Pixel ID / token, or tracking is off). That is not a
+ * success: say why in plain words.
+ */
+function skippedReason(data: unknown): string | null {
+  const skipped = (data as { skipped?: unknown } | null)?.skipped;
+  if (!skipped) return null;
+  return skipped === 'disabled' ? 'Tracking is switched off — tick "Tracking on" and Save first. Nothing was sent.'
+    : 'Add the Pixel ID and access token first. Nothing was sent.';
+}
+
 async function test() {
   'use server';
   await requireAdmin(true);
   await run(BACK, 'Test event sent — check Events Manager › Test events', async () => {
-    const { error } = await (await supabaseServer()).functions.invoke('meta-send', { body: { test: true } });
-    if (!error) return { error: null };
-    const reason = await (error as { context?: Response }).context?.json?.().catch(() => null);
-    return { error: { message: reason?.error ?? error.message } };
+    const { data, error } = await (await supabaseServer()).functions.invoke('meta-send', { body: { test: true } });
+    if (error) {
+      const reason = await (error as { context?: Response }).context?.json?.().catch(() => null);
+      return { error: { message: reason?.error ?? error.message } };
+    }
+    const skipped = skippedReason(data);
+    if (skipped) return { error: { message: skipped } };
+    const d = data as { ok?: boolean; error?: string } | null;
+    if (d && d.ok === false) return { error: { message: d.error ?? 'Meta did not accept the test event.' } };
+    return { error: null };
   });
 }
 async function testAll() {
@@ -63,6 +80,8 @@ async function testAll() {
       const reason = await (error as { context?: Response }).context?.json?.().catch(() => null);
       return { error: { message: reason?.error ?? error.message } };
     }
+    const skipped = skippedReason(data);
+    if (skipped) return { error: { message: skipped } };
     const d = data as { ok?: boolean; sent?: number; total?: number; results?: { event: string; ok: boolean; error?: string }[] };
     if (d?.ok) return { error: null };
     const failed = (d?.results ?? []).filter((r) => !r.ok).map((r) => `${r.event}: ${r.error ?? 'not received'}`);
@@ -73,8 +92,19 @@ async function flush() {
   'use server';
   await requireAdmin(true);
   await run(BACK, 'Waiting events sent', async () => {
-    const { error } = await (await supabaseServer()).functions.invoke('meta-send', { body: {} });
-    return { error: error ? { message: error.message } : null };
+    const { data, error } = await (await supabaseServer()).functions.invoke('meta-send', { body: {} });
+    if (error) {
+      const reason = await (error as { context?: Response }).context?.json?.().catch(() => null);
+      return { error: { message: reason?.error ?? error.message } };
+    }
+    const skipped = skippedReason(data);
+    if (skipped) return { error: { message: skipped } };
+    // What really happened: {sent, failed, suppressed} for this batch.
+    const d = (data ?? {}) as { sent?: number; failed?: number; suppressed?: number };
+    const sent = Number(d.sent ?? 0), failed = Number(d.failed ?? 0), held = Number(d.suppressed ?? 0);
+    if (sent + failed + held === 0) return { okMessage: 'Nothing was waiting' };
+    const parts = [`${sent} sent`, ...(failed ? [`${failed} failed`] : []), ...(held ? [`${held} not sent`] : [])];
+    return failed && !sent ? { error: { message: `${parts.join(', ')} — see "Meta's answer" in Recent events` } } : { okMessage: parts.join(', ') };
   });
 }
 
@@ -89,10 +119,18 @@ const EVENTS = [
   ['Purchase', 'A bank-verified payment, with the amount paid in INR — use this for ROAS'],
 ];
 
+// meta_events.status: queued, processing, sent, test_sent, failed, suppressed (and skipped on old rows). A failed try
+// that will be repeated goes back to queued with the error kept, which is shown as "Will retry".
+const NOT_SENT = ['suppressed', 'skipped'];
+const willRetry = (e: Ev) => e.status === 'retry' || (e.status === 'queued' && !!e.last_error);
+
 function EventStatus({ e }: { e: Ev }) {
   if (e.status === 'sent') return <Badge tone="green">Received by Meta</Badge>;
+  if (e.status === 'test_sent') return <Badge tone="green">Test received</Badge>;
   if (e.status === 'failed') return <Badge tone="red">Failed</Badge>;
-  if (e.status === 'skipped') return <Badge>Not sent</Badge>;
+  if (NOT_SENT.includes(e.status)) return <Badge>Not sent</Badge>;
+  if (e.status === 'processing') return <Badge tone="blue">Sending</Badge>;
+  if (willRetry(e)) return <Badge tone="amber">Will retry</Badge>;
   return <Badge tone="amber">Waiting</Badge>;
 }
 
@@ -100,17 +138,20 @@ export default async function Meta() {
   await requireAdmin(true);
   const sb = await supabaseServer();
   const since = new Date(Date.now() - 30 * 86400000).toISOString();
-  const [{ data: m }, { data: masked }, { data: q }] = await Promise.all([
+  // Event health is counted by the database, one count per group: a row read stops at the API's 1,000-row limit.
+  const countOf = (statuses: string[]) => sb.from('meta_events').select('*', { count: 'exact', head: true }).gte('created_at', since).in('status', statuses);
+  const [{ data: m }, { data: masked }, { data: q }, nSent, nWaiting, nFailed, nNotSent, { data: last }] = await Promise.all([
     sb.from('meta_settings').select('*').single(),
     sb.rpc('meta_token_masked'),
-    sb.from('meta_events').select('event_name,status,created_at,sent_at,last_error,value_inr').gte('created_at', since).order('created_at', { ascending: false }).limit(5000),
+    sb.from('meta_events').select('event_name,status,created_at,sent_at,last_error,value_inr').gte('created_at', since).order('created_at', { ascending: false }).limit(100),
+    countOf(['sent']), countOf(['queued', 'processing', 'retry']), countOf(['failed']), countOf(NOT_SENT),
+    sb.from('meta_events').select('sent_at').not('sent_at', 'is', null).order('sent_at', { ascending: false }).limit(1),
   ]);
-  const events = (q ?? []) as Ev[];
-  const by = (s: string) => events.filter((e) => e.status === s).length;
-  const list = events.slice(0, 100);
+  const list = (q ?? []) as Ev[];
+  const health = { sent: nSent.count ?? 0, waiting: nWaiting.count ?? 0, failed: nFailed.count ?? 0, notSent: nNotSent.count ?? 0 };
   const ok = list.filter((e) => e.status === 'sent').length;
   const failed = list.filter((e) => e.status === 'failed').length;
-  const lastSent = events.find((e) => e.sent_at)?.sent_at;
+  const lastSent = (last as { sent_at: string | null }[] | null)?.[0]?.sent_at;
   const ready = !!m?.pixel_id && !!masked && !!m?.enabled;
   const hasAppId = !!m && 'app_id' in m;
   const hasDownload = !!m && 'page_title' in m;
@@ -216,10 +257,10 @@ export default async function Meta() {
           <Card>
             <h2 className="mb-3 font-semibold">Event health (last 30 days)</h2>
             <div className="grid grid-cols-2 gap-3 text-sm">
-              <div><p className="text-2xl font-bold">{by('sent')}</p><p className="text-gray-500">Received by Meta</p></div>
-              <div><p className="text-2xl font-bold">{by('queued')}</p><p className="text-gray-500">Waiting to send</p></div>
-              <div><p className={`text-2xl font-bold ${by('failed') ? 'text-red-600' : ''}`}>{by('failed')}</p><p className="text-gray-500">Failed</p></div>
-              <div><p className="text-2xl font-bold">{by('skipped')}</p><p className="text-gray-500">Not sent</p></div>
+              <div><p className="text-2xl font-bold">{health.sent}</p><p className="text-gray-500">Received by Meta</p></div>
+              <div><p className="text-2xl font-bold">{health.waiting}</p><p className="text-gray-500">Waiting to send</p></div>
+              <div><p className={`text-2xl font-bold ${health.failed ? 'text-red-600' : ''}`}>{health.failed}</p><p className="text-gray-500">Failed</p></div>
+              <div><p className="text-2xl font-bold">{health.notSent}</p><p className="text-gray-500">Not sent</p></div>
             </div>
             <p className="mt-3 text-xs text-gray-500">Last sent: {lastSent ? formatDate(lastSent) : 'Never'}</p>
           </Card>
@@ -265,8 +306,11 @@ export default async function Meta() {
                 <Td label="Value">{e.value_inr != null ? `₹${Number(e.value_inr).toFixed(2)}` : '—'}</Td>
                 <Td side><EventStatus e={e} /></Td>
                 <Td label="Meta's answer">
-                  <code className={`block max-w-72 break-all text-[11px] ${e.last_error ? 'text-red-700' : 'text-gray-600'}`}>
-                    {e.last_error ?? (e.status === 'sent' ? 'Received' : e.status === 'queued' ? 'Waiting to send' : '—')}
+                  {/* "Not sent" is a decision (e.g. not a verified paid order), not an error: its reason is shown in grey. */}
+                  <code className={`block max-w-72 break-all text-[11px] ${e.last_error && !NOT_SENT.includes(e.status) ? 'text-red-700' : 'text-gray-600'}`}>
+                    {NOT_SENT.includes(e.status) ? `Not sent: ${e.last_error ?? 'no longer needed'}`
+                      : e.last_error ?? (e.status === 'sent' ? 'Received' : e.status === 'test_sent' ? 'Received as a test event'
+                        : e.status === 'processing' ? 'Being sent now' : e.status === 'queued' ? 'Waiting to send' : '—')}
                   </code>
                 </Td>
                 <Td className="whitespace-nowrap text-xs text-gray-600" label="Time">{formatDate(e.created_at)}</Td>

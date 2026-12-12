@@ -95,9 +95,13 @@ export async function FunnelView({ sb, sp }: { sb: SupabaseClient; sp: SP }) {
               </ul>
             </>
           )}
-          <Link href={urlWith(BASE, {}, { f: 'failed', from: sp.from, to: sp.to })} className="mt-3 inline-block text-sm text-brand-700 underline">
-            See the orders that did not go through
-          </Link>
+          <p className="mt-3 text-xs text-gray-500">“Not completed” counts cancelled orders and orders that expired without a payment.</p>
+          <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            <span className="text-gray-600">See the orders that did not go through:</span>
+            {[['failed', 'Failed'], ['expired', 'Expired'], ['cancelled', 'Cancelled'], ['rejected', 'Rejected']].map(([k, l]) => (
+              <Link key={k} href={urlWith(BASE, {}, { f: k, from: sp.from, to: sp.to })} className="text-brand-700 underline">{l}</Link>
+            ))}
+          </p>
         </Card>
       </div>
     </>

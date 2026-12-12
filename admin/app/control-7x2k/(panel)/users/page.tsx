@@ -102,8 +102,7 @@ export default async function Users({ searchParams }: { searchParams: Promise<SP
             <Stat label="New users" value={stats.new_users.toLocaleString('en-IN')} hint={`${stats.registered} registered · ${stats.guests} guests`} icon="👥" tone="brand"
               href={urlWith(BASE, { ...keep, filter: undefined })} />
             <Stat label="From ads / organic" value={`${stats.from_ads.toLocaleString('en-IN')} / ${stats.organic.toLocaleString('en-IN')}`}
-              hint={stats.new_users ? `${Math.round((stats.from_ads / stats.new_users) * 100)}% from ads` : '—'} icon="📣" tone="blue"
-              href={urlWith(BASE, { ...keep, filter: 'ads' })} />
+              hint={stats.new_users ? `${Math.round((stats.from_ads / stats.new_users) * 100)}% from ads` : '—'} icon="📣" tone="blue" />
             <Stat label="Paying customers" value={stats.paying_customers.toLocaleString('en-IN')} hint={`${stats.new_customers} first-time · ${stats.repeat_customers} bought again`}
               icon="💳" tone="green" href={urlWith(BASE, { ...keep, filter: 'paying', from: undefined, to: undefined })} />
             <Stat label="Sales" value={inr(stats.revenue_paise)} hint={`${stats.purchases} plan${stats.purchases === 1 ? '' : 's'} sold`} icon="₹" tone="amber"

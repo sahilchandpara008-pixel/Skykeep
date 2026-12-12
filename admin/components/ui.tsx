@@ -1,48 +1,62 @@
 'use client';
 import { useEffect, useState, type ComponentProps } from 'react';
 import { useFormStatus } from 'react-dom';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 
 /**
  * After every save (?msg= / ?err=): a pop-up in the corner saying it worked or what went wrong (Flixvault's toast).
- * The message is then removed from the address so a refresh does not show it again. Success closes itself after
- * 5 seconds; an error stays until closed.
+ * The message is copied into state and then removed from the address, so a refresh does not show it again and the
+ * toast does not depend on the address any more. Success closes itself after 5 seconds; an error stays until closed.
  */
 export function Flash() {
   const q = useSearchParams();
-  const router = useRouter();
-  const pathname = usePathname();
   const msg = q.get('msg');
   const err = q.get('err');
-  const message = err ?? msg;
-  const [open, setOpen] = useState(!!message);
+  const incoming = err ?? msg;
+  const stamp = q.get('n'); // set by run(): a new value for every save
+  // `n` makes every arrival a new toast, so saving the same thing twice shows it (and restarts the timer) again.
+  const [toast, setToast] = useState<{ text: string; err: boolean; n: number } | null>(incoming ? { text: incoming, err: !!err, n: 0 } : null);
 
   useEffect(() => {
-    setOpen(!!message);
-    if (!message) return;
-    const next = new URLSearchParams(q.toString());
-    next.delete('msg');
-    next.delete('err');
-    const qs = next.toString();
-    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
-    if (err) return;
-    const t = setTimeout(() => setOpen(false), 5000);
-    return () => clearTimeout(t);
-    // Once per message; the address is read at that moment only.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [message, err]);
+    if (!incoming) return;
+    setToast((t) => ({ text: incoming, err: !!err, n: (t?.n ?? 0) + 1 }));
+    // Clean the address in place (Next keeps useSearchParams in step with history.replaceState; router.replace would
+    // start one more page load). The page load a save starts can finish a moment later and put the message back, so
+    // the address is checked again for a short while.
+    const strip = () => {
+      const u = new URL(window.location.href);
+      if ((u.searchParams.get('err') ?? u.searchParams.get('msg')) !== incoming) return;
+      u.searchParams.delete('msg');
+      u.searchParams.delete('err');
+      u.searchParams.delete('n');
+      window.history.replaceState(window.history.state, '', `${u.pathname}${u.search}${u.hash}`);
+    };
+    strip();
+    let left = 40;
+    const timer = setInterval(() => { strip(); if (--left <= 0) clearInterval(timer); }, 250);
+    return () => clearInterval(timer);
+  }, [incoming, err, stamp]);
 
-  if (!open || !message) return null;
+  // The timer follows the stored toast, not the address, so removing ?msg= cannot cancel it.
+  useEffect(() => {
+    if (!toast || toast.err) return;
+    const t = setTimeout(() => setToast(null), 5000);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  if (!toast) return null;
+  const message = toast.text;
+  const isErr = toast.err;
   return (
     <div className="pointer-events-none fixed inset-x-0 top-3 z-50 flex justify-center px-3 sm:inset-x-auto sm:right-4 sm:top-4 sm:justify-end">
-      <div role={err ? 'alert' : 'status'} aria-live={err ? 'assertive' : 'polite'}
-        className={`toast-in pointer-events-auto flex w-full max-w-md items-start gap-3 rounded-xl border bg-white px-4 py-3 text-sm shadow-lg ${err ? 'error-alert border-red-200' : 'border-emerald-200'}`}>
-        <span aria-hidden="true" className={`mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-bold text-white ${err ? 'bg-red-600' : 'bg-emerald-600'}`}>{err ? '!' : '✓'}</span>
+      <div key={toast.n} role={isErr ? 'alert' : 'status'} aria-live={isErr ? 'assertive' : 'polite'}
+        className={`toast-in pointer-events-auto flex w-full max-w-md items-start gap-3 rounded-xl border bg-white px-4 py-3 text-sm shadow-lg ${isErr ? 'error-alert border-red-200' : 'border-emerald-200'}`}>
+        <span aria-hidden="true" className={`mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-bold text-white ${isErr ? 'bg-red-600' : 'bg-emerald-600'}`}>{isErr ? '!' : '✓'}</span>
         <div className="min-w-0 flex-1">
-          <p className={`font-semibold ${err ? 'text-red-700' : 'text-emerald-700'}`}>{err ? "That didn't work" : 'Done'}</p>
+          <p className={`font-semibold ${isErr ? 'text-red-700' : 'text-emerald-700'}`}>{isErr ? "That didn't work" : 'Done'}</p>
           <p className="mt-0.5 break-words text-slate-700">{message}</p>
         </div>
-        <button type="button" onClick={() => setOpen(false)} aria-label="Close"
+        <button type="button" onClick={() => setToast(null)} aria-label="Close"
           className="-mr-1 grid h-8 w-8 shrink-0 place-items-center rounded-md text-muted hover:bg-slate-100 hover:text-ink">✕</button>
       </div>
     </div>

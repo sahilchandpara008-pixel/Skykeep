@@ -9,6 +9,9 @@ import { Badge, btn, Empty, Note, PageHeader, SegmentTabs, Stat, Table, Td, Th }
 import { AutoTab, type Auto, type ChannelMode, type Daily, type Kind, type ReportRow, type Settings } from './auto-tab';
 
 const BACK = '/control-7x2k/notifications';
+// Every action comes back to the tab it was pressed on.
+const AUTO_TAB = `${BACK}?tab=auto`;
+const HISTORY_TAB = `${BACK}?tab=history`;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const fail = (message: string) => ({ error: { message } });
 
@@ -20,9 +23,12 @@ async function sendPush(f: FormData) {
   const image = str(f, 'image');
   const audience = test ? 'test' : AUDIENCES.some(([k]) => k === str(f, 'audience')) ? str(f, 'audience') : 'all';
   const channelIds = f.getAll('channel_ids').map(String).filter((v) => UUID.test(v));
-  const when = test ? null : fromIstInput(str(f, 'when'));
+  const later = !test && str(f, 'timing') === 'later';
+  const when = later ? fromIstInput(str(f, 'when')) : null;
   await run(BACK, test ? 'Test sent to your phone — it should arrive within a minute' : when ? 'Scheduled' : 'Queued — it goes out within a minute', async () => {
     if (!title) return fail('Write a title.');
+    // "Schedule" with no time must never go out at once to everyone.
+    if (later && !when) return fail('Choose the date and time for the scheduled message.');
     if ((type === 'post' || type === 'channel') && !UUID.test(target)) return fail(type === 'post' ? 'Choose the video to open.' : 'Choose the channel to open.');
     if (type === 'url' && !url.startsWith('https://')) return fail('The link must start with https://');
     if (image && !image.startsWith('https://')) return fail('The picture link must start with https://');
@@ -44,13 +50,13 @@ async function sendPush(f: FormData) {
 async function cancelPush(f: FormData) {
   'use server';
   await requireAdmin(true);
-  await run(BACK, 'Cancelled', async () => (await supabaseServer()).rpc('admin_push_cancel', { p_id: str(f, 'id') }));
+  await run(HISTORY_TAB, 'Cancelled', async () => (await supabaseServer()).rpc('admin_push_cancel', { p_id: str(f, 'id') }));
 }
 
 async function saveSettings(f: FormData) {
   'use server';
   await requireAdmin(true);
-  await run(BACK, 'Saved', async () => (await supabaseServer()).rpc('admin_push_settings_save', {
+  await run(AUTO_TAB, 'Saved', async () => (await supabaseServer()).rpc('admin_push_settings_save', {
     p_auto: str(f, 'auto') === '1', p_quiet_start: Number(str(f, 'quiet_start')), p_quiet_end: Number(str(f, 'quiet_end')),
     p_daily_cap: Number(str(f, 'daily_cap')),
   }).then(async (r) => {
@@ -66,7 +72,7 @@ async function saveSettings(f: FormData) {
 async function saveAuto(f: FormData) {
   'use server';
   await requireAdmin(true);
-  await run(BACK, 'Automatic message saved', async () => {
+  await run(AUTO_TAB, 'Automatic message saved', async () => {
     const sb = await supabaseServer();
     const base = {
       p_kind: str(f, 'kind'), p_enabled: str(f, 'enabled') === '1', p_title: str(f, 'title'), p_body: str(f, 'body'),
@@ -97,7 +103,7 @@ async function saveChannelMode(f: FormData) {
   'use server';
   await requireAdmin(true);
   const mode = ['default', 'all', 'members', 'off'].includes(str(f, 'mode')) ? str(f, 'mode') : 'default';
-  await run(BACK, 'Channel setting saved', async () => {
+  await run(AUTO_TAB, 'Channel setting saved', async () => {
     if (!UUID.test(str(f, 'channel_id'))) return fail('Choose a valid channel.');
     const r = await (await supabaseServer()).rpc('admin_push_channel_mode', { p_channel_id: str(f, 'channel_id'), p_mode: mode });
     return isMissing(r.error) ? fail(MISSING_NOTE) : r;
@@ -110,7 +116,7 @@ async function saveDaily(f: FormData) {
   const hours = [...new Set(f.getAll('hours').map(Number).filter((h) => Number.isInteger(h) && h >= 0 && h <= 23))].sort((a, b) => a - b);
   const msgs = f.getAll('pos').map((p) => ({ pos: Number(p), title: str(f, `title_${p}`), body: str(f, `body_${p}`), enabled: str(f, `on_${p}`) === '1' }));
   const enabled = str(f, 'enabled') === '1';
-  await run(BACK, 'Daily messages saved', async () => {
+  await run(AUTO_TAB, 'Daily messages saved', async () => {
     const sb = await supabaseServer();
     if (f.has('audience')) {
       // On / off, who, how many days, times and texts together (Flixvault's admin_push_nonbuyer_save).
@@ -133,7 +139,8 @@ type AutoGet = { kinds?: Record<string, Kind>; channels?: ChannelMode[] } | null
 
 const AUD: Record<string, string> = { ...Object.fromEntries(AUDIENCES.map(([k, l]) => [k, l])), test: 'Test (my phone)' };
 const tapRate = (opened: number, sent: number) => (sent > 0 ? `${((opened / sent) * 100).toFixed(1)}%` : '—');
-const when = (m: Msg) => (m.status === 'queued' ? m.scheduled_at : m.created_at);
+// The time it goes / went out: the scheduled time (equal to the creation time for "Send now"), not when it was written.
+const when = (m: Msg) => m.scheduled_at || m.created_at;
 const waiting = (m: Msg) => m.status === 'queued' || m.status === 'scheduled' || m.status === 'cancelled';
 
 function TypeBadge({ auto }: { auto: boolean }) {
@@ -156,10 +163,16 @@ function Tapped({ m }: { m: Msg }) {
   return m.sent > 0 ? <span className="tabular-nums">{count(m.opened)} ({tapRate(m.opened, m.sent)})</span> : <span>—</span>;
 }
 
-/** Asks the push sender whether the Firebase key is set (it reports only yes/no). */
-async function firebaseStatus(): Promise<{ key: boolean; login?: string } | null> {
+/**
+ * Asks the push sender whether the Firebase key is set, and whether it can log in with it. The function tells the
+ * login result only to an owner, so the admin's own session token goes with the request.
+ */
+async function firebaseStatus(token: string | undefined): Promise<{ key: boolean; login?: string } | null> {
   try {
-    const r = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/push-send?check=1`, { cache: 'no-store', signal: AbortSignal.timeout(4000) });
+    const r = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/push-send?check=1`, {
+      cache: 'no-store', signal: AbortSignal.timeout(4000),
+      headers: { apikey: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    });
     return r.ok ? await r.json() : null;
   } catch { return null; }
 }
@@ -169,9 +182,10 @@ export default async function Notifications({ searchParams }: { searchParams: Pr
   const sp = await searchParams;
   const tab = sp.tab === 'auto' || sp.tab === 'history' ? sp.tab : 'send';
   const sb = await supabaseServer();
+  const { data: { session } } = await sb.auth.getSession();
   const [{ data, error }, fb, { data: posts }, { data: chans }, report, autoGet] = await Promise.all([
     sb.rpc('admin_push_overview'),
-    firebaseStatus(),
+    firebaseStatus(session?.access_token),
     sb.from('flixvault_posts').select('id,title').eq('hidden', false).order('published_at', { ascending: false }).limit(500),
     sb.from('flixvault_channels').select('id,name').eq('hidden', false).order('name').limit(500),
     sb.rpc('admin_push_auto_report', { p_days: 7 }),
@@ -180,12 +194,13 @@ export default async function Notifications({ searchParams }: { searchParams: Pr
   const o = (data ?? null) as Overview | null;
   const s = o?.settings;
   const autos = o?.autos ?? [];
-  const fbOk = !!fb?.key && fb.login === 'ok';
+  // Only a real failed login counts: no answer about the login (not asked, or not told) is not a problem.
+  const fbLoginFailed = !!fb?.key && !!fb.login && fb.login !== 'ok';
   const real = (o?.messages ?? []).filter((m) => m.audience !== 'test');
   const sentTotal = real.reduce((a, m) => a + Number(m.sent ?? 0), 0);
   const openedTotal = real.reduce((a, m) => a + Number(m.opened ?? 0), 0);
   const weekAgo = Date.now() - 7 * 86400000;
-  const sent7 = real.filter((m) => !waiting(m) && Date.parse(m.created_at) >= weekAgo).length;
+  const sent7 = real.filter((m) => !waiting(m) && Date.parse(when(m)) >= weekAgo).length;
   const reportRows = (report.error ? [] : report.data ?? []) as ReportRow[];
   const channelModes = (autoGet.data as AutoGet)?.channels ?? null;
   const kinds = (autoGet.error ? null : (autoGet.data as AutoGet)?.kinds) ?? null;
@@ -202,7 +217,7 @@ export default async function Notifications({ searchParams }: { searchParams: Pr
           (Firebase → Project settings → Service accounts → Generate new private key).
         </p>
       )}
-      {fb?.key && !fbOk && <p className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">Last delivery problem: the Firebase key is set but could not log in. Check the key in Supabase › Edge Functions › Secrets.</p>}
+      {fbLoginFailed && <p className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">Last delivery problem: the Firebase key is set but could not log in. Check the key in Supabase › Edge Functions › Secrets.</p>}
       <SegmentTabs className="mb-6" items={[['send', 'New message'], ['auto', 'Automatic'], ['history', 'History']].map(([k, l]) => (
         { href: k === 'send' ? BACK : `${BACK}?tab=${k}`, label: l, active: k === tab }))} />
 

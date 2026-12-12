@@ -58,7 +58,8 @@ export default async function Channels({ searchParams }: { searchParams: Promise
   let rows = channels.filter((c) => (!term || c.name.toLowerCase().includes(term))
     && (!lo || t(c) >= Date.parse(lo)) && (!hi || t(c) < Date.parse(hi)));
   if (view === 'requests') {
-    rows = rows.filter((c) => c.created_by && (reqStatus === 'all' || c.review_status === reqStatus));
+    // A request whose creator was deleted (created_by is null) still waits here, or nobody could clear it.
+    rows = rows.filter((c) => (c.created_by || c.review_status === 'pending') && (reqStatus === 'all' || c.review_status === reqStatus));
   } else {
     rows = rows.filter((c) => c.review_status !== 'pending'
       && (!sp.audience || c.audience === sp.audience)
@@ -177,7 +178,7 @@ export default async function Channels({ searchParams }: { searchParams: Promise
                     <p className="font-medium">{pending ? c.name : <Link href={`${BASE}/${c.id}`} className="hover:text-brand-700">{c.name}</Link>}</p>
                     {c.description && <p className="text-sm text-gray-600">{c.description}</p>}
                     <p className="mt-1 text-xs text-gray-500">
-                      by {cr?.email ?? 'no email'} · {cr?.source === 'ads' ? 'ads user' : 'organic user'} · requested {formatDate(c.created_at)}
+                      by {!c.created_by ? 'Deleted user' : <>{cr?.email ?? 'no email'} · {cr?.source === 'ads' ? 'ads user' : 'organic user'}</>} · requested {formatDate(c.created_at)}
                     </p>
                   </div>
                   {pending ? (

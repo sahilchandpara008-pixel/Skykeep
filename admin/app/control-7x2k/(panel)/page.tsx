@@ -30,7 +30,8 @@ function DailyChart({ days, showMoney }: { days: Day[]; showMoney: boolean }) {
   const max = Math.max(1, ...days.map((d) => n(d.installs_ads) + n(d.installs_organic)));
   return (
     <div>
-      <div className="flex h-40 items-end gap-[3px] pt-2" role="img" aria-label="Installs per day, ads and organic">
+      {/* The gaps cannot shrink, so a long range (120 days) gets thinner gaps instead of pushing the page sideways. */}
+      <div className="flex h-40 min-w-0 items-end pt-2" style={{ gap: days.length > 90 ? 1 : days.length > 45 ? 2 : 3 }} role="img" aria-label="Installs per day, ads and organic">
         {days.map((d) => {
           const ads = n(d.installs_ads);
           const org = n(d.installs_organic);
@@ -150,8 +151,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const adsShare = installs > 0 ? (n(a.installs_ads) / installs) * 100 : 0;
   const rangeQuery = `${from ? `&from=${from}` : ''}${to ? `&to=${to}` : ''}`;
   const waiting = [
-    { k: 'ch', n: n(s.channel_requests), href: owner ? `${B}/channels?view=requests&status=pending` : `${B}/channels`, text: `${n(s.channel_requests)} new channel request${n(s.channel_requests) === 1 ? '' : 's'} to review` },
+    // Owners only: only an owner can open the Requests view and approve or reject (same rule as the sidebar badges).
     ...(owner ? [
+      { k: 'ch', n: n(s.channel_requests), href: `${B}/channels?view=requests&status=pending`, text: `${n(s.channel_requests)} new channel request${n(s.channel_requests) === 1 ? '' : 's'} to review` },
+      { k: 'req', n: n(s.open_requests), href: `${B}/requests`, text: `${n(s.open_requests)} open support request${n(s.open_requests) === 1 ? '' : 's'} (account deletion or content report)` },
       { k: 'today', n: n(s.verify_today), href: `${B}/payments?f=verify_today`, text: `${n(s.verify_today)} payment${n(s.verify_today) === 1 ? '' : 's'} activated today to check against your bank` },
       { k: 'review', n: n(s.review_orders), href: `${B}/payments?f=review`, text: `${n(s.review_orders)} payment${n(s.review_orders) === 1 ? '' : 's'} waiting for your review` },
     ] : []),

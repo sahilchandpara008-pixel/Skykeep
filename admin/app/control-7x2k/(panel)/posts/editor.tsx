@@ -4,6 +4,9 @@ import { useRouter } from 'next/navigation';
 import { supabaseBrowser, uploadWithProgress, videoDuration, videoThumbnail } from '@/lib/supabase/client';
 import { fromIstInput, toIstInput } from '@/lib/format';
 import { btn, Card, Field, Input, Select, smallAction, Textarea } from '@/components/fv';
+import { savePostRow } from './actions';
+
+const NO_PUBLISH_TIME = 'Choose the date and time to publish, or change the status. A scheduled post with no time is never published.';
 
 type Item = {
   id?: string; media_key: string; thumbnail_key: string | null; trailer_key: string | null; mime: string | null;
@@ -67,21 +70,23 @@ export function PostEditor({ channels, post, defaultChannel }: { channels: { id:
   });
 
   async function save() {
+    if (status === 'scheduled' && !publishAt) { setMsg({ ok: false, text: NO_PUBLISH_TIME }); return; }
     setBusy(true); setMsg(null);
     const sb = supabaseBrowser();
     const row = { channel_id: channelId, title, description: description || null, audience, status, hidden,
       publish_at: status === 'scheduled' && publishAt ? fromIstInput(publishAt) : null };
     try {
-      let id = post?.id;
-      if (id) { const { error } = await sb.from('posts').update(row).eq('id', id); if (error) throw error; }
-      else { const { data, error } = await sb.from('posts').insert(row).select('id').single(); if (error) throw error; id = data.id; }
+      // The post row is checked and written on the server (a scheduled post must have its time).
+      const saved = await savePostRow(post?.id ?? null, row);
+      if (saved.error || !saved.id) throw new Error(saved.error ?? 'Could not save the post.');
+      const id = saved.id;
       for (const r of removed.filter((x) => x.id)) {
         const { error } = await sb.from('post_items').delete().eq('id', r.id!); if (error) throw error;
         await sb.storage.from('media').remove([r.media_key, r.thumbnail_key, r.trailer_key].filter(Boolean) as string[]);
       }
       const rows = items.map(({ id: itemId, ...x }, position) => ({ ...(itemId ? { id: itemId } : {}), ...x, post_id: id, position }));
       if (rows.length) { const { error } = await sb.from('post_items').upsert(rows); if (error) throw error; }
-      router.replace(`/control-7x2k/posts/${id}?msg=${encodeURIComponent('Post saved')}`);
+      router.replace(`/control-7x2k/posts/${id}?msg=${encodeURIComponent('Post saved')}&n=${Date.now().toString(36)}`);
       router.refresh();
     } catch (e) { setMsg({ ok: false, text: (e as Error).message }); }
     setBusy(false);
@@ -115,8 +120,8 @@ export function PostEditor({ channels, post, defaultChannel }: { channels: { id:
         </Select>
       </Field>
       {status === 'scheduled' ? (
-        <Field label="Publish at (India time)" hint="A future time schedules the post.">
-          <Input type="datetime-local" value={publishAt} onChange={(e) => setPublishAt(e.target.value)} />
+        <Field label="Publish at (India time)" hint="Required. A future time schedules the post.">
+          <Input type="datetime-local" required aria-required="true" aria-invalid={!publishAt} value={publishAt} onChange={(e) => setPublishAt(e.target.value)} />
         </Field>
       ) : <div />}
       <label className="flex items-center gap-2 text-sm text-gray-700 md:col-span-2">

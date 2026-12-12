@@ -2,8 +2,9 @@
 import { useEffect, useState } from 'react';
 import Script from 'next/script';
 import { PIXEL_SCRIPT, cookie, initPixel, trackLead } from '@/lib/meta-pixel';
+import { AD_VISITOR_KEY as KEY } from '@/lib/download-attribution';
 
-const KEY = 'skykeep_download_variant';
+// The download button of /get and /d (the header's "Download" link): one component, so both follow the same rules.
 
 export function GetClient({ ads, adsApk, organicApk, pixelId }: { ads: boolean; adsApk: string; organicApk: string; pixelId: string | null }) {
   // An ad visitor who moves around the site keeps getting the ads APK for this browser session.
