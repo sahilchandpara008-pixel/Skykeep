@@ -126,7 +126,6 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const alerts = [
     { n: s.channel_requests, text: 'Channel requests waiting for review', href: owner ? '/control-7x2k/channels?view=requests' : '/control-7x2k/channels' },
     ...(owner ? [
-      { n: s.organic_waiting, text: 'Organic buyers waiting for full access', href: '/control-7x2k/users#access' },
       { n: s.verify_today, text: 'Payments activated today: check them against your bank', href: '/control-7x2k/payments?f=verify_today' },
       { n: s.review_orders, text: 'Payments waiting for your review', href: '/control-7x2k/payments?f=review' },
     ] : []),
