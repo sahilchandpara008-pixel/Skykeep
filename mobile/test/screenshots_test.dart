@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:skykeep/screens/channels.dart';
+import 'package:skykeep/screens/explore.dart';
 import 'package:skykeep/screens/home.dart';
 import 'package:skykeep/screens/post.dart';
 import 'package:skykeep/screens/premium.dart';
@@ -25,7 +26,10 @@ final _out = Platform.environment['SKYKEEP_SHOTS'];
 final _images = Platform.environment['SKYKEEP_SHOT_IMAGES'] ?? '';
 
 const _titles = ['Weekend in the hills', 'Night market food walk', 'The last ferry home', 'Monsoon diaries: Goa',
-  'Desert camp under the stars', 'Old Delhi in a day', 'Kerala backwaters by houseboat', 'Snow trek to Kedarkantha'];
+  'Desert camp under the stars', 'Old Delhi in a day', 'Kerala backwaters by houseboat', 'Snow trek to Kedarkantha',
+  'Sunrise over the ghats', 'Backstreets of Jaipur', 'Tea gardens of Munnar', 'A night train to nowhere',
+  'Coastal road to Gokarna', 'Markets of old Ahmedabad', 'A Himalayan homestay', 'Rann of Kutch at dusk',
+  'Riverside mornings in Varanasi', 'Waterfalls of Meghalaya'];
 const _channels = ['Travel Diaries', 'Street Food India', 'Slow Journeys', 'Nature Vibes'];
 
 Json _fv(int i, {String? channelId, int? channelIndex}) {
@@ -52,8 +56,15 @@ final _channelRows = [
 class _ShotApi extends FakeApi {
   _ShotApi({super.status, super.guest}) : super(posts: _posts, channelsList: _channelRows);
   @override
-  Future<List<Json>> fvExplore({String tab = 'all', int offset = 0, String? search}) async =>
-      offset > 0 ? const [] : [for (var i = 0; i < 18; i++) _fv(i + 20, channelIndex: 1 + i % 3)];
+  Future<List<Json>> fvExplore({String tab = 'all', int offset = 0, String? search, int? seed}) async {
+    if (offset > 0) return const [];
+    final list = [for (var i = 0; i < 18; i++) _fv(i + 20, channelIndex: 1 + i % 3)];
+    // Reshuffle the For-you grid per seed, as fv_explore does, so a second render shows a different order.
+    if (tab == 'for_you' && seed != null) {
+      list.sort((a, b) => '${a['id']}:$seed'.hashCode.compareTo('${b['id']}:$seed'.hashCode));
+    }
+    return list;
+  }
 }
 
 Future<void> _loadFonts() async {
@@ -84,9 +95,9 @@ Future<void> _shoot(WidgetTester t, String name) async {
     ..writeAsBytesSync(bytes!);
 }
 
-Future<void> _pump(WidgetTester t, FakeApi api, Widget home, {double width = 390, double height = 844, bool pushed = false}) async {
+Future<void> _pump(WidgetTester t, FakeApi api, Widget home, {double width = 390, double height = 844, bool pushed = false, int? forYouSeed}) async {
   HttpOverrides.global = _Images(_images);
-  await pumpApp(t, api, pushed ? _Pushed(home) : home, width: width, height: height);
+  await pumpApp(t, api, pushed ? _Pushed(home) : home, width: width, height: height, forYouSeed: forYouSeed);
 }
 
 /// Opens [page] on top of an empty first page, so it has its back arrow as in the app.
@@ -124,6 +135,17 @@ void main() {
   testWidgets('home full', (t) async {
     await _pump(t, _ShotApi(status: statusJson(quota: 16106127360, used: 3221225472)), const HomeShell(), height: 1660);
     await _shoot(t, 'home_full');
+  }, skip: skip);
+
+  // The default Explore page on the "For you" tab, and the same page with a different launch seed (reshuffled).
+  testWidgets('for you', (t) async {
+    await _pump(t, _ShotApi(status: statusJson(quota: 16106127360, used: 3221225472)), const ExploreScreen(), forYouSeed: 11);
+    await _shoot(t, 'foryou_app');
+  }, skip: skip);
+
+  testWidgets('for you reshuffled', (t) async {
+    await _pump(t, _ShotApi(status: statusJson(quota: 16106127360, used: 3221225472)), const ExploreScreen(), forYouSeed: 99);
+    await _shoot(t, 'foryou_app_2');
   }, skip: skip);
 
   testWidgets('feed', (t) async {

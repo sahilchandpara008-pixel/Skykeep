@@ -293,18 +293,20 @@ class Api {
     return {for (final r in await db.from('flixvault_blocks').select('channel_id')) r['channel_id'] as String};
   }
 
-  /// tab: all | latest | popular | most_watched
-  Future<List<Json>> fvExplore({String tab = 'all', int offset = 0, String? search}) async =>
-      (await fvExplorePage(tab: tab, offset: offset, search: search)).rows;
+  /// tab: for_you | all | latest | popular | most_watched. [seed] shuffles the for_you tab per app-open; it is
+  /// ignored by the other tabs (see [fvExplorePage]).
+  Future<List<Json>> fvExplore({String tab = 'all', int offset = 0, String? search, int? seed}) async =>
+      (await fvExplorePage(tab: tab, offset: offset, search: search, seed: seed)).rows;
 
   /// One page of [fvExplore] with [FvExplorePage.raw], the number of rows the server sent before this user's
   /// blocked channels were left out: the next page starts at offset + raw, and there is more while
-  /// raw >= [fvPageSize].
-  Future<FvExplorePage> fvExplorePage({String tab = 'all', int offset = 0, String? search}) async {
+  /// raw >= [fvPageSize]. When [seed] is given it is passed as p_seed, so the for_you tab reshuffles per
+  /// app-open while staying consistent across that launch's pages.
+  Future<FvExplorePage> fvExplorePage({String tab = 'all', int offset = 0, String? search, int? seed}) async {
     final s = search?.trim() ?? '';
     final r = await Future.wait([
       _fvRpc('fv_explore', {'p_tab': fvExploreTabs.containsKey(tab) ? tab : 'all', 'p_offset': offset, 'p_limit': fvPageSize,
-        'p_search': s.isEmpty ? null : s}),
+        'p_search': s.isEmpty ? null : s, 'p_seed': ?seed}),
       fvBlockedIds(),
     ]);
     final blocked = r[1] as Set<String>;

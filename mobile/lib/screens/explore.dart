@@ -47,6 +47,8 @@ class _ExploreScreenState extends State<ExploreScreen> with SingleTickerProvider
                 for (var i = 0; i < _tabs.length; i++)
                   Padding(padding: const EdgeInsets.only(right: 8), child: TabPill(
                     label: _tabs[i].value,
+                    // "For you" (the default tab) wears a sparkle to read as the personalised, shuffled feed.
+                    icon: _tabs[i].key == 'for_you' ? Icons.auto_awesome_rounded : null,
                     selected: _tc.index == i,
                     onSelected: () => _tc.animateTo(i),
                   )),
@@ -119,10 +121,13 @@ class _ExploreGridState extends State<_ExploreGrid> with AutomaticKeepAliveClien
     bool stale() => !mounted || gen != _gen;
     setState(() => _loading = true);
     try {
-      // Flixvault videos only; the server decides what this user may see (ads / organic).
-      final api = AppScope.read(context).api;
+      // Flixvault videos only; the server decides what this user may see (ads / organic). "For you" passes this
+      // launch's seed, so the grid reshuffles on each cold start but stays consistent across this launch's pages.
+      final app = AppScope.read(context);
+      final api = app.api;
+      final seed = widget.tab == 'for_you' ? app.forYouSeed : null;
       for (var empty = 0; empty < _maxEmptyPages; empty++) {
-        final page = await api.fvExplorePage(tab: widget.tab, offset: _offset);
+        final page = await api.fvExplorePage(tab: widget.tab, offset: _offset, seed: seed);
         if (stale()) return;
         final seen = {for (final p in _posts) p['id']};
         final fresh = page.rows.where((p) => !seen.contains(p['id'])).toList();
@@ -175,10 +180,12 @@ class _ExploreGridState extends State<_ExploreGrid> with AutomaticKeepAliveClien
               if (_more) PosterSkeletonRow(width: box.maxWidth),
             ];
           }
+          final forYou = widget.tab == 'for_you';
           return CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
-              const SliverToBoxAdapter(child: SectionTitle('Recommended for you', padding: EdgeInsets.fromLTRB(16, 12, 12, 12))),
+              SliverToBoxAdapter(child: SectionTitle(forYou ? 'Fresh picks for you' : 'Recommended for you',
+                  padding: const EdgeInsets.fromLTRB(16, 12, 12, 12), trailing: forYou ? const _ShuffledChip() : null)),
               ...grid,
               const SliverToBoxAdapter(child: SizedBox(height: 12)),
             ],
@@ -189,14 +196,17 @@ class _ExploreGridState extends State<_ExploreGrid> with AutomaticKeepAliveClien
   }
 }
 
-/// Explore's tab pills (All · Latest · Popular · Most watched): solid brand blue when picked, outlined otherwise.
+/// Explore's tab pills (For you · All · Latest · Popular · Most watched): solid brand blue when picked, outlined
+/// otherwise. An optional [icon] sits before the label (the "For you" sparkle).
 class TabPill extends StatelessWidget {
-  const TabPill({super.key, required this.label, required this.selected, required this.onSelected});
+  const TabPill({super.key, required this.label, required this.selected, required this.onSelected, this.icon});
   final String label;
   final bool selected;
   final VoidCallback onSelected;
+  final IconData? icon;
   @override
   Widget build(BuildContext context) => ChoiceChip(
+        avatar: icon == null ? null : Icon(icon, size: 16, color: selected ? Colors.white : C.primary),
         label: Text(label),
         selected: selected,
         showCheckmark: false,
@@ -207,6 +217,22 @@ class TabPill extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 10),
         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
         labelStyle: TextStyle(fontSize: 14, fontWeight: selected ? FontWeight.w700 : FontWeight.w500, color: selected ? Colors.white : C.text),
+      );
+}
+
+/// The little "Shuffled" chip beside the For-you heading: tells the user this grid reshuffles each time they open
+/// the app. SkyKeep's soft-blue fill with the accent-blue label and refresh glyph.
+class _ShuffledChip extends StatelessWidget {
+  const _ShuffledChip();
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: const ShapeDecoration(color: C.primarySoft, shape: StadiumBorder()),
+        child: const Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.refresh_rounded, size: 15, color: C.primary),
+          SizedBox(width: 4),
+          Text('Shuffled', style: TextStyle(color: C.primary, fontSize: 12.5, fontWeight: FontWeight.w700)),
+        ]),
       );
 }
 

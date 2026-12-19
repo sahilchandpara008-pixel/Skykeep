@@ -12,8 +12,11 @@ library;
 
 typedef FvJson = Map<String, dynamic>;
 
-/// Explore tabs (server values → labels).
-const fvExploreTabs = {'all': 'All', 'latest': 'Latest', 'popular': 'Popular', 'most_watched': 'Most watched'};
+/// Explore tabs (server values → labels). "For you" is the default: a per-app-open shuffle of the videos this
+/// user may see, so each cold start surfaces a fresh mix (see AppController.forYouSeed and fv_explore's p_seed).
+/// The flat 'all' listing is not a pill (For-you is the everything view); 'all' stays a valid server value used
+/// by search and as the api fallback.
+const fvExploreTabs = {'for_you': 'For you', 'latest': 'Latest', 'popular': 'Popular', 'most_watched': 'Most watched'};
 
 /// Channel sort orders (server values → labels).
 const fvChannelSorts = {'trending': 'Most members', 'latest': 'Latest', 'top': 'Top rated'};

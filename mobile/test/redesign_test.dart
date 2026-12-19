@@ -7,6 +7,7 @@ import 'package:skykeep/screens/feed.dart';
 import 'package:skykeep/screens/home.dart';
 import 'package:skykeep/screens/post.dart';
 import 'package:skykeep/services/api.dart';
+import 'package:skykeep/services/flixvault.dart';
 import 'package:skykeep/services/status.dart';
 import 'package:skykeep/widgets/media.dart';
 
@@ -41,23 +42,34 @@ void main() {
     expect(find.textContaining('Your files'), findsNothing);
     expect(find.textContaining('Asha'), findsNothing); // no greeting, as in Flixvault
     expect(find.byTooltip('Search'), findsOneWidget);
-    // The pills sit in the app bar, so they stay put while the grid scrolls.
-    for (final c in ['All', 'Latest', 'Popular', 'Most watched']) {
+    // "For you" is first and default; the four pills are those below, in order (no flat "All" pill — For you is
+    // the everything view).
+    expect(fvExploreTabs.values.toList(), ['For you', 'Latest', 'Popular', 'Most watched']);
+    // The pills sit in the app bar, so they stay put while the grid scrolls. The row scrolls horizontally, so
+    // "Most watched" may start off the right edge; the leading ones are always in the bar.
+    for (final c in ['For you', 'Latest', 'Popular']) {
       expect(find.descendant(of: find.byType(AppBar), matching: find.widgetWithText(ChoiceChip, c)), findsOneWidget, reason: c);
     }
+    expect(find.widgetWithText(ChoiceChip, 'All'), findsNothing); // the flat "All" pill is gone
     expect(find.widgetWithText(ChoiceChip, 'Tech'), findsNothing); // no more SkyKeep channel categories
-    expect(find.text('Recommended for you'), findsOneWidget);
+    // Default tab is "For you": its own heading and the Shuffled chip; the other tabs' heading is not shown yet.
+    expect(t.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'For you')).selected, isTrue);
+    expect(find.text('Fresh picks for you'), findsOneWidget);
+    expect(find.text('Shuffled'), findsOneWidget);
+    expect(find.text('Recommended for you'), findsNothing);
     expect(find.text('Sunrise over the hills'), findsOneWidget);
-    expect(api.exploreTabs, ['all']);
+    expect(api.exploreTabs, ['for_you']);
+    // Switch to another pill: it loads and shows the standard heading.
     await t.tap(find.widgetWithText(ChoiceChip, 'Popular'));
     await t.pumpAndSettle();
     expect(api.exploreTabs.last, 'popular');
     expect(t.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Popular')).selected, isTrue);
+    expect(find.text('Recommended for you'), findsOneWidget); // other tabs keep the old heading
     expect(find.text('Suggested channels'), findsNothing);
     expect(find.text('Sunrise over the hills'), findsOneWidget);
-    // Back to All: kept alive, not loaded again.
+    // Back to For you: kept alive, not loaded again.
     final calls = api.exploreTabs.length;
-    await t.tap(find.widgetWithText(ChoiceChip, 'All'));
+    await t.tap(find.widgetWithText(ChoiceChip, 'For you'));
     await t.pumpAndSettle();
     expect(api.exploreTabs.length, calls);
   });
@@ -65,10 +77,41 @@ void main() {
   testWidgets('Explore: swiping the grid changes the pill', (t) async {
     final api = FakeApi(status: statusJson(), posts: _posts);
     await pumpApp(t, api, const ExploreScreen());
+    // From the default "For you", one swipe lands on "Latest".
     await t.fling(find.byType(TabBarView), const Offset(-300, 0), 1000);
     await t.pumpAndSettle();
     expect(t.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Latest')).selected, isTrue);
     expect(api.exploreTabs.last, 'latest');
+  });
+
+  testWidgets('Explore: For you is the default tab and gets this launch\'s shuffle seed', (t) async {
+    final api = FakeApi(status: statusJson(), posts: _posts);
+    await pumpApp(t, api, const ExploreScreen(), forYouSeed: 777);
+    // Default tab, its heading and the Shuffled chip, and the one post shown.
+    expect(t.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'For you')).selected, isTrue);
+    expect(find.text('Fresh picks for you'), findsOneWidget);
+    expect(find.text('Shuffled'), findsOneWidget);
+    expect(find.text('Sunrise over the hills'), findsOneWidget);
+    // The For-you page was fetched with this launch's seed (other tabs pass none).
+    expect(api.exploreSeeds, [777]);
+  });
+
+  testWidgets('Explore: For you reshuffles with the seed but keeps the same videos', (t) async {
+    final many = [
+      for (var i = 0; i < 8; i++)
+        {'id': 'v$i', 'title': 'Clip $i', 'channels': {'id': 'c1', 'name': 'Ch'}, 'post_items': [{'thumbnail_key': null, 'is_premium': false}]},
+    ];
+    // Different seeds (a different app-open) give a different order...
+    final orders = [
+      for (var s = 1; s <= 5; s++)
+        [for (final p in await FakeApi(status: statusJson(), posts: many).fvExplore(tab: 'for_you', seed: s)) p['id']].join(','),
+    ];
+    expect(orders.toSet().length, greaterThan(1), reason: 'the order changes across seeds (reshuffles on each open)');
+    // ...but the same set of videos, and the same seed is stable.
+    final a = await FakeApi(status: statusJson(), posts: many).fvExplore(tab: 'for_you', seed: 2);
+    final b = await FakeApi(status: statusJson(), posts: many).fvExplore(tab: 'for_you', seed: 2);
+    expect([for (final p in a) p['id']], [for (final p in b) p['id']], reason: 'the same seed is stable');
+    expect({for (final p in a) p['id']}, {for (var i = 0; i < 8; i++) 'v$i'}, reason: 'all videos are still present');
   });
 
   testWidgets('Explore: tapping a poster opens the post', (t) async {
@@ -143,5 +186,5 @@ void main() {
 class _FailingApi extends FakeApi {
   _FailingApi({super.status});
   @override
-  Future<List<Json>> fvExplore({String tab = 'all', int offset = 0, String? search}) async => throw Exception('offline');
+  Future<List<Json>> fvExplore({String tab = 'all', int offset = 0, String? search, int? seed}) async => throw Exception('offline');
 }

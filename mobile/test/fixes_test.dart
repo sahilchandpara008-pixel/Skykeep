@@ -376,6 +376,17 @@ void main() {
       expect(await api.fvExplore(tab: 'latest'), hasLength(1));
     });
 
+    test('fvExplorePage sends p_seed only when a seed is given (for_you shuffle)', () async {
+      final api = _RpcApi();
+      await api.fvExplorePage(tab: 'for_you', seed: 5);
+      expect(api.rpcs.single.$2?['p_tab'], 'for_you');
+      expect(api.rpcs.single.$2?['p_seed'], 5);
+      api.rpcs.clear();
+      // No seed -> no p_seed key, so the call routes to the 4-arg fv_explore (unshuffled tabs stay unshuffled).
+      await api.fvExplorePage(tab: 'latest');
+      expect(api.rpcs.single.$2?.containsKey('p_seed'), false);
+    });
+
     testWidgets('Feed and Explore go on to the next page by the raw count', (t) async {
       for (final screen in const <Widget>[FeedScreen(), ExploreScreen()]) {
         final api = _BlockedPagesApi();
@@ -583,8 +594,8 @@ void main() {
 class _BlockedPagesApi extends FakeApi {
   final offsets = <int>[];
   @override
-  Future<FvExplorePage> fvExplorePage({String tab = 'all', int offset = 0, String? search}) async {
-    if (tab == 'latest' || tab == 'all' || tab == 'popular') offsets.add(offset);
+  Future<FvExplorePage> fvExplorePage({String tab = 'all', int offset = 0, String? search, int? seed}) async {
+    if (tab == 'for_you' || tab == 'latest' || tab == 'all' || tab == 'popular') offsets.add(offset);
     return offset == 0 ? (rows: const <Json>[], raw: fvPageSize) : (rows: [_post('z', channel: 'other')], raw: 1);
   }
 }
@@ -593,7 +604,7 @@ class _SlowExploreApi extends FakeApi {
   _SlowExploreApi({super.posts});
   final pending = <Completer<FvExplorePage>>[];
   @override
-  Future<FvExplorePage> fvExplorePage({String tab = 'all', int offset = 0, String? search}) {
+  Future<FvExplorePage> fvExplorePage({String tab = 'all', int offset = 0, String? search, int? seed}) {
     pending.add(Completer());
     return pending.last.future;
   }

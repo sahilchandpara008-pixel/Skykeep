@@ -35,7 +35,7 @@ class _PagedApi extends FakeApi {
   _PagedApi() : super(status: statusJson());
   final offsets = <int>[];
   @override
-  Future<List<Json>> fvExplore({String tab = 'all', int offset = 0, String? search}) async {
+  Future<List<Json>> fvExplore({String tab = 'all', int offset = 0, String? search, int? seed}) async {
     offsets.add(offset);
     return [for (var i = offset; i < (offset + fvPageSize).clamp(0, 40); i++) _post('x$i', channel: 'other', premium: i.isEven)];
   }

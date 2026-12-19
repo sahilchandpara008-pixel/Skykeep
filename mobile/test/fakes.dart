@@ -168,20 +168,27 @@ class FakeApi extends Api {
 
   List<Json> get _visible => posts.where((p) => !blocked.contains(p['channel_id'] ?? (p['channels'] as Map?)?['id'])).toList();
   @override
-  Future<List<Json>> fvExplore({String tab = 'all', int offset = 0, String? search}) async {
+  Future<List<Json>> fvExplore({String tab = 'all', int offset = 0, String? search, int? seed}) async {
     exploreTabs.add(tab);
     if (offset > 0) return const [];
     final q = search?.toLowerCase() ?? '';
-    return _visible.where((p) => q.isEmpty || (p['title'] as String? ?? '').toLowerCase().contains(q)).toList();
+    final list = _visible.where((p) => q.isEmpty || (p['title'] as String? ?? '').toLowerCase().contains(q)).toList();
+    // Mimic fv_explore's seeded shuffle for the For-you tab: same ids, stable per seed, different across seeds.
+    if (tab == 'for_you' && seed != null) {
+      list.sort((a, b) => '${a['id']}:$seed'.hashCode.compareTo('${b['id']}:$seed'.hashCode));
+    }
+    return list;
   }
 
   /// Rows the server sends per page before blocked channels are left out (null: as many as are shown).
   int? exploreRaw;
   final exploreOffsets = <int>[];
+  final exploreSeeds = <int?>[];
   @override
-  Future<FvExplorePage> fvExplorePage({String tab = 'all', int offset = 0, String? search}) async {
+  Future<FvExplorePage> fvExplorePage({String tab = 'all', int offset = 0, String? search, int? seed}) async {
     exploreOffsets.add(offset);
-    final rows = await fvExplore(tab: tab, offset: offset, search: search);
+    exploreSeeds.add(seed);
+    final rows = await fvExplore(tab: tab, offset: offset, search: search, seed: seed);
     return (rows: rows, raw: exploreRaw ?? rows.length);
   }
 
@@ -283,22 +290,23 @@ class FakeUpi extends UpiLauncher {
   }
 }
 
-Future<AppController> makeController(FakeApi api, {UpiLauncher? upi, PlayIntegrity? play, Thumbs? thumbs}) async {
+Future<AppController> makeController(FakeApi api, {UpiLauncher? upi, PlayIntegrity? play, Thumbs? thumbs, int? forYouSeed}) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
-  final c = AppController(api: api, prefs: prefs, upi: upi ?? FakeUpi(const UpiLaunch()), realtime: false, play: play ?? const FakePlay(), thumbs: thumbs ?? const Thumbs());
+  final c = AppController(api: api, prefs: prefs, upi: upi ?? FakeUpi(const UpiLaunch()), realtime: false, play: play ?? const FakePlay(),
+      thumbs: thumbs ?? const Thumbs(), forYouSeed: forYouSeed ?? 1); // fixed in tests so For-you order (and goldens) are deterministic
   await c.refresh();
   return c;
 }
 
 Future<AppController> pumpApp(WidgetTester t, FakeApi api, Widget home,
-    {UpiLauncher? upi, PlayIntegrity? play, Thumbs? thumbs, double width = 400, double height = 860, double textScale = 1}) async {
+    {UpiLauncher? upi, PlayIntegrity? play, Thumbs? thumbs, double width = 400, double height = 860, double textScale = 1, int? forYouSeed}) async {
   t.view.physicalSize = Size(width * 3, height * 3);
   t.view.devicePixelRatio = 3;
   addTearDown(t.view.reset);
   t.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
-  final c = await makeController(api, upi: upi, play: play, thumbs: thumbs);
+  final c = await makeController(api, upi: upi, play: play, thumbs: thumbs, forYouSeed: forYouSeed);
   await t.pumpWidget(SkyKeepApp(controller: c, home: home, googleFonts: false));
   await t.pumpAndSettle();
   return c;

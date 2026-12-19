@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,8 +16,9 @@ import 'services/upi.dart';
 /// Holds server status, the live plan catalog and the pending-payment queue.
 class AppController extends ChangeNotifier with WidgetsBindingObserver {
   AppController({required this.api, required this.prefs, this.upi = const UpiLauncher(), this.realtime = true, this.play = const PlayIntegrity(),
-      this.thumbs = const Thumbs(), Measurement? measurement, this.onUserChanged})
+      this.thumbs = const Thumbs(), Measurement? measurement, this.onUserChanged, int? forYouSeed})
       : queue = PendingPaymentsQueue(prefs),
+        forYouSeed = forYouSeed ?? Random().nextInt(1 << 31),
         measurement = measurement ?? Measurement(api: api, prefs: prefs, enabled: false);
 
   final Api api;
@@ -29,6 +31,11 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Optional analytics / Meta ad measurement (only with the user's choice). Inert unless main() enables it.
   final Measurement measurement;
+
+  /// Seed for the "For you" tab's shuffle, fixed for this app launch and new on every cold start (a new
+  /// AppController). The Explore screen passes it to fv_explore so the For-you grid reshuffles each open while
+  /// staying consistent across that launch's pages. int4-sized so it fits fv_explore's p_seed.
+  final int forYouSeed;
 
   /// Called after a refresh when the signed-in user changed (push token registration).
   final void Function()? onUserChanged;
