@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
 
 import '../app_state.dart';
+import '../services/continue_watching.dart';
 import '../theme.dart';
 
 const playbackSpeeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
@@ -56,6 +57,8 @@ class ProPlayer extends StatefulWidget {
     this.onPrevious,
     this.onUpgrade,
     this.title,
+    this.postId,
+    this.thumbKey,
     this.resolveUrl,
     this.hls = false,
     this.autoPlay = false,
@@ -63,6 +66,13 @@ class ProPlayer extends StatefulWidget {
   });
 
   final String itemId;
+
+  /// The post this video belongs to. When set, playing a full video is saved for the "Continue watching"
+  /// reminder (a tap on it reopens this post). Null for players with no post (never recorded).
+  final String? postId;
+
+  /// Storage key of the post's thumbnail, kept with the saved record for a future picture on the reminder.
+  final String? thumbKey;
 
   /// The key to play (the full video; or the trailer itself when [trailerOnly]).
   final String storageKey;
@@ -211,8 +221,16 @@ class _ProPlayerState extends State<ProPlayer> with WidgetsBindingObserver {
       _set(() { _c = c; _failed = false; _ended = false; });
       await old?.dispose();
       _save ??= Timer.periodic(const Duration(seconds: 5), (_) {
-        final p = _c?.value.position;
-        if (p != null && _countsResume) app.prefs.setInt(_posKey, p.inMilliseconds);
+        final v = _c?.value;
+        final p = v?.position;
+        if (p == null || !_countsResume) return;
+        app.prefs.setInt(_posKey, p.inMilliseconds);
+        final pid = widget.postId;
+        if (pid != null && pid.isNotEmpty && v!.duration > Duration.zero) {
+          ContinueWatching.record(app.prefs,
+              postId: pid, title: widget.title, thumbKey: widget.thumbKey,
+              posMs: p.inMilliseconds, durMs: v.duration.inMilliseconds, uid: app.api.user?.id);
+        }
       });
       if (autoPlay) { await c.play(); _scheduleHide(); }
     } catch (_) {
@@ -238,7 +256,11 @@ class _ProPlayerState extends State<ProPlayer> with WidgetsBindingObserver {
         _skipTrailer(); // trailer finished → straight into the full video
         return;
       }
-      if (_countsResume) AppScope.read(context).prefs.remove(_posKey);
+      if (_countsResume) {
+        final prefs = AppScope.read(context).prefs;
+        prefs.remove(_posKey);
+        if (widget.postId != null && widget.postId!.isNotEmpty) ContinueWatching.clear(prefs); // finished → no reminder
+      }
       _controls = true;
     } else if (!done && _ended && v.isPlaying) {
       _ended = false;

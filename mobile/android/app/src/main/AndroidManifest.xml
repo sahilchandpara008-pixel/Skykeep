@@ -38,6 +38,8 @@
                 <data android:scheme="${authScheme}" android:host="login-callback" />
             </intent-filter>
         </activity>
+        <!-- Fires the "Continue watching" reminder scheduled with AlarmManager (ReminderReceiver.kt). -->
+        <receiver android:name=".ReminderReceiver" android:exported="false" />
         <meta-data android:name="flutterEmbedding" android:value="2" />
         <!-- Meta SDK: nothing starts by itself. It is started from MetaIds.kt only after the user's consent. -->
         <meta-data android:name="com.facebook.sdk.AutoInitEnabled" android:value="false" />

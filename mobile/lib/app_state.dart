@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' show RealtimeChannel;
 
 import 'config.dart';
 import 'services/api.dart';
+import 'services/continue_watching.dart';
 import 'services/measurement.dart';
 import 'services/play_integrity.dart';
 import 'services/status.dart';
@@ -89,6 +90,13 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
       flushPayments();
       measurement.resumed();
       refresh().then((_) => syncPlay());
+      ReminderNotify.cancel(); // they came back: drop any pending "continue watching" reminder
+    } else if (state == AppLifecycleState.paused) {
+      // Closed / backgrounded with a part-watched video: remind them later to continue (Android schedules it).
+      ContinueWatching.onPause(prefs, api.user?.id).then(
+        (r) { if (r != null) ReminderNotify.schedule(r); },
+        onError: (Object _) {},
+      );
     }
   }
 

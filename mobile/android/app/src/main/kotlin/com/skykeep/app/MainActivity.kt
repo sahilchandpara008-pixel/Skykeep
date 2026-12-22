@@ -2,6 +2,8 @@ package com.skykeep.app
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -125,6 +127,21 @@ class MainActivity : FlutterActivity() {
                         intent?.removeExtra(PushNotify.EXTRA_PUSH)
                         result.success(d)
                     }
+                    // Schedule the "continue watching" reminder to fire after the app is closed (inexact, no
+                    // special alarm permission). A new one replaces the previous (same request code).
+                    "remind" -> {
+                        scheduleReminder(
+                            (call.argument<Number>("at"))?.toLong() ?: 0L,
+                            call.argument<String>("title") ?: "",
+                            call.argument<String>("body") ?: "",
+                            call.argument<String>("data") ?: "{}",
+                        )
+                        result.success(true)
+                    }
+                    "cancelRemind" -> {
+                        cancelReminder()
+                        result.success(true)
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -201,11 +218,35 @@ class MainActivity : FlutterActivity() {
         e.commit()
     }
 
+    // "Continue watching": schedule / cancel the reminder with AlarmManager (fires ReminderReceiver when due).
+    private fun scheduleReminder(at: Long, title: String, body: String, data: String) {
+        if (at <= 0L || title.isEmpty()) return
+        if (PushNotify.status(this) != "allowed") return // notifications off for the app: don't schedule
+        val am = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val i = Intent(this, ReminderReceiver::class.java)
+            .putExtra("title", title).putExtra("body", body).putExtra("data", data)
+        val pi = PendingIntent.getBroadcast(this, REMIND_RC, i,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        try {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi) // inexact: no special alarm permission needed
+        } catch (e: Exception) {
+        }
+    }
+
+    private fun cancelReminder() {
+        val am = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val pi = PendingIntent.getBroadcast(this, REMIND_RC, Intent(this, ReminderReceiver::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        am.cancel(pi)
+        pi.cancel()
+    }
+
     companion object {
         private const val UPI_REQUEST = 4711
         private const val NOTIFY_REQUEST = 4712
         private const val UPI_PREFS = "upi_payments"
         private const val KEY_LAUNCHED = "launched_order"
         private const val KEY_ANSWERS = "answers"
+        private const val REMIND_RC = 4713 // one pending "continue watching" reminder; a new one replaces it
     }
 }

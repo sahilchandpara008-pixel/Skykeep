@@ -66,16 +66,40 @@ class Push {
       unawaited(reportPermission());
       _lifecycle ??= AppLifecycleListener(onResume: () => unawaited(reportPermission())); // changed in Settings
     }
-    if (!await _init()) return;
-    try {
-      final msg = await FirebaseMessaging.instance.getInitialMessage();
-      if (msg != null) {
-        _open(msg.data);
-      } else {
-        _openJson(await _native.invokeMethod<String>('initialTap')); // a notification the app showed itself
-      }
-    } catch (_) {}
+    // Native taps (a push the app showed while open, or a "Continue watching" reminder) are wired up
+    // independently of Firebase, so they open the right video even on a build where push itself is off.
+    _wireNativeTaps();
+    RemoteMessage? initial;
+    if (await _init()) {
+      try {
+        initial = await FirebaseMessaging.instance.getInitialMessage();
+      } catch (_) {}
+    }
+    if (initial != null) {
+      _open(initial.data);
+    } else {
+      _openJson(await _safeInitialTap()); // a notification the app / reminder receiver showed itself
+    }
     await register();
+  }
+
+  static bool _nativeWired = false;
+
+  static void _wireNativeTaps() {
+    if (!_supported || _nativeWired) return;
+    _nativeWired = true;
+    _native.setMethodCallHandler((call) async {
+      if (call.method == 'tapped') _openJson(call.arguments as String?);
+    });
+  }
+
+  static Future<String?> _safeInitialTap() async {
+    if (!_supported) return null;
+    try {
+      return await _native.invokeMethod<String>('initialTap');
+    } catch (_) {
+      return null;
+    }
   }
 
   static const askedKey = 'notif_asked';
@@ -109,9 +133,7 @@ class Push {
         m.onTokenRefresh.listen((t) => _send(t, force: true));
         FirebaseMessaging.onMessageOpenedApp.listen((msg) => _open(msg.data));
         FirebaseMessaging.onMessage.listen(_foreground);
-        _native.setMethodCallHandler((call) async {
-          if (call.method == 'tapped') _openJson(call.arguments as String?);
-        });
+        // Native taps ('tapped') are wired in _wireNativeTaps() at start, independent of Firebase.
       }
       // ignore: deprecated_member_use
       final token = await m.getToken();

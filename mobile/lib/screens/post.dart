@@ -217,6 +217,7 @@ class _PostScreenState extends State<PostScreen> {
                           key: ValueKey(item['id']),
                           item: item,
                           title: p['title'] as String?,
+                          postId: widget.postId,
                           bleed: true,
                           onNext: _finding ? null : () => _go(1),
                           onPrevious: _finding ? null : () => _go(-1),
@@ -411,9 +412,12 @@ class PartsStrip extends StatelessWidget {
 /// One media item of a Flixvault post. Images show directly; videos play through the flixvault-feed link
 /// (full for Premium, the preview otherwise).
 class MediaItem extends StatefulWidget {
-  const MediaItem({super.key, required this.item, this.title, this.onNext, this.onPrevious, this.autoPlay = false, this.bleed = false});
+  const MediaItem({super.key, required this.item, this.title, this.postId, this.onNext, this.onPrevious, this.autoPlay = false, this.bleed = false});
   final Json item;
   final String? title;
+
+  /// The post this media belongs to, passed on to the player for the "Continue watching" reminder.
+  final String? postId;
   final VoidCallback? onNext, onPrevious;
   final bool autoPlay;
 
@@ -559,6 +563,8 @@ class _MediaItemState extends State<MediaItem> {
             itemId: widget.item['id'] as String,
             storageKey: widget.item['id'] as String,
             title: widget.title,
+            postId: widget.postId,
+            thumbKey: thumb,
             trailerOnly: _preview!,
             hls: true,
             resolveUrl: _resolve,

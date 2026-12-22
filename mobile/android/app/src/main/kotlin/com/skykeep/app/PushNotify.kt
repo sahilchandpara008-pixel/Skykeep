@@ -1,6 +1,5 @@
 package com.skykeep.app
 
-import android.app.Activity
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -34,9 +33,9 @@ object PushNotify {
         return if (on) "allowed" else "denied"
     }
 
-    fun show(activity: Activity, title: String, body: String, image: String?, data: String) {
+    fun show(ctx: Context, title: String, body: String, image: String?, data: String) {
         if (title.isEmpty()) return
-        val context = activity.applicationContext
+        val context = ctx.applicationContext
         Thread {
             // Optional picture (https, up to ~1.5 MB); the text shows without it.
             val picture = try {
