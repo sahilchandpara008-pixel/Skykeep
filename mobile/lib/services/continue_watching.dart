@@ -62,7 +62,8 @@ class ContinueWatching {
 
   /// Called when the app is paused (closed / backgrounded). Returns the reminder to schedule, or null, and keeps
   /// the per-day count so the daily cap holds across launches.
-  static Future<CwReminder?> onPause(SharedPreferences prefs, String? uid, {DateTime? now}) async {
+  static Future<CwReminder?> onPause(SharedPreferences prefs, String? uid, {required bool adsUser, DateTime? now}) async {
+    if (!adsUser) return null; // only users who came via ads (organic / Gujarat never)
     final raw = prefs.getString(_key);
     if (raw == null) return null;
     Map<String, dynamic> rec;
@@ -76,7 +77,7 @@ class ContinueWatching {
     final n = now ?? DateTime.now();
     final day = istDay(n);
     final sentToday = prefs.getString(_dayKey) == day ? (prefs.getInt(_countKey) ?? 0) : 0;
-    final r = reminderFor(rec, now: n, uid: uid, sentToday: sentToday);
+    final r = reminderFor(rec, now: n, uid: uid, sentToday: sentToday, adsUser: adsUser);
     if (r == null) return null;
     await prefs.setString(_dayKey, day);
     await prefs.setInt(_countKey, sentToday + 1);
@@ -90,6 +91,7 @@ class ContinueWatching {
     required DateTime now,
     required String? uid,
     required int sentToday,
+    bool adsUser = true,
     int dailyCap = 2,
     Duration delay = const Duration(minutes: 30),
     Duration minLeft = const Duration(seconds: 60),
@@ -101,6 +103,7 @@ class ContinueWatching {
     final pos = (rec['pos'] as num?)?.toInt() ?? 0;
     final savedAt = (rec['at'] as num?)?.toInt() ?? 0;
     final recUid = (rec['uid'] as String?) ?? '';
+    if (!adsUser) return null; // reminder is only for users who installed via ads
     if (postId.isEmpty || dur <= 0) return null;
     if (sentToday >= dailyCap) return null;
     // Only for the account that watched it (guest = ''), so an ads-content title never shows under another login.

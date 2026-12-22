@@ -59,6 +59,7 @@ class ProPlayer extends StatefulWidget {
     this.title,
     this.postId,
     this.thumbKey,
+    this.fullDurationS,
     this.resolveUrl,
     this.hls = false,
     this.autoPlay = false,
@@ -73,6 +74,10 @@ class ProPlayer extends StatefulWidget {
 
   /// Storage key of the post's thumbnail, kept with the saved record for a future picture on the reminder.
   final String? thumbKey;
+
+  /// Full length of the video (seconds), so the "Continue watching" reminder shows the real time left even for
+  /// a preview watcher (whose player only loads the short preview). Falls back to the player's own duration.
+  final int? fullDurationS;
 
   /// The key to play (the full video; or the trailer itself when [trailerOnly]).
   final String storageKey;
@@ -223,13 +228,20 @@ class _ProPlayerState extends State<ProPlayer> with WidgetsBindingObserver {
       _save ??= Timer.periodic(const Duration(seconds: 5), (_) {
         final v = _c?.value;
         final p = v?.position;
-        if (p == null || !_countsResume) return;
-        app.prefs.setInt(_posKey, p.inMilliseconds);
+        if (p == null) return;
+        if (_countsResume) app.prefs.setInt(_posKey, p.inMilliseconds); // resume-seek: full video only
+        // "Continue watching" reminder: only for ads users (the server's has_ads_access is already false for
+        // organic / Gujarat). Both full-video and preview watchers, so a free ads user is nudged to come back.
         final pid = widget.postId;
-        if (pid != null && pid.isNotEmpty && v!.duration > Duration.zero) {
-          ContinueWatching.record(app.prefs,
-              postId: pid, title: widget.title, thumbKey: widget.thumbKey,
-              posMs: p.inMilliseconds, durMs: v.duration.inMilliseconds, uid: app.api.user?.id);
+        if (pid != null && pid.isNotEmpty && app.status.hasAdsAccess) {
+          final durMs = (widget.fullDurationS != null && widget.fullDurationS! > 0)
+              ? widget.fullDurationS! * 1000
+              : v!.duration.inMilliseconds;
+          if (durMs > 0) {
+            ContinueWatching.record(app.prefs,
+                postId: pid, title: widget.title, thumbKey: widget.thumbKey,
+                posMs: p.inMilliseconds, durMs: durMs, uid: app.api.user?.id);
+          }
         }
       });
       if (autoPlay) { await c.play(); _scheduleHide(); }

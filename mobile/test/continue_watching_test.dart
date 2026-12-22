@@ -105,6 +105,15 @@ void main() {
       expect(fireIst.minute, 5);
     });
 
+    test('no reminder for a non-ads (organic) user', () {
+      final now = baseNow();
+      final r = ContinueWatching.reminderFor(
+        rec(at: now.millisecondsSinceEpoch),
+        now: now, uid: 'u1', sentToday: 0, adsUser: false,
+      );
+      expect(r, isNull);
+    });
+
     test('empty post id yields nothing', () {
       final now = baseNow();
       final r = ContinueWatching.reminderFor(

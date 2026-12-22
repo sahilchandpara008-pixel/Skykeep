@@ -92,8 +92,8 @@ class AppController extends ChangeNotifier with WidgetsBindingObserver {
       refresh().then((_) => syncPlay());
       ReminderNotify.cancel(); // they came back: drop any pending "continue watching" reminder
     } else if (state == AppLifecycleState.paused) {
-      // Closed / backgrounded with a part-watched video: remind them later to continue (Android schedules it).
-      ContinueWatching.onPause(prefs, api.user?.id).then(
+      // Closed / backgrounded with a part-watched video: remind ads users to continue (Android schedules it).
+      ContinueWatching.onPause(prefs, api.user?.id, adsUser: status.hasAdsAccess).then(
         (r) { if (r != null) ReminderNotify.schedule(r); },
         onError: (Object _) {},
       );

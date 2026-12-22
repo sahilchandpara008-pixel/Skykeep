@@ -565,6 +565,7 @@ class _MediaItemState extends State<MediaItem> {
             title: widget.title,
             postId: widget.postId,
             thumbKey: thumb,
+            fullDurationS: widget.item['duration_s'] as int?,
             trailerOnly: _preview!,
             hls: true,
             resolveUrl: _resolve,
