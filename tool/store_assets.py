@@ -16,7 +16,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BOLD = os.path.join(ROOT, 'tool', 'fonts', 'Poppins-Bold.ttf')
 MEDIUM = os.path.join(ROOT, 'tool', 'fonts', 'Poppins-Medium.ttf')
-ICON = os.path.join(ROOT, 'docs', 'brand', 'play-store-icon-512.png')
+ICON = os.path.join(ROOT, 'mobile', 'store', 'ic_play_store_512.png')
 
 TOP, BOTTOM = (56, 189, 248), (37, 99, 235)  # sky -> brand blue (app gradient)
 NAVY = (11, 18, 32)
