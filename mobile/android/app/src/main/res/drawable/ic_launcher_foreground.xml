@@ -1,10 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- SkyKeep mark: cloud (storage) + play (channels). 108dp adaptive canvas, art inside the 66dp safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <group android:translateY="1.5">
-        <path android:fillColor="#FFFFFFFF" android:pathData="M39,70 H69 A13,13 0 1,0 66.52,44.24 A15,15 0 0,0 37.115,46.149 A12,12 0 0,0 39,70 Z" />
-        <path android:fillColor="#FF5A6BFF" android:strokeColor="#FF5A6BFF" android:strokeWidth="2"
-            android:strokeLineJoin="round" android:pathData="M49.5,50.5 L49.5,64.5 L62,57.5 Z" />
-    </group>
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M39 69 C21 69 19 44 36 41 C42 23 68 24 73 43 C89 47 86 69 70 69 L67 69 Q62 75 54 79 Q46 75 41 69 Z M49 44 Q47 43 47 46 L47 62 Q47 65 50 63.5 L65 55.5 Q67.5 54 65 52.5 L49 44 Z" />
+    <path android:fillColor="#FFACECFF" android:pathData="M39 69 Q66 69 83.5 57.5 C82.75 63.5 78 69 70 69 L67 69 Q62 75 54 79 Q46 75 41 69 Z" />
 </vector>
