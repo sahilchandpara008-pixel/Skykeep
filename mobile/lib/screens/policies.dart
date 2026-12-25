@@ -204,16 +204,16 @@ class PolicyScreen extends StatelessWidget {
         body: SafeArea(child: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 24), children: [
           for (final (heading, paras) in _texts[policy]!) ...[
             if (heading != null)
-              Padding(padding: const EdgeInsets.only(top: 16, bottom: 6),
-                  child: Text(heading, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.text))),
+              Padding(padding: const EdgeInsets.only(top: 24, bottom: 8),
+                  child: Text(heading, style: TextStyle(fontSize: 19, letterSpacing: -.4, fontWeight: FontWeight.w800, color: context.sky.text))),
             for (final p in paras)
               p.startsWith('• ')
                   ? Padding(padding: const EdgeInsets.only(bottom: 6), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Container(width: 6, height: 6, margin: const EdgeInsets.only(top: 9, right: 10),
-                          decoration: const BoxDecoration(color: C.primary, shape: BoxShape.circle)),
-                      Expanded(child: Text(p.substring(2), style: const TextStyle(color: C.text, height: 1.5))),
+                          decoration: BoxDecoration(color: context.sky.link, shape: BoxShape.circle)),
+                      Expanded(child: Text(p.substring(2), style: TextStyle(color: context.sky.text, fontSize: 15, height: 1.6))),
                     ]))
-                  : Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(p, style: const TextStyle(color: C.text, height: 1.5))),
+                  : Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(p, style: TextStyle(color: context.sky.text, fontSize: 15, height: 1.6))),
           ],
           const SizedBox(height: 12),
           Center(child: TextButton(

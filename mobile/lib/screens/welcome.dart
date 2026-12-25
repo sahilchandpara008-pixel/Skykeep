@@ -96,12 +96,12 @@ class ConsentDialog extends StatelessWidget {
       child: PopupHeader(badge: IconBadge(label: '18+'), title: 'Disclaimer', subtitle: 'Please read before you continue'),
     );
     final body = Padding(
-      padding: const EdgeInsets.fromLTRB(22, 18, 22, 4),
+      padding: const EdgeInsets.fromLTRB(22, 20, 22, 6),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         for (final p in points) DotPoint(p),
         const _OptionalSharing(),
         const SizedBox(height: 14),
-        const Text('Contact: ${Config.supportEmail}', style: TextStyle(fontSize: 13, color: C.muted)),
+        Text('Contact: ${Config.supportEmail}', style: TextStyle(fontSize: 13, color: context.sky.muted)),
         const SizedBox(height: 8),
         DotLinks([
           ('Terms', () => openPolicy(context, Policy.terms)),
@@ -112,7 +112,7 @@ class ConsentDialog extends StatelessWidget {
     );
     final footer = Container(
       padding: const EdgeInsets.fromLTRB(22, 14, 22, 18),
-      decoration: const BoxDecoration(border: Border(top: BorderSide(color: C.border))),
+      decoration: BoxDecoration(border: Border(top: BorderSide(color: context.sky.border))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         PopupPrimaryButton(icon: Icons.verified_user_rounded, label: 'Agree and continue', onPressed: () => onAgree(true)),
         const SizedBox(height: 8),
@@ -125,15 +125,15 @@ class ConsentDialog extends StatelessWidget {
         const SizedBox(height: 4),
         // Under 18 or doesn't accept: leave the app.
         TextButton(
-          style: TextButton.styleFrom(foregroundColor: C.muted, minimumSize: const Size.fromHeight(46),
+          style: TextButton.styleFrom(foregroundColor: context.sky.muted, minimumSize: const Size.fromHeight(46),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
               textStyle: const TextStyle(fontFamily: 'Roboto', fontSize: 15, fontWeight: FontWeight.w600)),
           onPressed: () => SystemNavigator.pop(),
           child: const Text("I don't agree — Exit"),
         ),
         const SizedBox(height: 4),
-        const Text('Either "Agree" button confirms you are 18 or older and accept the Terms and Privacy Policy.',
-            textAlign: TextAlign.center, style: TextStyle(fontSize: 11.5, height: 1.4, color: C.muted)),
+        Text('Either "Agree" button confirms you are 18 or older and accept the Terms and Privacy Policy.',
+            textAlign: TextAlign.center, style: TextStyle(fontSize: 11.5, height: 1.4, color: context.sky.muted)),
       ]),
     );
     // Buttons stay fixed under the scrolling points; with very large text or a short screen everything scrolls.
@@ -152,19 +152,19 @@ class _OptionalSharing extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: C.surface2, borderRadius: BorderRadius.circular(14), border: Border.all(color: C.border)),
-        child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(Icons.insights_rounded, color: C.primary, size: 20),
+        decoration: BoxDecoration(gradient: context.sky.wash, borderRadius: BorderRadius.circular(18), border: Border.all(color: context.sky.border)),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(Icons.insights_rounded, color: context.sky.link, size: 20),
           SizedBox(width: 10),
           Expanded(child: Text.rich(TextSpan(
             text: 'Optional sharing\n',
-            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: C.text),
+            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: context.sky.text),
             children: [
               TextSpan(
                 text: '"Agree and continue" also allows app analytics and ad measurement with Meta (app activity, a random '
                     'install ID, the advertising ID and basic device information). You can change this anytime in '
                     'Profile › Settings › Measurement preferences.',
-                style: TextStyle(fontWeight: FontWeight.w400, fontSize: 12.5, height: 1.45, color: C.muted),
+                style: TextStyle(fontWeight: FontWeight.w400, fontSize: 12.5, height: 1.45, color: context.sky.muted),
               ),
             ],
           ))),

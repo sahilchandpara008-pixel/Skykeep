@@ -56,16 +56,16 @@ class FreeAccountCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListView(padding: const EdgeInsets.all(16), children: [
       Card(child: Padding(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Center(child: Container(width: 76, height: 76, decoration: const BoxDecoration(color: C.primarySoft, shape: BoxShape.circle),
+        Center(child: Container(width: 82, height: 82, decoration: BoxDecoration(gradient: context.sky.wash, borderRadius: BorderRadius.circular(28)),
             alignment: Alignment.center, child: const CloudMark(size: 48))),
         const SizedBox(height: 12),
         const Text('Free account', textAlign: TextAlign.center, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
         const SizedBox(height: 4),
-        const Text('15 GB cloud storage', textAlign: TextAlign.center, style: TextStyle(color: C.muted)),
+        Text('15 GB cloud storage', textAlign: TextAlign.center, style: TextStyle(color: context.sky.muted)),
         const SizedBox(height: 12),
         for (final x in const ['Browse content', 'Join channels', 'Upload to your cloud'])
           Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Row(children: [
-            const Icon(Icons.check_rounded, color: C.primary, size: 20), const SizedBox(width: 8), Expanded(child: Text(x)),
+            Icon(Icons.check_rounded, color: context.sky.link, size: 20), const SizedBox(width: 8), Expanded(child: Text(x)),
           ])),
         const SizedBox(height: 16),
         if (isGuest) ...[
@@ -97,7 +97,7 @@ class HiddenPlansView extends StatelessWidget {
             const SizedBox(height: 12),
             StorageMeter(used: status.usedBytes, quota: status.quotaBytes),
             const SizedBox(height: 12),
-            const Text('Premium videos and downloads are for Premium members.', style: TextStyle(color: C.muted)),
+            Text('Premium videos and downloads are for Premium members.', style: TextStyle(color: context.sky.muted)),
           ]))),
       ]);
 }
@@ -108,7 +108,7 @@ class ActivePlanCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(gradient: C.navyGradient, borderRadius: BorderRadius.circular(16)),
+        decoration: BoxDecoration(gradient: C.navyGradient, borderRadius: BorderRadius.circular(24), boxShadow: C.lift),
         child: Row(children: [
           const Icon(Icons.workspace_premium, color: C.gold, size: 36),
           const SizedBox(width: 12),
@@ -135,7 +135,7 @@ class PremiumLanding extends StatelessWidget {
       if (status.hasPlan) ...[ActivePlanCard(status: status), const SizedBox(height: 12)]
       else if (app.pendingOrder != null) ...[
         Card(child: ListTile(
-          leading: const Icon(Icons.verified_user_outlined, color: C.primary),
+          leading: Icon(Icons.verified_user_outlined, color: context.sky.link),
           title: Text('Payment ${app.pendingOrder!['reference']} is being checked'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PaymentStatusScreen(orderId: app.pendingOrder!['id'] as String))),
@@ -149,11 +149,11 @@ class PremiumLanding extends StatelessWidget {
         Text(status.hasPlan ? 'Extend Premium' : 'Go Premium', textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
         const SizedBox(height: 4),
-        const Text('More storage, full videos and downloads.', textAlign: TextAlign.center, style: TextStyle(color: C.muted)),
+        Text('More storage, full videos and downloads.', textAlign: TextAlign.center, style: TextStyle(color: context.sky.muted)),
         const SizedBox(height: 16),
         for (final x in perks.isEmpty ? _defaultPerks : perks)
           Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Icon(Icons.check_circle, color: C.primary, size: 20), const SizedBox(width: 10), Expanded(child: Text(x)),
+            Icon(Icons.check_circle, color: context.sky.link, size: 20), const SizedBox(width: 10), Expanded(child: Text(x)),
           ])),
         const SizedBox(height: 20),
         GradientButton(label: 'View plans', onPressed: open),
@@ -185,14 +185,14 @@ class PremiumWeb extends StatelessWidget {
     return Column(children: [
       if (status.hasPlan)
         MaterialBanner(
-          backgroundColor: C.surface2,
+          backgroundColor: context.sky.surface2,
           leading: const Icon(Icons.workspace_premium, color: C.gold),
           content: Text('${status.planName ?? 'Premium'} active until ${formatPlanEnd(status.planEndsAt)}'),
           actions: [TextButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PaymentHistoryScreen())), child: const Text('History'))],
         )
       else if (app.pendingOrder != null)
         MaterialBanner(
-          backgroundColor: C.surface2,
+          backgroundColor: context.sky.surface2,
           leading: const Icon(Icons.hourglass_top, color: C.warning),
           content: Text('Payment ${app.pendingOrder!['reference']} is being checked'),
           actions: [TextButton(onPressed: () => Navigator.push(context, MaterialPageRoute(

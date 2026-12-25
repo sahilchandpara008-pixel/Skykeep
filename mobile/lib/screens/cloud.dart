@@ -73,7 +73,7 @@ class _CloudScreenState extends State<CloudScreen> {
 
   Future<void> _fileMenu(Json f) async {
     final api = AppScope.read(context).api;
-    final action = await showModalBottomSheet<String>(context: context, backgroundColor: C.surface, builder: (c) => SafeArea(
+    final action = await showModalBottomSheet<String>(context: context, backgroundColor: context.sky.surface, builder: (c) => SafeArea(
       child: Wrap(children: [
         ListTile(leading: const Icon(Icons.open_in_new), title: const Text('Open'), onTap: () => Navigator.pop(c, 'open')),
         ListTile(leading: const Icon(Icons.download), title: const Text('Download'), onTap: () => Navigator.pop(c, 'download')),
@@ -154,20 +154,21 @@ class _CloudScreenState extends State<CloudScreen> {
       body: RefreshIndicator(
         onRefresh: () async { await app.refresh(); await _load(); },
         child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [
-          Card(child: Padding(padding: const EdgeInsets.all(18), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Card(clipBehavior: Clip.antiAlias, child: Ink(decoration: BoxDecoration(gradient: context.sky.wash),
+              child: Padding(padding: const EdgeInsets.all(22), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Storage', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
+                const Text('Storage', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 20, letterSpacing: -.5)),
                 const SizedBox(height: 4),
                 Semantics(
                   label: 'Storage ${formatBytes(s.usedBytes)} of ${formatBytes(s.quotaBytes)} used',
                   excludeSemantics: true,
                   child: Text(s.quotaBytes == 0 ? 'No cloud storage yet'
                       : '${formatBytes((s.quotaBytes - s.usedBytes).clamp(0, s.quotaBytes))} free of ${formatBytes(s.quotaBytes)}',
-                      style: const TextStyle(color: C.muted)),
+                      style: TextStyle(color: context.sky.muted)),
                 ),
                 if (s.quotaBytes > 0) Text('${formatBytes(s.usedBytes)} of ${formatBytes(s.quotaBytes)} used',
-                    style: const TextStyle(color: C.muted, fontSize: 12)),
+                    style: TextStyle(color: context.sky.muted, fontSize: 12)),
                 if (!app.api.isGuest && !s.hasPlan && s.plansVisible && !s.freeMode && Config.sellsPlans && s.quotaBytes > 0) ...[
                   const SizedBox(height: 10),
                   FilledButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PremiumScreen())),
@@ -177,19 +178,19 @@ class _CloudScreenState extends State<CloudScreen> {
               StorageRing(used: s.usedBytes, quota: s.quotaBytes),
             ]),
             CloudPrompt(status: s, isGuest: app.api.isGuest),
-          ]))),
+          ])))),
           const SizedBox(height: 12),
           for (final u in _uploads.entries)
             ListTile(leading: const Icon(Icons.upload_file), title: Text(u.key, maxLines: 1, overflow: TextOverflow.ellipsis),
                 subtitle: LinearProgressIndicator(value: u.value)),
           if (_error) Padding(padding: const EdgeInsets.only(top: 24), child: Column(children: [
-            const Text('Could not load your files.', style: TextStyle(color: C.muted)),
+            Text('Could not load your files.', style: TextStyle(color: context.sky.muted)),
             TextButton(onPressed: _load, child: const Text('Retry')),
           ])),
           if (_loading && _files.isEmpty && _folders.isEmpty) ...[const Skeleton(), const Skeleton()],
           if (_folders.isNotEmpty || _files.isNotEmpty)
             Padding(padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
-                child: Text(_path.isEmpty ? 'My files' : 'In ${_path.last['name']}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17))),
+                child: Text(_path.isEmpty ? 'My files' : 'In ${_path.last['name']}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 20, letterSpacing: -.5))),
           for (final d in _folders)
             ListTile(
               leading: const Icon(Icons.folder_rounded, color: C.folder, size: 36),
@@ -211,15 +212,21 @@ class _CloudScreenState extends State<CloudScreen> {
             ),
           for (final f in _files)
             ListTile(
-              leading: Container(width: 40, height: 40, decoration: BoxDecoration(color: C.surface2, borderRadius: BorderRadius.circular(10)),
-                  child: Icon(_iconFor(f['mime'] as String?), color: C.primary)),
+              leading: Container(width: 40, height: 40, decoration: BoxDecoration(color: context.sky.surface2, borderRadius: BorderRadius.circular(14)),
+                  child: Icon(_iconFor(f['mime'] as String?), color: context.sky.link)),
               title: Text(f['name'] as String, maxLines: 1, overflow: TextOverflow.ellipsis),
               subtitle: Text(formatBytes(f['size_bytes'] as num? ?? 0)),
               onTap: () => _fileMenu(f),
             ),
           if (!_loading && !_error && !app.api.isGuest && _files.isEmpty && _folders.isEmpty && _uploads.isEmpty && s.quotaBytes > 0)
-            const Padding(padding: EdgeInsets.only(top: 32), child: Text('No files yet. Tap Upload to back up photos, videos and files.',
-                textAlign: TextAlign.center, style: TextStyle(color: C.muted))),
+            Padding(padding: const EdgeInsets.fromLTRB(20, 40, 20, 16), child: Column(children: [
+              Container(width: 84, height: 84, alignment: Alignment.center,
+                  decoration: BoxDecoration(gradient: context.sky.wash, borderRadius: BorderRadius.circular(28), boxShadow: C.lift),
+                  child: Icon(Icons.cloud_upload_outlined, color: context.sky.link, size: 40)),
+              const SizedBox(height: 18),
+              Text('No files yet. Tap Upload to back up photos, videos and files.',
+                  textAlign: TextAlign.center, style: TextStyle(color: context.sky.muted, fontSize: 15, height: 1.5)),
+            ])),
         ]),
       ),
     );
@@ -246,7 +253,7 @@ class CloudPrompt extends StatelessWidget {
       ]);
     }
     if (status.quotaBytes > 0) return const SizedBox();
-    if (!Config.sellsPlans) return const Padding(padding: EdgeInsets.only(top: 12), child: Text('Verifying your device for 15 GB free storage…', style: TextStyle(color: C.muted)));
+    if (!Config.sellsPlans) return Padding(padding: EdgeInsets.only(top: 12), child: Text('Verifying your device for 15 GB free storage…', style: TextStyle(color: context.sky.muted)));
     if (status.plansVisible) {
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const SizedBox(height: 12),
@@ -256,6 +263,6 @@ class CloudPrompt extends StatelessWidget {
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PremiumScreen()))),
       ]);
     }
-    return const Padding(padding: EdgeInsets.only(top: 12), child: Text('Cloud storage is for Premium members.', style: TextStyle(color: C.muted)));
+    return Padding(padding: EdgeInsets.only(top: 12), child: Text('Cloud storage is for Premium members.', style: TextStyle(color: context.sky.muted)));
   }
 }

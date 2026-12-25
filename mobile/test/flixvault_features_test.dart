@@ -111,11 +111,13 @@ void main() {
     });
   });
 
-  testWidgets('a post with several videos: part picker and "Premium · 2h 19m · HD"', (t) async {
+  testWidgets('a post with several videos: part picker and metadata without pre-play durations', (t) async {
     final api = FakeApi(status: statusJson())..postValue = _post('p1', premium: true, parts: 3);
     await pumpApp(t, api, const PostScreen(postId: 'p1'));
     expect(find.text('In this post (3)'), findsOneWidget);
-    expect(find.text('2h 19m'), findsOneWidget);
+    expect(find.text('2h 19m'), findsNothing);
+    expect(find.text('2:19:00'), findsNothing);
+    expect(find.text('2:19:01'), findsNothing);
     expect(find.text('HD'), findsOneWidget);
     expect(find.byType(MediaItem), findsOneWidget, reason: 'one part at a time');
     await t.tap(find.byKey(const Key('part-2')));

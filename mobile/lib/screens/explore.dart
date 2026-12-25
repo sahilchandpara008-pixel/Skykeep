@@ -33,7 +33,7 @@ class _ExploreScreenState extends State<ExploreScreen> with SingleTickerProvider
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(
-          title: const Logo(size: 30, wordmark: true),
+          title: const FittedBox(fit: BoxFit.scaleDown, child: Logo(size: 34, wordmark: true)),
           actions: [
             IconButton(tooltip: 'Search', icon: const Icon(Icons.search_rounded), onPressed: () => openSearch(context)),
             const ProfileButton(),
@@ -161,18 +161,18 @@ class _ExploreGridState extends State<_ExploreGrid> with AutomaticKeepAliveClien
             grid = [SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.fromLTRB(16, 48, 16, 24), child: Column(children: [
               const Icon(Icons.cloud_off_rounded, color: C.danger, size: 32),
               const SizedBox(height: 8),
-              const Text('Could not load videos.', style: TextStyle(color: C.muted)),
+              Text('Could not load videos.', style: TextStyle(color: context.sky.muted)),
               TextButton(onPressed: _reload, child: const Text('Retry')),
             ])))];
           } else if (_loading && _posts.isEmpty) {
             grid = [PosterSkeletonRow(width: box.maxWidth, rows: 3)];
           } else if (_posts.isEmpty) {
-            grid = const [SliverToBoxAdapter(child: Padding(padding: EdgeInsets.symmetric(vertical: 64, horizontal: 16), child: Column(children: [
-              Icon(Icons.explore_outlined, size: 44, color: C.primary),
+            grid = [SliverToBoxAdapter(child: Padding(padding: EdgeInsets.symmetric(vertical: 64, horizontal: 16), child: Column(children: [
+              Icon(Icons.explore_outlined, size: 44, color: context.sky.link),
               SizedBox(height: 10),
-              Text('Nothing here yet', style: TextStyle(fontWeight: FontWeight.w700, color: C.text)),
+              Text('Nothing here yet', style: TextStyle(fontWeight: FontWeight.w700, color: context.sky.text)),
               SizedBox(height: 2),
-              Text('New videos from channels show up here.', textAlign: TextAlign.center, style: TextStyle(color: C.muted)),
+              Text('New videos from channels show up here.', textAlign: TextAlign.center, style: TextStyle(color: context.sky.muted)),
             ])))];
           } else {
             grid = [
@@ -185,7 +185,7 @@ class _ExploreGridState extends State<_ExploreGrid> with AutomaticKeepAliveClien
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               SliverToBoxAdapter(child: SectionTitle(forYou ? 'Fresh picks for you' : 'Recommended for you',
-                  padding: const EdgeInsets.fromLTRB(16, 12, 12, 12), trailing: forYou ? const _ShuffledChip() : null)),
+                  padding: const EdgeInsets.fromLTRB(16, 15, 16, 16), trailing: forYou ? const _ShuffledChip() : null)),
               ...grid,
               const SliverToBoxAdapter(child: SizedBox(height: 12)),
             ],
@@ -196,7 +196,7 @@ class _ExploreGridState extends State<_ExploreGrid> with AutomaticKeepAliveClien
   }
 }
 
-/// Explore's tab pills (For you · All · Latest · Popular · Most watched): solid brand blue when picked, outlined
+/// Explore's tab pills (For you · All · Latest · Popular · Most watched): solid brand blue when picked, tonal
 /// otherwise. An optional [icon] sits before the label (the "For you" sparkle).
 class TabPill extends StatelessWidget {
   const TabPill({super.key, required this.label, required this.selected, required this.onSelected, this.icon});
@@ -206,32 +206,32 @@ class TabPill extends StatelessWidget {
   final IconData? icon;
   @override
   Widget build(BuildContext context) => ChoiceChip(
-        avatar: icon == null ? null : Icon(icon, size: 16, color: selected ? Colors.white : C.primary),
+        avatar: icon == null ? null : Icon(icon, size: 16, color: selected ? Colors.white : context.sky.link),
         label: Text(label),
         selected: selected,
         showCheckmark: false,
         onSelected: (_) => onSelected(),
-        color: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? C.primary : C.surface),
-        side: BorderSide(color: selected ? C.primary : C.border),
+        color: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? C.primary : context.sky.surface2),
+        side: BorderSide.none,
         shape: const StadiumBorder(),
-        padding: const EdgeInsets.symmetric(horizontal: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 5),
         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        labelStyle: TextStyle(fontSize: 14, fontWeight: selected ? FontWeight.w700 : FontWeight.w500, color: selected ? Colors.white : C.text),
+        labelStyle: TextStyle(fontSize: 13, fontWeight: selected ? FontWeight.w700 : FontWeight.w500, color: selected ? Colors.white : context.sky.text),
       );
 }
 
 /// The little "Shuffled" chip beside the For-you heading: tells the user this grid reshuffles each time they open
-/// the app. SkyKeep's soft-blue fill with the accent-blue label and refresh glyph.
+/// the app. SkyKeep's soft-blue fill with the accent-blue label and shuffle glyph.
 class _ShuffledChip extends StatelessWidget {
   const _ShuffledChip();
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: const ShapeDecoration(color: C.primarySoft, shape: StadiumBorder()),
-        child: const Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(Icons.refresh_rounded, size: 15, color: C.primary),
+        decoration: ShapeDecoration(color: context.sky.primarySoft, shape: StadiumBorder()),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.shuffle_rounded, size: 15, color: context.sky.link),
           SizedBox(width: 4),
-          Text('Shuffled', style: TextStyle(color: C.primary, fontSize: 12.5, fontWeight: FontWeight.w700)),
+          Text('Shuffled', style: TextStyle(color: context.sky.link, fontSize: 11.5, fontWeight: FontWeight.w600)),
         ]),
       );
 }

@@ -17,7 +17,7 @@ Future<bool> requireMember(BuildContext context, {String reason = 'Log in to con
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: C.surface,
+    backgroundColor: context.sky.surface,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
     builder: (_) => LoginSheet(reason: reason, signUp: signUp),
   );
@@ -166,17 +166,17 @@ class _LoginSheetState extends State<LoginSheet> with WidgetsBindingObserver {
     final api = app.api;
     final valid = _email.text.contains('@') && (_password.text.length >= 8);
     return Padding(
-      padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
+      padding: EdgeInsets.fromLTRB(24, 12, 24, 24 + MediaQuery.of(context).viewInsets.bottom),
       child: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: C.border, borderRadius: BorderRadius.circular(4)))),
+          Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: context.sky.border, borderRadius: BorderRadius.circular(4)))),
           const SizedBox(height: 16),
-          const Center(child: CloudMark(size: 56)),
+          const Center(child: CloudMark(size: 64)),
           const SizedBox(height: 8),
           Text(_signUp ? 'Create account' : 'Log in', textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+              style: const TextStyle(fontSize: 26, letterSpacing: -.7, fontWeight: FontWeight.w800)),
           const SizedBox(height: 4),
-          Text(widget.reason, textAlign: TextAlign.center, style: const TextStyle(color: C.muted)),
+          Text(widget.reason, textAlign: TextAlign.center, style: TextStyle(color: context.sky.muted)),
           const SizedBox(height: 16),
           if (app.googleLogin) ...[
             OutlinedButton.icon(
@@ -187,12 +187,12 @@ class _LoginSheetState extends State<LoginSheet> with WidgetsBindingObserver {
               label: Text(_googleBusy ? 'Opening Google…' : 'Continue with Google'),
             ),
             const SizedBox(height: 6),
-            const Text('Your plan, files and channels from this phone stay with your account.', textAlign: TextAlign.center,
-                style: TextStyle(color: C.muted, fontSize: 12)),
+            Text('Your plan, files and channels from this phone stay with your account.', textAlign: TextAlign.center,
+                style: TextStyle(color: context.sky.muted, fontSize: 12)),
             const SizedBox(height: 12),
-            const Row(children: [
+            Row(children: [
               Expanded(child: Divider()),
-              Padding(padding: EdgeInsets.symmetric(horizontal: 10), child: Text('or with email', style: TextStyle(color: C.muted, fontSize: 12))),
+              Padding(padding: EdgeInsets.symmetric(horizontal: 10), child: Text('or with email', style: TextStyle(color: context.sky.muted, fontSize: 12))),
               Expanded(child: Divider()),
             ]),
             const SizedBox(height: 12),
@@ -216,10 +216,10 @@ class _LoginSheetState extends State<LoginSheet> with WidgetsBindingObserver {
                   : () => _run(() => api.resetPassword(_email.text.trim()), info: 'Password reset link sent. Open it on this phone.'),
               child: const Text('Forgot password?'),
             )),
-          if (_signUp) const Padding(padding: EdgeInsets.only(top: 8),
-              child: Text('Your plan, files and channels from this phone stay with your account.', style: TextStyle(color: C.muted, fontSize: 13))),
-          if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: const TextStyle(color: C.dangerText))),
-          if (_info != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_info!, style: const TextStyle(color: C.successText))),
+          if (_signUp) Padding(padding: EdgeInsets.only(top: 8),
+              child: Text('Your plan, files and channels from this phone stay with your account.', style: TextStyle(color: context.sky.muted, fontSize: 13))),
+          if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: TextStyle(color: context.sky.dangerText))),
+          if (_info != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_info!, style: TextStyle(color: context.sky.successText))),
           const SizedBox(height: 16),
           GradientButton(
             label: _busy ? 'Please wait…' : (_signUp ? 'Create account' : 'Log in'),

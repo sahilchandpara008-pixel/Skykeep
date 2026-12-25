@@ -27,7 +27,7 @@ class _MeasurementPreferencesScreenState extends State<MeasurementPreferencesScr
     Navigator.pop(context);
   }
 
-  static const _sub = TextStyle(color: C.muted, height: 1.4);
+  TextStyle get _sub => TextStyle(color: context.sky.muted, height: 1.5);
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -35,7 +35,7 @@ class _MeasurementPreferencesScreenState extends State<MeasurementPreferencesScr
         body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
           Container(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 2),
-            decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(24), border: Border.all(color: C.border)),
+            decoration: BoxDecoration(gradient: context.sky.wash, borderRadius: BorderRadius.circular(24), border: Border.all(color: context.sky.border)),
             child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               PopupHeader(badge: IconBadge(icon: Icons.privacy_tip_rounded), title: 'Your choice, your privacy',
                   subtitle: 'Analytics and Meta ad measurement', titleSize: 20),
@@ -48,13 +48,13 @@ class _MeasurementPreferencesScreenState extends State<MeasurementPreferencesScr
           SettingsGroup(title: 'Optional sharing', children: [
             SwitchListTile(
               title: const Text('App analytics', style: TextStyle(fontWeight: FontWeight.w600)),
-              subtitle: const Text('Share basic app activity with ${Config.appName} to understand use, sessions and returning users.', style: _sub),
+              subtitle: Text('Share basic app activity with ${Config.appName} to understand use, sessions and returning users.', style: _sub),
               value: _usage,
               onChanged: _saving ? null : (v) => setState(() => _usage = v),
             ),
             SwitchListTile(
               title: const Text('Advertising measurement with Meta', style: TextStyle(fontWeight: FontWeight.w600)),
-              subtitle: const Text('Share app activity and verified purchases with Meta to measure and improve our ads. This uses the Meta SDK, '
+              subtitle: Text('Share app activity and verified purchases with Meta to measure and improve our ads. This uses the Meta SDK, '
                   'a random install ID, the advertising ID (unless you turned off ad personalisation on your phone), IP address and '
                   'basic device information. No passwords, search text or private files are shared.', style: _sub),
               value: _ads,

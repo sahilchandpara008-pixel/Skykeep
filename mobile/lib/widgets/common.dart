@@ -16,13 +16,13 @@ class Logo extends StatelessWidget {
           CloudMark(size: size),
           if (wordmark) ...[
             const SizedBox(width: 6),
-            Text(Config.appName, style: TextStyle(fontSize: size * .62, fontWeight: FontWeight.w800, color: C.text, letterSpacing: -.3)),
+            Text(Config.appName, style: TextStyle(fontSize: size * .65, fontWeight: FontWeight.w800, color: context.sky.text, letterSpacing: -.8)),
           ],
         ]),
       );
 }
 
-/// Grey block shaped like what is coming (no animation, so tests can settle).
+/// Tonal placeholder with a single soft reveal.
 class Skeleton extends StatelessWidget {
   const Skeleton({super.key, this.height = 72, this.width, this.radius = 16, this.margin = const EdgeInsets.only(bottom: 12)});
   final double height;
@@ -30,11 +30,17 @@ class Skeleton extends StatelessWidget {
   final double radius;
   final EdgeInsets margin;
   @override
-  Widget build(BuildContext context) => Container(
-        height: height,
-        width: width,
-        margin: margin,
-        decoration: BoxDecoration(color: C.surface2, borderRadius: BorderRadius.circular(radius)),
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: .55, end: 1),
+        duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 340),
+        builder: (_, value, child) => Opacity(opacity: value, child: child),
+        child: Container(
+          height: height,
+          width: width,
+          margin: margin,
+          decoration: BoxDecoration(gradient: context.sky.wash, borderRadius: BorderRadius.circular(radius)),
+          foregroundDecoration: BoxDecoration(color: context.sky.surface2.withValues(alpha: .38), borderRadius: BorderRadius.circular(radius)),
+        ),
       );
 }
 
@@ -86,14 +92,14 @@ class EmptyState extends StatelessWidget {
           Center(child: Container(
             width: 88,
             height: 88,
-            decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(28), border: Border.all(color: C.border)),
-            child: Icon(icon, size: 40, color: C.primary),
+            decoration: BoxDecoration(gradient: context.sky.wash, borderRadius: BorderRadius.circular(30), boxShadow: C.lift),
+            child: Icon(icon, size: 40, color: context.sky.link),
           )),
           const SizedBox(height: 20),
-          Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: C.text)),
+          Text(title, textAlign: TextAlign.center, style: TextStyle(fontSize: 19, letterSpacing: -.4, fontWeight: FontWeight.w800, color: context.sky.text)),
           if (message != null) ...[
             const SizedBox(height: 6),
-            Text(message!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 14.5, height: 1.5, color: C.muted)),
+            Text(message!, textAlign: TextAlign.center, style: TextStyle(fontSize: 14.5, height: 1.5, color: context.sky.muted)),
           ],
           if (action != null) ...[const SizedBox(height: 20), Center(child: action!)],
         ],
@@ -117,7 +123,7 @@ class ErrorRetry extends StatelessWidget {
             child: const Icon(Icons.cloud_off_rounded, size: 38, color: C.danger),
           )),
           const SizedBox(height: 18),
-          Text(message, textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, color: C.muted)),
+          Text(message, textAlign: TextAlign.center, style: TextStyle(fontSize: 15, color: context.sky.muted)),
           const SizedBox(height: 18),
           Center(child: FilledButton.icon(onPressed: onRetry, icon: const Icon(Icons.refresh_rounded), label: const Text('Retry'))),
         ],
@@ -134,15 +140,15 @@ class StorageMeter extends StatelessWidget {
       label: 'Storage ${formatBytes(used)} of ${formatBytes(quota)} used',
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          const Icon(Icons.cloud, color: C.primary, size: 20),
+          Icon(Icons.cloud, color: context.sky.link, size: 20),
           const SizedBox(width: 8),
           Expanded(child: Text('${formatBytes(used)} of ${formatBytes(quota)} used', style: const TextStyle(fontWeight: FontWeight.w500))),
         ]),
         const SizedBox(height: 8),
         ClipRRect(
           borderRadius: BorderRadius.circular(8),
-          child: LinearProgressIndicator(value: pct, minHeight: 8, backgroundColor: C.surface2,
-              color: pct > 0.9 ? C.danger : C.primary),
+          child: LinearProgressIndicator(value: pct, minHeight: 8, backgroundColor: context.sky.surface2,
+              color: pct > 0.9 ? C.danger : context.sky.link),
         ),
       ]),
     );
@@ -159,9 +165,9 @@ class StorageRing extends StatelessWidget {
     final pct = quota == 0 ? 0.0 : (used / quota).clamp(0.0, 1.0);
     final label = quota == 0 ? '0%' : pct > 0 && pct < .01 ? '<1%' : '${(pct * 100).round()}%';
     return SizedBox(width: size, height: size, child: Stack(fit: StackFit.expand, children: [
-      CircularProgressIndicator(value: pct, strokeWidth: 7, backgroundColor: C.primarySoft, strokeCap: StrokeCap.round,
-          color: pct > .9 ? C.danger : C.primary),
-      Center(child: Text(label, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: C.text))),
+      CircularProgressIndicator(value: pct, strokeWidth: 9, backgroundColor: context.sky.primarySoft, strokeCap: StrokeCap.round,
+          color: pct > .9 ? C.danger : context.sky.link),
+      Center(child: Text(label, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: context.sky.text))),
     ]));
   }
 }
@@ -194,7 +200,7 @@ class PremiumBadge extends StatelessWidget {
       );
 }
 
-/// Duration / count pill on thumbnails ("1:35", "3 parts").
+/// Part count on multi-item thumbnails.
 class ThumbPill extends StatelessWidget {
   const ThumbPill(this.text, {super.key, this.icon});
   final String text;
@@ -250,7 +256,7 @@ class _PressScaleState extends State<PressScale> {
         onPointerDown: (_) => setState(() => _down = true),
         onPointerUp: (_) => setState(() => _down = false),
         onPointerCancel: (_) => setState(() => _down = false),
-        child: AnimatedScale(scale: _down ? .97 : 1, duration: const Duration(milliseconds: 120), curve: Curves.easeOut, child: widget.child),
+        child: AnimatedScale(scale: _down && !MediaQuery.disableAnimationsOf(context) ? .965 : 1, duration: const Duration(milliseconds: 120), curve: Curves.easeOut, child: widget.child),
       );
 }
 
@@ -275,13 +281,13 @@ class _ExpandableCaptionState extends State<ExpandableCaption> {
       onTap: () => setState(() => _open = !_open),
       child: Text.rich(TextSpan(style: widget.style, children: [
         TextSpan(text: _open ? '$text ' : '${parts.take(widget.words).join(' ')}… '),
-        TextSpan(text: _open ? 'see less' : 'see more', style: const TextStyle(color: C.primary, fontWeight: FontWeight.w600)),
+        TextSpan(text: _open ? 'see less' : 'see more', style: TextStyle(color: context.sky.link, fontWeight: FontWeight.w600)),
       ])),
     );
   }
 }
 
-/// "More to watch" style heading: title, a short brand-blue bar and an optional muted line.
+/// "More to watch" style heading: title, an optional muted line.
 class SectionTitle extends StatelessWidget {
   const SectionTitle(this.text, {super.key, this.subtitle, this.trailing, this.padding = const EdgeInsets.fromLTRB(16, 20, 12, 12)});
   final String text;
@@ -291,15 +297,13 @@ class SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: padding,
-        child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Semantics(header: true, child: Text(text,
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: C.text, letterSpacing: -.2))),
-            const SizedBox(height: 6),
-            Container(width: 40, height: 3, decoration: BoxDecoration(color: C.primary, borderRadius: BorderRadius.circular(2))),
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: context.sky.text, letterSpacing: -.6))),
             if (subtitle != null) ...[
               const SizedBox(height: 4),
-              Text(subtitle!, style: const TextStyle(color: C.muted, fontSize: 12.5)),
+              Text(subtitle!, style: TextStyle(color: context.sky.muted, fontSize: 12.5)),
             ],
           ])),
           ?trailing,
@@ -328,9 +332,9 @@ class PopupCard extends StatelessWidget {
   Widget build(BuildContext context) => Dialog(
         insetPadding: inset,
         clipBehavior: Clip.antiAlias,
-        backgroundColor: C.surface,
+        backgroundColor: context.sky.surface,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius), side: const BorderSide(color: C.border)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius), side: BorderSide(color: context.sky.border)),
         child: child,
       );
 }
@@ -366,10 +370,10 @@ class PopupHeader extends StatelessWidget {
         badge,
         const SizedBox(width: 14),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(title, style: TextStyle(fontSize: titleSize, fontWeight: FontWeight.w800, color: C.text, letterSpacing: -.4)),
+          Text(title, style: TextStyle(fontSize: titleSize, fontWeight: FontWeight.w800, color: context.sky.text, letterSpacing: -.4)),
           if (subtitle != null) ...[
             const SizedBox(height: 2),
-            Text(subtitle!, style: const TextStyle(fontSize: 13, color: C.muted)),
+            Text(subtitle!, style: TextStyle(fontSize: 13, color: context.sky.muted)),
           ],
         ])),
         if (trailing != null) ...[const SizedBox(width: 8), trailing!],
@@ -385,8 +389,8 @@ class DotPoint extends StatelessWidget {
         padding: const EdgeInsets.only(bottom: 14),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Container(width: 6, height: 6, margin: const EdgeInsets.only(top: 8, right: 12),
-              decoration: const BoxDecoration(color: C.primary, shape: BoxShape.circle)),
-          Expanded(child: Text(text, style: const TextStyle(fontSize: 14.5, height: 1.5, color: C.text))),
+              decoration: BoxDecoration(color: context.sky.link, shape: BoxShape.circle)),
+          Expanded(child: Text(text, style: TextStyle(fontSize: 14.5, height: 1.5, color: context.sky.text))),
         ]),
       );
 }
@@ -401,7 +405,7 @@ class TickRow extends StatelessWidget {
         child: Row(children: [
           const Icon(Icons.check_circle_rounded, size: 18, color: C.success),
           const SizedBox(width: 10),
-          Expanded(child: Text(text, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: C.text))),
+          Expanded(child: Text(text, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: context.sky.text))),
         ]),
       );
 }
@@ -420,7 +424,7 @@ class MiniLink extends StatelessWidget {
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
-            child: Text(text, style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w600, color: C.primary)),
+            child: Text(text, style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w600, color: context.sky.link)),
           ),
         ),
       );
@@ -439,7 +443,7 @@ class DotLinks extends StatelessWidget {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           for (final (i, l) in links.indexed) ...[
-            if (i > 0) const Text('·', style: TextStyle(color: C.muted)),
+            if (i > 0) Text('·', style: TextStyle(color: context.sky.muted)),
             MiniLink(l.$1, l.$2),
           ],
         ],
@@ -458,11 +462,11 @@ class SettingsGroup extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
             child: Semantics(header: true,
-                child: Text(title.toUpperCase(), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: C.muted, letterSpacing: .6))),
+                child: Text(title.toUpperCase(), style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: context.sky.muted, letterSpacing: .6))),
           ),
           Card(clipBehavior: Clip.antiAlias, child: Column(children: [
             for (final (i, c) in children.indexed) ...[
-              if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16, color: C.border),
+              if (i > 0) Divider(height: 1, indent: 16, endIndent: 16, color: context.sky.border),
               c,
             ],
           ])),
@@ -481,10 +485,12 @@ class SettingsTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListTile(
         minVerticalPadding: 10,
-        leading: Icon(icon, color: C.primary),
-        title: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: C.text)),
-        subtitle: subtitle == null ? null : Text(subtitle!, style: const TextStyle(color: C.muted)),
-        trailing: Icon(trailing, color: C.muted),
+        leading: Container(width: 38, height: 38, alignment: Alignment.center,
+            decoration: BoxDecoration(color: context.sky.primarySoft, borderRadius: BorderRadius.circular(13)),
+            child: Icon(icon, color: context.sky.link, size: 21)),
+        title: Text(title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: context.sky.text)),
+        subtitle: subtitle == null ? null : Text(subtitle!, style: TextStyle(color: context.sky.muted)),
+        trailing: Icon(trailing, color: context.sky.muted),
         onTap: onTap,
       );
 }

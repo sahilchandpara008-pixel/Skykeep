@@ -66,7 +66,8 @@ class _SkyKeepAppState extends State<SkyKeepApp> {
 
   @override
   Widget build(BuildContext context) {
-    SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.dark.copyWith(statusBarColor: Colors.transparent));
+    SystemChrome.setSystemUIOverlayStyle((MediaQuery.platformBrightnessOf(context) == Brightness.dark
+        ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(statusBarColor: Colors.transparent));
     return AppScope(
       controller: widget.controller,
       child: MaterialApp(
@@ -75,6 +76,7 @@ class _SkyKeepAppState extends State<SkyKeepApp> {
         title: Config.appName,
         debugShowCheckedModeBanner: false,
         theme: buildTheme(googleFonts: widget.googleFonts),
+        darkTheme: buildTheme(googleFonts: widget.googleFonts, dark: true),
         home: widget.home ?? const WelcomeGate(child: HomeShell()),
       ),
     );

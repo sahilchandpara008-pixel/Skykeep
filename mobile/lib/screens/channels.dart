@@ -9,7 +9,6 @@ import '../services/status.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/media.dart';
-import '../widgets/pro_player.dart' show clock;
 import '../widgets/report.dart';
 import 'explore.dart' show TabPill;
 import 'home.dart' show HomeShellState;
@@ -161,7 +160,7 @@ Future<bool> openBlockedChannels(BuildContext context) async {
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: C.surface,
+    backgroundColor: context.sky.surface,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
     builder: (_) => const BlockedChannelsSheet(),
   );
@@ -202,7 +201,7 @@ class _BlockedChannelsSheetState extends State<BlockedChannelsSheet> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: C.border, borderRadius: BorderRadius.circular(4)))),
+            Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: context.sky.border, borderRadius: BorderRadius.circular(4)))),
             const SizedBox(height: 12),
             const Text('Blocked channels', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
@@ -214,8 +213,8 @@ class _BlockedChannelsSheetState extends State<BlockedChannelsSheet> {
                 }
                 final rows = s.data ?? const [];
                 if (rows.isEmpty) {
-                  return const Padding(padding: EdgeInsets.all(24),
-                      child: Text('You have not blocked any channels.', textAlign: TextAlign.center, style: TextStyle(color: C.muted)));
+                  return Padding(padding: EdgeInsets.all(24),
+                      child: Text('You have not blocked any channels.', textAlign: TextAlign.center, style: TextStyle(color: context.sky.muted)));
                 }
                 return ConstrainedBox(
                   constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .6),
@@ -251,16 +250,16 @@ class ChannelIcon extends StatelessWidget {
     final direct = fvImage(keyName);
     final letter = (name ?? '').trim();
     final Widget fallback = letter.isEmpty
-        ? const Icon(Icons.tag, color: C.muted)
+        ? Icon(Icons.tag, color: context.sky.muted)
         : DecoratedBox(
             decoration: const BoxDecoration(gradient: C.gradient),
             child: Center(child: Text(letter.characters.first.toUpperCase(), textScaler: TextScaler.noScaling,
                 style: TextStyle(fontSize: size * .4, fontWeight: FontWeight.w700, color: Colors.white))),
           );
     return ClipRRect(
-      borderRadius: BorderRadius.circular(size / 4),
+      borderRadius: BorderRadius.circular(size / 3),
       child: SizedBox(width: size, height: size, child: Container(
-        color: C.surface2,
+        color: context.sky.surface2,
         child: keyName == null ? fallback
             : direct != null ? Image.network(direct, fit: BoxFit.cover, errorBuilder: (_, _, _) => fallback)
             : FutureBuilder<String?>(
@@ -287,7 +286,7 @@ class ChannelAvatar extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(2),
       decoration: const BoxDecoration(gradient: C.gradient, shape: BoxShape.circle),
-      child: Container(padding: const EdgeInsets.all(1.5), decoration: const BoxDecoration(color: C.surface, shape: BoxShape.circle), child: pic),
+      child: Container(padding: const EdgeInsets.all(1.5), decoration: BoxDecoration(color: context.sky.surface, shape: BoxShape.circle), child: pic),
     );
   }
 }
@@ -339,10 +338,11 @@ class _ChannelTileState extends State<ChannelTile> {
   Widget build(BuildContext context) {
     final channel = widget.channel;
     final category = channel['category'] as String?;
-    final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(10));
+    const shape = StadiumBorder();
     return Material(
-      color: C.surface,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: C.border)),
+      color: context.sky.surface,
+      elevation: 1, shadowColor: C.navy.withValues(alpha: .12),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: BorderSide(color: context.sky.border)),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () async {
@@ -356,16 +356,16 @@ class _ChannelTileState extends State<ChannelTile> {
             const SizedBox(width: 12),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(channel['name'] as String? ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15, color: C.text)),
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: context.sky.text)),
               const SizedBox(height: 3),
               Text('${compactCount(channel['members_count'] as num? ?? 0)} members${category == null || category.isEmpty ? '' : ' · $category'}',
-                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: C.muted)),
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: context.sky.muted)),
             ])),
             if (_joined != null) ...[
               const SizedBox(width: 8),
               _joined!
                   ? OutlinedButton(onPressed: _busy ? null : _toggle,
-                      style: OutlinedButton.styleFrom(minimumSize: const Size(80, 38), shape: shape, foregroundColor: C.muted,
+                      style: OutlinedButton.styleFrom(minimumSize: const Size(80, 38), shape: shape, foregroundColor: context.sky.muted,
                           padding: const EdgeInsets.symmetric(horizontal: 14), tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           textStyle: const TextStyle(fontFamily: 'Roboto', fontSize: 13, fontWeight: FontWeight.w600)),
                       child: const Text('Joined'))
@@ -471,10 +471,10 @@ class _ChannelPageState extends State<ChannelPage> {
                 const SizedBox(width: 12),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: C.text, letterSpacing: -.3)),
+                      style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: context.sky.text, letterSpacing: -.3)),
                   const SizedBox(height: 1),
                   Text('${compactCount(ch['members_count'] as num? ?? 0)} members', maxLines: 1,
-                      style: const TextStyle(fontSize: 13, color: C.muted, fontWeight: FontWeight.w400)),
+                      style: TextStyle(fontSize: 13, color: context.sky.muted, fontWeight: FontWeight.w400)),
                 ])),
               ]),
         actions: [
@@ -530,16 +530,16 @@ class _ChannelPageState extends State<ChannelPage> {
                             Container(
                               margin: const EdgeInsets.only(bottom: 14),
                               padding: const EdgeInsets.all(14),
-                              decoration: BoxDecoration(color: C.primarySoft, borderRadius: BorderRadius.circular(16)),
-                              child: ExpandableCaption(text: about, style: const TextStyle(fontSize: 14, height: 1.45, color: C.text)),
+                              decoration: BoxDecoration(color: context.sky.primarySoft, borderRadius: BorderRadius.circular(16)),
+                              child: ExpandableCaption(text: about, style: TextStyle(fontSize: 14, height: 1.45, color: context.sky.text)),
                             ),
                           if (posts.isEmpty)
-                            const Padding(
+                            Padding(
                               padding: EdgeInsets.symmetric(vertical: 40),
                               child: Column(children: [
-                                Icon(Icons.video_library_outlined, size: 40, color: C.primary),
+                                Icon(Icons.video_library_outlined, size: 40, color: context.sky.link),
                                 SizedBox(height: 10),
-                                Text('No videos yet.', textAlign: TextAlign.center, style: TextStyle(color: C.muted)),
+                                Text('No videos yet.', textAlign: TextAlign.center, style: TextStyle(color: context.sky.muted)),
                               ]),
                             ),
                           for (final p in posts) PostBubble(post: p, queue: queue),
@@ -550,7 +550,7 @@ class _ChannelPageState extends State<ChannelPage> {
                   )),
                   if (!_member)
                     DecoratedBox(
-                      decoration: const BoxDecoration(color: C.surface, border: Border(top: BorderSide(color: C.border))),
+                      decoration: BoxDecoration(color: context.sky.surface, border: Border(top: BorderSide(color: context.sky.border))),
                       child: SafeArea(top: false, child: Padding(
                         padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
                         child: SizedBox(width: double.infinity, child: FilledButton.icon(
@@ -582,8 +582,8 @@ class PostBubble extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Material(
-        color: C.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: const BorderSide(color: C.border)),
+        color: context.sky.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: BorderSide(color: context.sky.border)),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: open,
@@ -594,26 +594,24 @@ class PostBubble extends StatelessWidget {
                 ChannelAvatar(keyName: channel?['icon_url'] as String?, name: channel?['name'] as String? ?? '', size: 35, ring: true),
                 const SizedBox(width: 10),
                 Expanded(child: Text(post['title'] as String? ?? '', maxLines: 2, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5, color: C.text, height: 1.3))),
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5, color: context.sky.text, height: 1.3))),
               ]),
             ),
             DecoratedBox(
-              decoration: const BoxDecoration(border: Border.symmetric(horizontal: BorderSide(color: C.border))),
+              decoration: BoxDecoration(border: Border.symmetric(horizontal: BorderSide(color: context.sky.border))),
               child: AspectRatio(aspectRatio: 16 / 9, child: Stack(fit: StackFit.expand, children: [
                 MediaThumb(keyName: c.thumb),
                 const DecoratedBox(decoration: BoxDecoration(gradient: thumbScrim)),
                 const Center(child: PlayOverlay(size: 56)),
                 if (c.premium) const Positioned(top: 10, left: 10, child: PremiumBadge()),
                 if (c.parts > 1)
-                  Positioned(bottom: 8, right: 8, child: ThumbPill('+${c.parts - 1} more', icon: Icons.collections_outlined))
-                else if ((c.seconds ?? 0) > 0)
-                  Positioned(bottom: 8, right: 8, child: ThumbPill(clock(Duration(seconds: c.seconds!)))),
+                  Positioned(bottom: 8, right: 8, child: ThumbPill('+${c.parts - 1} more', icon: Icons.collections_outlined)),
               ])),
             ),
             if (caption.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
-                child: ExpandableCaption(text: caption, style: const TextStyle(fontSize: 13.5, color: C.muted, height: 1.45)),
+                child: ExpandableCaption(text: caption, style: TextStyle(fontSize: 13.5, color: context.sky.muted, height: 1.45)),
               ),
             const SizedBox(height: 12),
           ]),
@@ -749,11 +747,11 @@ class _ChannelFormState extends State<ChannelForm> {
           for (final c in channelCategories)
             ActionChip(label: Text(c), onPressed: () => setState(() => _cat.text = c)),
         ]),
-        const Padding(padding: EdgeInsets.only(top: 4), child: Text('The category decides where your posts appear under Latest posts on Explore.', style: TextStyle(color: C.muted, fontSize: 12))),
+        Padding(padding: EdgeInsets.only(top: 4), child: Text('The category decides where your posts appear under Latest posts on Explore.', style: TextStyle(color: context.sky.muted, fontSize: 12))),
         const SizedBox(height: 12),
         TextField(controller: _tags, decoration: const InputDecoration(labelText: 'Tags (optional, comma separated)')),
         const SizedBox(height: 8),
-        const Text('New channels and changes are checked by our team before they go live.', style: TextStyle(color: C.muted)),
+        Text('New channels and changes are checked by our team before they go live.', style: TextStyle(color: context.sky.muted)),
         const SizedBox(height: 16),
         GradientButton(
           label: _busy ? 'Saving…' : (widget.channel == null ? 'Create channel' : 'Save changes'),
