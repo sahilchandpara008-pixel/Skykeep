@@ -113,10 +113,10 @@ class _UploadPostScreenState extends State<UploadPostScreen> {
     } else if (_isImage) {
       inner = Image.memory(_media!.bytes, fit: BoxFit.cover);
     } else {
-      inner = _cutting ? const Center(child: CircularProgressIndicator()) : const Icon(Icons.movie_outlined, size: 40, color: C.muted);
+      inner = _cutting ? const Center(child: CircularProgressIndicator()) : Icon(Icons.movie_outlined, size: 40, color: context.sky.muted);
     }
-    return ClipRRect(borderRadius: BorderRadius.circular(12),
-        child: AspectRatio(aspectRatio: 16 / 9, child: Container(color: C.surface2, alignment: Alignment.center, child: SizedBox.expand(child: inner))));
+    return ClipRRect(borderRadius: BorderRadius.circular(18),
+        child: AspectRatio(aspectRatio: 16 / 9, child: Container(decoration: BoxDecoration(gradient: context.sky.wash), alignment: Alignment.center, child: SizedBox.expand(child: inner))));
   }
 
   @override
@@ -129,7 +129,7 @@ class _UploadPostScreenState extends State<UploadPostScreen> {
       appBar: AppBar(title: const Text('New post')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         Card(child: ListTile(
-          leading: Icon(media == null ? Icons.add_photo_alternate_outlined : (_isVideo ? Icons.movie_outlined : Icons.image_outlined), color: C.primary),
+          leading: Icon(media == null ? Icons.add_photo_alternate_outlined : (_isVideo ? Icons.movie_outlined : Icons.image_outlined), color: context.sky.link),
           title: Text(media?.name ?? 'Choose video or photo', maxLines: 1, overflow: TextOverflow.ellipsis),
           subtitle: media == null ? null : Text(formatBytes(media.size)),
           trailing: TextButton(onPressed: _busy ? null : _chooseMedia, child: Text(media == null ? 'Choose' : 'Change')),
@@ -143,7 +143,7 @@ class _UploadPostScreenState extends State<UploadPostScreen> {
         const SizedBox(height: 8),
         _thumbPreview(),
         const SizedBox(height: 6),
-        Text(thumbNote, style: const TextStyle(color: C.muted, fontSize: 12)),
+        Text(thumbNote, style: TextStyle(color: context.sky.muted, fontSize: 13, height: 1.4)),
         Wrap(spacing: 8, children: [
           TextButton.icon(onPressed: _busy ? null : _chooseThumb, icon: const Icon(Icons.image_outlined), label: Text(_customThumb == null ? 'Upload thumbnail (optional)' : 'Change thumbnail')),
           if (_customThumb != null)
@@ -152,13 +152,13 @@ class _UploadPostScreenState extends State<UploadPostScreen> {
         const Divider(height: 28),
         const Text('Trailer (optional)', style: TextStyle(fontWeight: FontWeight.w700)),
         const SizedBox(height: 4),
-        const Text('A short preview that plays first. Viewers with access continue straight into the full video; others watch only the trailer.',
-            style: TextStyle(color: C.muted, fontSize: 12)),
+        Text('A short preview that plays first. Viewers with access continue straight into the full video; others watch only the trailer.',
+            style: TextStyle(color: context.sky.muted, fontSize: 13, height: 1.4)),
         const SizedBox(height: 4),
         if (_trailer == null)
           Align(alignment: Alignment.centerLeft, child: TextButton.icon(onPressed: _busy ? null : _chooseTrailer, icon: const Icon(Icons.theaters_outlined), label: const Text('Add trailer')))
         else
-          ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.theaters_outlined, color: C.primary),
+          ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.theaters_outlined, color: context.sky.link),
               title: Text(_trailer!.name, maxLines: 1, overflow: TextOverflow.ellipsis), subtitle: Text(formatBytes(_trailer!.size)),
               trailing: IconButton(tooltip: 'Remove trailer', icon: const Icon(Icons.close), onPressed: _busy ? null : () => setState(() => _trailer = null))),
         SwitchListTile(

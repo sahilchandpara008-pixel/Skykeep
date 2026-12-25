@@ -18,14 +18,6 @@ import 'premium.dart';
 /// Share text for a video: SkyKeep's website (Flixvault videos have no public page of their own).
 String shareText(Json? post) => '${post?['title'] ?? Config.appName} · Watch on ${Config.appName}: ${Config.websiteUrl}';
 
-/// "2h 19m", "45m", "50s".
-String longDuration(int s) {
-  final h = s ~/ 3600, m = (s % 3600) ~/ 60;
-  if (h > 0) return m > 0 ? '${h}h ${m}m' : '${h}h';
-  if (m > 0) return '${m}m';
-  return '${s}s';
-}
-
 /// One Flixvault video. Premium users get the full video, free users the preview (the server decides
 /// with every play link); organic guests log in first. A post with several videos shows a part picker.
 class PostScreen extends StatefulWidget {
@@ -222,12 +214,12 @@ class _PostScreenState extends State<PostScreen> {
                           onNext: _finding ? null : () => _go(1),
                           onPrevious: _finding ? null : () => _go(-1),
                         )
-                      : const AspectRatio(aspectRatio: 16 / 9, child: ColoredBox(color: C.surface2, child: Center(child: Column(
+                      : AspectRatio(aspectRatio: 16 / 9, child: ColoredBox(color: context.sky.surface2, child: Center(child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.hourglass_empty_rounded, color: C.muted, size: 36),
+                            Icon(Icons.hourglass_empty_rounded, color: context.sky.muted, size: 36),
                             SizedBox(height: 8),
-                            Text('No video yet', style: TextStyle(color: C.muted, fontWeight: FontWeight.w600)),
+                            Text('No video yet', style: TextStyle(color: context.sky.muted, fontWeight: FontWeight.w600)),
                           ],
                         )))),
                 ),
@@ -235,7 +227,7 @@ class _PostScreenState extends State<PostScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
                   sliver: SliverList.list(children: [
                     Text(p['title'] as String? ?? '',
-                        style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: C.text, letterSpacing: -.4, height: 1.2)),
+                        style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800, color: context.sky.text, letterSpacing: -.7, height: 1.2)),
                     if (item != null) Padding(padding: const EdgeInsets.only(top: 8), child: PostInfoLine(item: item)),
                     if (items.length > 1)
                       Padding(
@@ -251,7 +243,7 @@ class _PostScreenState extends State<PostScreen> {
                         padding: const EdgeInsets.only(top: 16),
                         child: ExpandableCaption(
                           text: p['description'] as String,
-                          style: const TextStyle(fontSize: 14.5, height: 1.45, color: C.text),
+                          style: TextStyle(fontSize: 14.5, height: 1.45, color: context.sky.text),
                         ),
                       ),
                     if (ch != null && channelId != null) ...[
@@ -297,11 +289,11 @@ class _Uploader extends StatelessWidget {
             ChannelAvatar(keyName: channel['icon_url'] as String?, name: channel['name'] as String? ?? '', size: 40),
             const SizedBox(width: 10),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('Uploaded by', style: TextStyle(color: C.muted, fontSize: 12)),
+              Text('Uploaded by', style: TextStyle(color: context.sky.muted, fontSize: 12)),
               Text(channel['name'] as String? ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: C.text)),
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: context.sky.text)),
             ])),
-            const Icon(Icons.chevron_right_rounded, color: C.muted),
+            Icon(Icons.chevron_right_rounded, color: context.sky.muted),
           ]),
         ),
       );
@@ -324,35 +316,30 @@ class _ActionIcon extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(4, 8, 22, 8),
             child: Column(children: [
-              Icon(icon, size: 24, color: C.text),
+              Icon(icon, size: 24, color: context.sky.text),
               const SizedBox(height: 4),
-              Text(label, style: const TextStyle(fontSize: 12, color: C.muted)),
+              Text(label, style: TextStyle(fontSize: 12, color: context.sky.muted)),
             ]),
           ),
         ),
       );
 }
 
-/// "Premium · 2h 19m · HD" under the title (for the selected part).
+/// "Premium · HD" under the title (for the selected part).
 class PostInfoLine extends StatelessWidget {
   const PostInfoLine({super.key, required this.item});
   final Json item;
   @override
   Widget build(BuildContext context) {
-    final seconds = item['duration_s'] as int?;
     final video = item['kind'] != 'image' && !((item['mime'] as String?) ?? '').startsWith('image/');
-    const dot = Text('·', style: TextStyle(color: C.muted));
+    final dot = Text('·', style: TextStyle(color: context.sky.muted));
     return Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-      if (item['is_premium'] == true) ...[const PremiumBadge(), if ((seconds ?? 0) > 0 || video) dot],
-      if (seconds != null && seconds > 0) ...[
-        Text(longDuration(seconds), style: const TextStyle(color: C.muted, fontSize: 13.5)),
-        if (video) dot,
-      ],
+      if (item['is_premium'] == true) ...[const PremiumBadge(), if (video) dot],
       if (video)
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-          decoration: BoxDecoration(border: Border.all(color: C.muted), borderRadius: BorderRadius.circular(4)),
-          child: const Text('HD', style: TextStyle(color: C.muted, fontSize: 10.5, fontWeight: FontWeight.w700)),
+          decoration: BoxDecoration(color: context.sky.surface2, borderRadius: BorderRadius.circular(6)),
+          child: Text('HD', style: TextStyle(color: context.sky.muted, fontSize: 10.5, fontWeight: FontWeight.w700)),
         ),
     ]);
   }
@@ -383,17 +370,17 @@ class PartsStrip extends StatelessWidget {
                 label: 'Part ${i + 1}',
                 child: InkWell(
                   key: Key('part-$i'),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(16),
                   onTap: () => onSelect(i),
                   child: Container(
                     width: 124,
                     clipBehavior: Clip.antiAlias,
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: on ? C.primary : C.border, width: on ? 2 : 1),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: on ? context.sky.link : context.sky.border, width: on ? 2 : 1),
                     ),
                     child: Stack(fit: StackFit.expand, children: [
-                      MediaThumb(keyName: it['thumbnail_key'] as String?, seconds: it['duration_s'] as int?),
+                      MediaThumb(keyName: it['thumbnail_key'] as String?),
                       Positioned(left: 6, bottom: 4, child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(color: C.navy.withValues(alpha: .8), borderRadius: BorderRadius.circular(6)),
@@ -524,7 +511,6 @@ class _MediaItemState extends State<MediaItem> {
       );
     }
     _preview ??= access == PlaybackAccess.preview;
-    final seconds = widget.item['duration_s'] as int?;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -547,8 +533,6 @@ class _MediaItemState extends State<MediaItem> {
                       MediaThumb(keyName: thumb),
                       const IgnorePointer(child: DecoratedBox(decoration: BoxDecoration(gradient: thumbScrim))),
                       if (_premium) const Positioned(top: 10, left: 10, child: PremiumBadge()),
-                      if (seconds != null && seconds > 0)
-                        Positioned(right: 10, bottom: 10, child: ThumbPill(clock(Duration(seconds: seconds)))),
                       const Center(child: PlayOverlay(size: 66, filled: true)),
                     ],
                   ),
@@ -580,15 +564,15 @@ class _MediaItemState extends State<MediaItem> {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             decoration: BoxDecoration(
               color: C.gold.withValues(alpha: .16),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(16),
               border: Border.all(color: C.gold.withValues(alpha: .5)),
             ),
             child: Row(children: [
-              const Icon(Icons.workspace_premium_rounded, color: C.goldText, size: 18),
+              Icon(Icons.workspace_premium_rounded, color: context.sky.goldText, size: 18),
               const SizedBox(width: 8),
               Expanded(child: Text(
                 plans ? 'Preview · Get Premium to watch the full video' : 'Preview · Full video for Premium members',
-                style: const TextStyle(color: C.goldText, fontWeight: FontWeight.w600),
+                style: TextStyle(color: context.sky.goldText, fontWeight: FontWeight.w600),
               )),
             ]),
           ),

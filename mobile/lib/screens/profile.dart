@@ -15,7 +15,7 @@ import 'measurement_preferences.dart';
 import 'policies.dart';
 import 'premium.dart';
 
-/// Rounded-square avatar in the top-right corner of every tab → opens the Profile page.
+/// Circular avatar in the top-right corner of every tab → opens the Profile page.
 class ProfileButton extends StatelessWidget {
   const ProfileButton({super.key});
   @override
@@ -31,11 +31,11 @@ class ProfileButton extends StatelessWidget {
           width: 40,
           height: 40,
           alignment: Alignment.center,
-          decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(13), border: Border.all(color: C.border)),
+          decoration: BoxDecoration(color: context.sky.primarySoft, shape: BoxShape.circle),
           child: name == null || name.isEmpty
-              ? const Icon(Icons.person_outline_rounded, color: C.primary, size: 22)
+              ? Icon(Icons.person_outline_rounded, color: context.sky.link, size: 22)
               : Text(name.substring(0, 1).toUpperCase(), textScaler: TextScaler.noScaling,
-                  style: const TextStyle(color: C.primary, fontWeight: FontWeight.w800, fontSize: 16)),
+                  style: TextStyle(color: context.sky.link, fontWeight: FontWeight.w800, fontSize: 16)),
         ),
       ),
     );
@@ -83,9 +83,7 @@ class ProfileScreen extends StatelessWidget {
             ],
             flexibleSpace: FlexibleSpaceBar(
               collapseMode: CollapseMode.pin,
-              background: DecoratedBox(
-                decoration: const BoxDecoration(gradient: LinearGradient(
-                    begin: Alignment.topRight, end: Alignment.bottomLeft, colors: [C.accent, C.primary, C.primaryDark])),
+              background: SkyBanner(
                 child: Align(
                   alignment: Alignment.bottomLeft,
                   child: Padding(
@@ -94,9 +92,9 @@ class ProfileScreen extends StatelessWidget {
                       Container(
                         padding: const EdgeInsets.all(3),
                         decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-                        child: CircleAvatar(radius: 32, backgroundColor: C.primarySoft,
+                        child: CircleAvatar(radius: 32, backgroundColor: context.sky.primarySoft,
                             child: Text(avatarInitial(guest ? null : s.displayName, guest ? null : email),
-                                style: const TextStyle(fontSize: 26, color: C.primary, fontWeight: FontWeight.w800))),
+                                style: TextStyle(fontSize: 26, color: context.sky.link, fontWeight: FontWeight.w800))),
                       ),
                       const SizedBox(width: 14),
                       Expanded(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -123,19 +121,19 @@ class ProfileScreen extends StatelessWidget {
               if (guest) ...[
                 const SizedBox(height: 12),
                 Material(
-                  color: C.primarySoft,
+                  color: context.sky.primarySoft,
                   borderRadius: BorderRadius.circular(16),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(16),
                     onTap: () => requireMember(context, reason: 'Keep your plan and files if you change phones', signUp: true),
-                    child: const Padding(padding: EdgeInsets.all(16), child: Row(children: [
-                      Icon(Icons.mail_outline_rounded, color: C.primary),
+                    child: Padding(padding: EdgeInsets.all(16), child: Row(children: [
+                      Icon(Icons.mail_outline_rounded, color: context.sky.link),
                       SizedBox(width: 12),
                       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('Link your email', style: TextStyle(fontWeight: FontWeight.w700, color: C.primary)),
-                        Text('Keep your plan and files if you change phones', style: TextStyle(color: C.text)),
+                        Text('Link your email', style: TextStyle(fontWeight: FontWeight.w700, color: context.sky.link)),
+                        Text('Keep your plan and files if you change phones', style: TextStyle(color: context.sky.text)),
                       ])),
-                      Icon(Icons.chevron_right_rounded, color: C.primary),
+                      Icon(Icons.chevron_right_rounded, color: context.sky.link),
                     ])),
                   ),
                 ),
@@ -152,33 +150,33 @@ class ProfileScreen extends StatelessWidget {
               if (s.hasPlan || sellsHere) ...[
                 const SizedBox(height: 12),
                 Card(clipBehavior: Clip.antiAlias, child: ListTile(
-                  leading: const Icon(Icons.receipt_long_rounded, color: C.primary),
+                  leading: Icon(Icons.receipt_long_rounded, color: context.sky.link),
                   title: const Text('Payment history', style: TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: const Text('Your plans and receipts', style: TextStyle(color: C.muted)),
-                  trailing: const Icon(Icons.chevron_right_rounded, color: C.muted),
+                  subtitle: Text('Your plans and receipts', style: TextStyle(color: context.sky.muted)),
+                  trailing: Icon(Icons.chevron_right_rounded, color: context.sky.muted),
                   onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PaymentHistoryScreen())),
                 )),
               ],
-              const Padding(
+              Padding(
                 padding: EdgeInsets.fromLTRB(4, 22, 4, 10),
-                child: Text('My Channels', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: C.text, letterSpacing: -.3)),
+                child: Text('My Channels', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: context.sky.text, letterSpacing: -.3)),
               ),
               Card(clipBehavior: Clip.antiAlias, child: Column(children: [
                 ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                   leading: const _RoundIcon(Icons.hub_outlined),
                   title: const Text('Joined channels', style: TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: const Text('Channels you follow', style: TextStyle(color: C.muted)),
-                  trailing: const Icon(Icons.chevron_right_rounded, color: C.muted),
+                  subtitle: Text('Channels you follow', style: TextStyle(color: context.sky.muted)),
+                  trailing: Icon(Icons.chevron_right_rounded, color: context.sky.muted),
                   onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ChannelsScreen(joinedOnly: true))),
                 ),
-                const Divider(height: 1, indent: 16, endIndent: 16, color: C.border),
+                Divider(height: 1, indent: 16, endIndent: 16, color: context.sky.border),
                 ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                   leading: const _RoundIcon(Icons.block_rounded),
                   title: const Text('Blocked channels', style: TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: const Text('Unblock to see their videos again', style: TextStyle(color: C.muted)),
-                  trailing: const Icon(Icons.chevron_right_rounded, color: C.muted),
+                  subtitle: Text('Unblock to see their videos again', style: TextStyle(color: context.sky.muted)),
+                  trailing: Icon(Icons.chevron_right_rounded, color: context.sky.muted),
                   onTap: () => openBlockedChannels(context),
                 ),
               ])),
@@ -198,8 +196,8 @@ class _RoundIcon extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         width: 44,
         height: 44,
-        decoration: const BoxDecoration(color: C.primarySoft, shape: BoxShape.circle),
-        child: Icon(icon, color: C.primary, size: 22),
+        decoration: BoxDecoration(color: context.sky.primarySoft, shape: BoxShape.circle),
+        child: Icon(icon, color: context.sky.link, size: 22),
       );
 }
 
@@ -211,13 +209,13 @@ class _Tile extends StatelessWidget {
   final bool highlighted;
   @override
   Widget build(BuildContext context) => Material(
-        color: highlighted ? null : C.surface,
+        color: highlighted ? null : context.sky.surface,
         borderRadius: BorderRadius.circular(20),
         child: Ink(
           decoration: BoxDecoration(
-            gradient: highlighted ? C.gradient : null,
+            gradient: highlighted ? C.skyline : context.sky.wash,
             borderRadius: BorderRadius.circular(20),
-            border: highlighted ? null : Border.all(color: C.border),
+            border: highlighted ? null : Border.all(color: context.sky.border),
           ),
           child: InkWell(
             borderRadius: BorderRadius.circular(20),
@@ -225,9 +223,9 @@ class _Tile extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Icon(icon, color: highlighted ? Colors.white : C.primary, size: 28),
+                Icon(icon, color: highlighted ? Colors.white : context.sky.link, size: 28),
                 const SizedBox(height: 18),
-                Text(label, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: highlighted ? Colors.white : C.text)),
+                Text(label, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: highlighted ? Colors.white : context.sky.text)),
               ]),
             ),
           ),
@@ -239,7 +237,7 @@ class PremiumTile extends StatelessWidget {
   const PremiumTile({super.key});
   @override
   Widget build(BuildContext context) => DecoratedBox(
-        decoration: BoxDecoration(gradient: C.navyGradient, borderRadius: BorderRadius.circular(16)),
+        decoration: BoxDecoration(gradient: C.navyGradient, borderRadius: BorderRadius.circular(22), boxShadow: C.lift),
         child: ListTile(
           contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           leading: const Icon(Icons.workspace_premium, color: C.gold, size: 36),
@@ -283,17 +281,17 @@ class AccountCard extends StatelessWidget {
           child: Row(children: [
             Icon(icon, color: color, size: 22),
             const SizedBox(width: 10),
-            Expanded(child: Text(text, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, color: C.text))),
+            Expanded(child: Text(text, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, color: context.sky.text))),
           ]),
         );
     return Card(child: Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 16), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (isGuest && !status.hasPlan) ...[
-        Text("You're using ${Config.appName} as a guest.", style: const TextStyle(fontSize: 15, color: C.muted)),
+        Text("You're using ${Config.appName} as a guest.", style: TextStyle(fontSize: 15, color: context.sky.muted)),
         const SizedBox(height: 10),
       ],
-      if (!isGuest && email != null) row(Icons.mail_outline_rounded, C.muted, email!),
+      if (!isGuest && email != null) row(Icons.mail_outline_rounded, context.sky.muted, email!),
       if (planLine != null)
-        row(premium ? Icons.workspace_premium_rounded : Icons.person_outline_rounded, premium ? C.goldText : C.muted, planLine),
+        row(premium ? Icons.workspace_premium_rounded : Icons.person_outline_rounded, premium ? context.sky.goldText : context.sky.muted, planLine),
       const SizedBox(height: 4),
       if (isGuest)
         GradientButton(label: 'Log in or create account', onPressed: () => requireMember(context, reason: 'Log in to your account'))
@@ -399,9 +397,9 @@ class SettingsScreen extends StatelessWidget {
               onTap: () => launchUrl(Uri.parse('${Config.websiteUrl}/report-content'), mode: LaunchMode.externalApplication),
             ),
           ]),
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(top: 8, bottom: 12),
-            child: Text('Version $appVersion', key: Key('version-label'), textAlign: TextAlign.center, style: TextStyle(color: C.muted, fontSize: 12)),
+            child: Text('Version $appVersion', key: Key('version-label'), textAlign: TextAlign.center, style: TextStyle(color: context.sky.muted, fontSize: 12)),
           ),
           if (!app.api.isGuest) ...[
             FilledButton(
@@ -416,7 +414,7 @@ class SettingsScreen extends StatelessWidget {
             const SizedBox(height: 12),
           ],
           OutlinedButton(
-            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52), foregroundColor: C.dangerText,
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52), foregroundColor: context.sky.dangerText,
                 side: BorderSide(color: C.danger.withValues(alpha: .4))),
             onPressed: () => _delete(context),
             child: const Text('Delete Account'),

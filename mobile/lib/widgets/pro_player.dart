@@ -508,9 +508,7 @@ class _ProPlayerState extends State<ProPlayer> with WidgetsBindingObserver {
           else if (_hud != null)
             _centerText(_hud!),
           if (showControls) ...[
-            const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
-                begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x99000000), Color(0x00000000), Color(0x00000000), Color(0xB3000000)],
-                stops: [0, .3, .6, 1]))),
+            const DecoratedBox(decoration: BoxDecoration(gradient: C.playerShade)),
             Positioned(top: 4, left: 8, right: 8, child: Row(children: [
               if (full) _round(Icons.arrow_back, _exitFullscreen, size: 24, label: 'Exit full screen'),
               if (_onTrailer)
@@ -526,7 +524,7 @@ class _ProPlayerState extends State<ProPlayer> with WidgetsBindingObserver {
               _round(Icons.skip_previous_rounded, widget.onPrevious, size: 36, label: 'Previous'),
               _round(Icons.replay_10_rounded, () => _seekBy(-10), size: 34, label: 'Back 10 seconds'),
               Semantics(button: true, label: v.isPlaying ? 'Pause' : 'Play', child: IconButton.filled(
-                  iconSize: 42, style: IconButton.styleFrom(backgroundColor: Colors.white24, foregroundColor: Colors.white),
+                  iconSize: 42, style: IconButton.styleFrom(backgroundColor: C.primary, foregroundColor: Colors.white),
                   onPressed: _playPause, icon: Icon(_ended ? Icons.replay_rounded : (v.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded)))),
               _round(Icons.forward_10_rounded, () => _seekBy(10), size: 34, label: 'Forward 10 seconds'),
               _round(Icons.skip_next_rounded, widget.onNext, size: 36, label: 'Next'),
@@ -534,8 +532,8 @@ class _ProPlayerState extends State<ProPlayer> with WidgetsBindingObserver {
             Positioned(left: 8, right: 4, bottom: 0, child: Row(children: [
               Text(clock(pos), style: const TextStyle(color: Colors.white, fontSize: 12)),
               Expanded(child: SliderTheme(
-                data: SliderTheme.of(context).copyWith(trackHeight: 3, thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-                    overlayShape: const RoundSliderOverlayShape(overlayRadius: 14), activeTrackColor: C.primary, inactiveTrackColor: Colors.white30, thumbColor: Colors.white),
+                data: SliderTheme.of(context).copyWith(trackHeight: 4, thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+                    overlayShape: const RoundSliderOverlayShape(overlayRadius: 14), activeTrackColor: C.accent, inactiveTrackColor: Colors.white30, thumbColor: Colors.white),
                 child: Slider(
                   value: dur.inMilliseconds == 0 ? 0 : pos.inMilliseconds.clamp(0, dur.inMilliseconds).toDouble(),
                   max: dur.inMilliseconds == 0 ? 1 : dur.inMilliseconds.toDouble(),
@@ -574,7 +572,7 @@ class _ProPlayerState extends State<ProPlayer> with WidgetsBindingObserver {
 
   Widget _centerText(String t) => Center(child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(10)),
+        decoration: BoxDecoration(color: C.navy.withValues(alpha: .82), borderRadius: BorderRadius.circular(10)),
         child: Text(t, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700)),
       ));
 

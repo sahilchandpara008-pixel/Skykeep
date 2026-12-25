@@ -83,14 +83,15 @@ class HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         body: IndexedStack(index: _tab, children: _pages),
         bottomNavigationBar: DecoratedBox(
           key: const Key('nav-bar'),
-          decoration: const BoxDecoration(border: Border(top: BorderSide(color: C.border))),
+          decoration: BoxDecoration(boxShadow: C.lift, border: Border(top: BorderSide(color: context.sky.border))),
           child: NavigationBar(
+            animationDuration: const Duration(milliseconds: 220),
             selectedIndex: _tab,
             onDestinationSelected: go,
             labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
             destinations: const [
               NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded), label: 'Explore'),
-              NavigationDestination(icon: Icon(Icons.dynamic_feed_outlined), selectedIcon: Icon(Icons.dynamic_feed), label: 'Feed'),
+              NavigationDestination(icon: Icon(Icons.video_library_outlined), selectedIcon: Icon(Icons.video_library_rounded), label: 'Feed'),
               NavigationDestination(icon: Icon(Icons.hub_outlined), selectedIcon: Icon(Icons.hub), label: 'Channels'),
               NavigationDestination(icon: Icon(Icons.cloud_outlined), selectedIcon: Icon(Icons.cloud), label: 'Cloud'),
               NavigationDestination(icon: Icon(Icons.workspace_premium_outlined), selectedIcon: Icon(Icons.workspace_premium), label: 'Premium'),

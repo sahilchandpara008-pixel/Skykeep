@@ -92,8 +92,8 @@ Future<bool> confirmPlanPurchase(BuildContext context, {required Json plan, requ
   final perks = [for (final e in (plan['perks'] as List?) ?? const []) '$e'];
   final ticks = perks.isNotEmpty ? perks.take(3).toList() : const ['2 TB cloud storage', 'Full premium videos', 'Starts as soon as your payment is confirmed'];
   final price = rupees(priceInr);
-  const small = TextStyle(fontSize: 12.5, height: 1.5, color: C.muted);
-  const fine = TextStyle(fontSize: 11.5, color: C.muted);
+  final small = TextStyle(fontSize: 12.5, height: 1.5, color: context.sky.muted);
+  final fine = TextStyle(fontSize: 11.5, color: context.sky.muted);
   final ok = await showDialog<bool>(
     context: context,
     builder: (c) => PopupCard(
@@ -107,52 +107,52 @@ Future<bool> confirmPlanPurchase(BuildContext context, {required Json plan, requ
             title: '${plan['name']}',
             titleSize: 20,
             subtitle: '${planDuration(plan)} of Premium · ${planUnitPrice(plan)}',
-            trailing: Text(price, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: C.primary)),
+            trailing: Text(price, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: context.sky.link)),
           ),
           const SizedBox(height: 16),
           Container(
             padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-            decoration: BoxDecoration(color: C.background, borderRadius: BorderRadius.circular(14), border: Border.all(color: C.border)),
+            decoration: BoxDecoration(color: context.sky.background, borderRadius: BorderRadius.circular(18), border: Border.all(color: context.sky.border)),
             child: Column(children: [for (final t in ticks) TickRow(t)]),
           ),
           const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(color: C.success.withValues(alpha: .08), borderRadius: BorderRadius.circular(14),
+            decoration: BoxDecoration(color: C.success.withValues(alpha: .08), borderRadius: BorderRadius.circular(18),
                 border: Border.all(color: C.success.withValues(alpha: .35))),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Icon(Icons.lock_rounded, color: C.successText, size: 18),
+              Icon(Icons.lock_rounded, color: context.sky.successText, size: 18),
               const SizedBox(width: 10),
               Expanded(child: Text.rich(TextSpan(text: "You'll pay ", children: [
                 TextSpan(text: '$price to ${Config.appName}', style: const TextStyle(fontWeight: FontWeight.w700)),
                 const TextSpan(text: ' securely in your UPI app (Google Pay, PhonePe, Paytm…).'),
-              ]), style: const TextStyle(fontSize: 13.5, height: 1.45, color: C.text))),
+              ]), style: TextStyle(fontSize: 13.5, height: 1.45, color: context.sky.text))),
             ]),
           ),
           const SizedBox(height: 12),
-          const Text("Money debited but plan not active? Don't pay again. Email us with your order reference and we'll activate "
+          Text("Money debited but plan not active? Don't pay again. Email us with your order reference and we'll activate "
               'it or refund within 24 hours. Plans are not refundable once active, except as in the Refund Policy.', style: small),
           if (app.api.isGuest) ...[
             const SizedBox(height: 12),
             Material(
-              color: C.background,
-              borderRadius: BorderRadius.circular(14),
+              color: context.sky.background,
+              borderRadius: BorderRadius.circular(18),
               child: InkWell(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(18),
                 onTap: () => requireMember(c, reason: 'Keep your plan if you change phones', signUp: true),
                 child: Container(
                   padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: C.border)),
-                  child: const Row(children: [
-                    Icon(Icons.shield_outlined, color: C.primary, size: 22),
+                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), border: Border.all(color: context.sky.border)),
+                  child: Row(children: [
+                    Icon(Icons.shield_outlined, color: context.sky.link, size: 22),
                     SizedBox(width: 10),
                     Expanded(child: Text.rich(TextSpan(
                       text: 'Save your plan to your account\n',
-                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: C.text),
+                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: context.sky.text),
                       children: [
                         TextSpan(text: "As a guest your plan is saved on this phone's account. ",
-                            style: TextStyle(fontWeight: FontWeight.w400, fontSize: 12.5, color: C.muted)),
-                        TextSpan(text: 'Log in', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5, color: C.primary)),
+                            style: TextStyle(fontWeight: FontWeight.w400, fontSize: 12.5, color: context.sky.muted)),
+                        TextSpan(text: 'Log in', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5, color: context.sky.link)),
                       ],
                     ))),
                   ]),
@@ -163,19 +163,19 @@ Future<bool> confirmPlanPurchase(BuildContext context, {required Json plan, requ
           const SizedBox(height: 16),
           PopupPrimaryButton(label: 'Pay $price securely', onPressed: () => Navigator.pop(c, true)),
           const SizedBox(height: 8),
-          const Text('One-time payment · No auto-renewal', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: C.muted)),
+          Text('One-time payment · No auto-renewal', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: context.sky.muted)),
           const SizedBox(height: 6),
           Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            const Text('By paying you accept the ', style: fine),
+            Text('By paying you accept the ', style: fine),
             MiniLink('Terms', () => openPolicy(c, Policy.terms), fontSize: 11.5),
-            const Text(' & ', style: fine),
+            Text(' & ', style: fine),
             MiniLink('Refund Policy', () => openPolicy(c, Policy.refund), fontSize: 11.5),
           ]),
           Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            const Text('Need help? ', style: fine),
+            Text('Need help? ', style: fine),
             MiniLink('Email us', () => emailSupport(subject: 'Question about ${plan['name']}'), fontSize: 11.5),
           ]),
-          TextButton(style: TextButton.styleFrom(foregroundColor: C.muted), onPressed: () => Navigator.pop(c, false), child: const Text('Not now')),
+          TextButton(style: TextButton.styleFrom(foregroundColor: context.sky.muted), onPressed: () => Navigator.pop(c, false), child: const Text('Not now')),
         ]),
       ),
     ),
@@ -223,11 +223,11 @@ Future<void> showNoUpiAppSheet(BuildContext context, {required String upiId, req
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: C.surface,
+    backgroundColor: context.sky.surface,
     builder: (c) {
       Widget row(String label, String value) => ListTile(
-            title: Text(label, style: const TextStyle(color: C.muted, fontSize: 13)),
-            subtitle: Text(value, style: const TextStyle(color: C.text, fontSize: 16, fontWeight: FontWeight.w600)),
+            title: Text(label, style: TextStyle(color: context.sky.muted, fontSize: 13)),
+            subtitle: Text(value, style: TextStyle(color: context.sky.text, fontSize: 16, fontWeight: FontWeight.w600)),
             trailing: TextButton(onPressed: () { Clipboard.setData(ClipboardData(text: value)); toast(c, '$label copied'); }, child: const Text('Copy')),
           );
       return SafeArea(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -235,7 +235,7 @@ Future<void> showNoUpiAppSheet(BuildContext context, {required String upiId, req
         Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(
             'Scan this code from any UPI app (on another phone too), or pay to the UPI ID below. '
             'You will pay ${rupees(amount)}${payee == null ? '' : ' to $payee'}.',
-            style: const TextStyle(color: C.muted))),
+            style: TextStyle(color: context.sky.muted))),
         if (uri != null)
           FutureBuilder<List<int>?>(
             future: upi.qr(uri),
@@ -248,8 +248,8 @@ Future<void> showNoUpiAppSheet(BuildContext context, {required String upiId, req
         row('UPI ID', upiId),
         row('Amount', amount.toStringAsFixed(2)),
         row('Reference', reference),
-        const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text('Put the reference in the payment note. After paying, tap "I have paid" and enter the 12-digit UTR.',
-            style: TextStyle(color: C.muted, fontSize: 13))),
+        Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text('Put the reference in the payment note. After paying, tap "I have paid" and enter the 12-digit UTR.',
+            style: TextStyle(color: context.sky.muted, fontSize: 13))),
         Padding(padding: const EdgeInsets.all(16), child: FilledButton(onPressed: () => Navigator.pop(c), child: const Text('Done'))),
       ])));
     },
@@ -261,7 +261,7 @@ Future<bool> showPaymentProofSheet(BuildContext context, {required String refere
     await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: C.surface,
+      backgroundColor: context.sky.surface,
       builder: (_) => PaymentProofSheet(reference: reference),
     ) ==
     true;
@@ -325,8 +325,8 @@ class _PaymentProofSheetState extends State<PaymentProofSheet> {
         child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const Text('I have paid', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),
-          const Text('Enter the 12-digit UTR / UPI reference number from your UPI app (open the payment in its history).',
-              style: TextStyle(color: C.muted)),
+          Text('Enter the 12-digit UTR / UPI reference number from your UPI app (open the payment in its history).',
+              style: TextStyle(color: context.sky.muted)),
           const SizedBox(height: 16),
           TextField(
             controller: _utr,
@@ -342,7 +342,7 @@ class _PaymentProofSheetState extends State<PaymentProofSheet> {
             icon: Icon(_shotBytes == null ? Icons.add_photo_alternate_outlined : Icons.check_circle, color: _shotBytes == null ? null : C.success),
             label: Text(_shotBytes == null ? 'Add payment screenshot (optional)' : _shotName ?? 'Screenshot', maxLines: 1, overflow: TextOverflow.ellipsis),
           ),
-          if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_error!, style: const TextStyle(color: C.dangerText))),
+          if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_error!, style: TextStyle(color: context.sky.dangerText))),
           const SizedBox(height: 16),
           GradientButton(label: _busy ? 'Sending…' : 'Send for verification', onPressed: _busy || !_valid ? null : _submit),
         ])),
@@ -427,14 +427,14 @@ class PaymentStatusView extends StatelessWidget {
   Widget build(BuildContext context) {
     final (IconData icon, Color color, String text, String? sub) = switch (status) {
       'paid' => (Icons.check_circle, C.success, 'Payment successful! Your plan is now active.', null),
-      'review' => (Icons.verified_user_outlined, C.primary, 'Payment received, being verified',
+      'review' => (Icons.verified_user_outlined, context.sky.link, 'Payment received, being verified',
           'We confirm every payment with the bank — usually within minutes.'),
       'expired' => (Icons.timer_off_outlined, C.warning, 'This order expired',
           'Orders stay open for 30 minutes. Start again — or if you already paid, tap "I have paid".'),
       'failed' || 'cancelled' => (Icons.error, C.danger, 'Payment failed or cancelled', 'No money was taken? Try again. Money was taken? Tap "I have paid".'),
       'rejected' => (Icons.error, C.danger, 'Payment could not be verified', 'Contact support with your UTR if money was taken.'),
       'revoked' => (Icons.block, C.danger, 'This payment was reversed', null),
-      _ => (Icons.schedule, C.muted, 'Waiting for your payment', 'Finish the payment in your UPI app. Paid already? Tap "I have paid".'),
+      _ => (Icons.schedule, context.sky.muted, 'Waiting for your payment', 'Finish the payment in your UPI app. Paid already? Tap "I have paid".'),
     };
     final step = switch (status) { 'paid' => 3, 'review' => 2, 'pending' => 1, _ => 0 };
     final canProve = onIHavePaid != null && (status == 'pending' || status == 'expired' || status == 'failed' || status == 'cancelled' ||
@@ -448,12 +448,12 @@ class PaymentStatusView extends StatelessWidget {
       )),
       const SizedBox(height: 16),
       Text(text, textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-      if (sub != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(sub, textAlign: TextAlign.center, style: const TextStyle(color: C.muted))),
+      if (sub != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(sub, textAlign: TextAlign.center, style: TextStyle(color: context.sky.muted))),
       const SizedBox(height: 16),
       Card(child: Column(children: [
-        if (amountInr != null) _kv('Amount', '${rupees(amountInr!)}${payee == null ? '' : ' to $payee'}'),
-        if (reference != null) _kv('Reference', reference!),
-        if (utr != null) _kv('UTR', utr!),
+        if (amountInr != null) _kv(context, 'Amount', '${rupees(amountInr!)}${payee == null ? '' : ' to $payee'}'),
+        if (reference != null) _kv(context, 'Reference', reference!),
+        if (utr != null) _kv(context, 'UTR', utr!),
       ])),
       const SizedBox(height: 20),
       if (canProve) Padding(padding: const EdgeInsets.only(bottom: 10), child: GradientButton(label: 'I have paid', icon: Icons.receipt_long, onPressed: onIHavePaid)),
@@ -476,9 +476,9 @@ class PaymentStatusView extends StatelessWidget {
     ]);
   }
 
-  static Widget _kv(String k, String v) => ListTile(dense: true, title: Text(k, style: const TextStyle(color: C.muted)),
+  static Widget _kv(BuildContext context, String k, String v) => ListTile(dense: true, title: Text(k, style: TextStyle(color: context.sky.muted)),
       trailing: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 220),
-          child: Text(v, textAlign: TextAlign.end, style: const TextStyle(fontWeight: FontWeight.w600, color: C.text))));
+          child: Text(v, textAlign: TextAlign.end, style: TextStyle(fontWeight: FontWeight.w600, color: context.sky.text))));
 }
 
 class _Steps extends StatelessWidget {
@@ -493,10 +493,10 @@ class _Steps extends StatelessWidget {
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         for (var i = 0; i < labels.length; i++) ...[
           Expanded(child: Column(children: [
-            Container(height: 6, decoration: BoxDecoration(color: i <= step ? C.primary : C.border, borderRadius: BorderRadius.circular(6))),
+            AnimatedContainer(duration: const Duration(milliseconds: 200), height: 5, decoration: BoxDecoration(color: i <= step ? C.primary : context.sky.border, borderRadius: BorderRadius.circular(6))),
             const SizedBox(height: 6),
             Text(labels[i], textAlign: TextAlign.center, maxLines: 2,
-                style: TextStyle(fontSize: 11, color: i <= step ? C.text : C.muted, fontWeight: i == step ? FontWeight.w700 : FontWeight.w400)),
+                style: TextStyle(fontSize: 11, color: i <= step ? context.sky.text : context.sky.muted, fontWeight: i == step ? FontWeight.w700 : FontWeight.w400)),
           ])),
           if (i < labels.length - 1) const SizedBox(width: 6),
         ],
@@ -524,7 +524,7 @@ class PaymentHistoryScreen extends StatelessWidget {
             separatorBuilder: (_, _) => const SizedBox(height: 10),
             itemBuilder: (_, i) {
               final o = s.data![i];
-              final st = paymentStatusLabel(o['status'] as String);
+              final st = paymentStatusLabel(context, o['status'] as String);
               return Card(child: ListTile(
                 title: Text('${(o['plans'] as Map?)?['name'] ?? 'Plan'} · ${rupees((o['amount_paise'] as num) / 100)}',
                     style: const TextStyle(fontWeight: FontWeight.w600)),
@@ -544,12 +544,12 @@ class PaymentHistoryScreen extends StatelessWidget {
   }
 }
 
-(String, Color) paymentStatusLabel(String s) => switch (s) {
-      'paid' => ('Paid', C.successText),
-      'review' => ('Verifying', C.primary),
-      'pending' || 'submitted' => ('Waiting', C.muted),
-      'expired' => ('Expired', C.warningText),
-      'revoked' => ('Reversed', C.dangerText),
-      'rejected' => ('Not verified', C.dangerText),
-      _ => ('Failed', C.dangerText),
+(String, Color) paymentStatusLabel(BuildContext context, String s) => switch (s) {
+      'paid' => ('Paid', context.sky.successText),
+      'review' => ('Verifying', context.sky.link),
+      'pending' || 'submitted' => ('Waiting', context.sky.muted),
+      'expired' => ('Expired', context.sky.warningText),
+      'revoked' => ('Reversed', context.sky.dangerText),
+      'rejected' => ('Not verified', context.sky.dangerText),
+      _ => ('Failed', context.sky.dangerText),
     };

@@ -111,7 +111,7 @@ class _FeedScreenState extends State<FeedScreen> {
       body = ErrorRetry(onRetry: _reload);
     } else if (_loading && _posts.isEmpty) {
       body = LayoutBuilder(builder: (context, box) => CustomScrollView(slivers: [
-        const SliverToBoxAdapter(child: SizedBox(height: 8)),
+        const SliverToBoxAdapter(child: SizedBox(height: 14)),
         PosterSkeletonRow(width: box.maxWidth, rows: 3),
       ]));
     } else if (_posts.isEmpty) {
@@ -132,7 +132,7 @@ class _FeedScreenState extends State<FeedScreen> {
         controller: _scroll,
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
-          const SliverToBoxAdapter(child: SizedBox(height: 8)),
+          const SliverToBoxAdapter(child: SizedBox(height: 14)),
           PosterSliverGrid(posts: _posts, width: box.maxWidth, showChannel: true),
           if (_more) PosterSkeletonRow(width: box.maxWidth),
           const SliverToBoxAdapter(child: SizedBox(height: 12)),
@@ -146,7 +146,7 @@ class _FeedScreenState extends State<FeedScreen> {
       ]),
       body: Column(children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
           child: PillTabs(labels: const ['Following', 'For You'], index: _tab, onChanged: (i) { if (i != _tab) { _tab = i; _reload(); } }),
         ),
         Expanded(child: RefreshIndicator(onRefresh: _reload, child: body)),

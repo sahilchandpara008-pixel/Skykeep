@@ -30,13 +30,13 @@ Future<void> _loadFonts() async {
   final fallback = FontLoader('FlutterTest');
   final icons = FontLoader('MaterialIcons');
   for (final f in dir.listSync().whereType<File>()) {
-    final name = f.uri.pathSegments.last;
+    final name = f.uri.pathSegments.last.toLowerCase();
     final bytes = ByteData.sublistView(f.readAsBytesSync());
-    if (name.startsWith('Roboto') && name.endsWith('.ttf')) {
+    if (name.startsWith('roboto-') && name.endsWith('.ttf')) {
       roboto.addFont(Future.value(bytes));
       fallback.addFont(Future.value(bytes));
     }
-    if (name.startsWith('MaterialIcons')) icons.addFont(Future.value(bytes));
+    if (name.startsWith('materialicons-')) icons.addFont(Future.value(bytes));
   }
   await roboto.load();
   await fallback.load();

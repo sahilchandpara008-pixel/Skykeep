@@ -25,18 +25,19 @@ Future<void> reportContent(BuildContext context, {String? postId, String? channe
   final send = await showDialog<bool>(
     context: context,
     builder: (c) => StatefulBuilder(builder: (c, setState) => AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24), side: const BorderSide(color: C.border)),
-      titleTextStyle: Theme.of(c).textTheme.titleLarge?.copyWith(fontSize: 20, fontWeight: FontWeight.w700, color: C.text),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24), side: BorderSide(color: c.sky.border)),
+      titleTextStyle: Theme.of(c).textTheme.titleLarge?.copyWith(fontSize: 21, letterSpacing: -.5, fontWeight: FontWeight.w800, color: c.sky.text),
       title: Text('Report $what'),
       content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         for (final (value, label) in reportReasons)
           ListTile(
             dense: true,
-            contentPadding: EdgeInsets.zero,
+            tileColor: reason == value ? c.sky.primarySoft : Colors.transparent,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 8),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             leading: Icon(reason == value ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-                color: reason == value ? C.primary : C.muted),
-            title: Text(label, style: const TextStyle(fontSize: 14.5, color: C.text)),
+                color: reason == value ? c.sky.link : c.sky.muted),
+            title: Text(label, style: TextStyle(fontSize: 14.5, color: c.sky.text)),
             onTap: () => setState(() => reason = value),
           ),
         const SizedBox(height: 8),

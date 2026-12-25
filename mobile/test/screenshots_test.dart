@@ -1,6 +1,7 @@
 // Phone-size screenshots of the main screens with real fonts and sample pictures, for design review.
 // Off unless asked for:
 //   SKYKEEP_SHOTS=<out dir> SKYKEEP_SHOT_IMAGES=<dir with p0..p7.png, a0..a7.png> flutter test test/screenshots_test.dart
+// Set SKYKEEP_DARK=1 to capture the system dark theme.
 // (CI never sets these, so the test is skipped there.)
 import 'dart:async';
 import 'dart:io';
@@ -96,6 +97,10 @@ Future<void> _shoot(WidgetTester t, String name) async {
 }
 
 Future<void> _pump(WidgetTester t, FakeApi api, Widget home, {double width = 390, double height = 844, bool pushed = false, int? forYouSeed}) async {
+  if (Platform.environment['SKYKEEP_DARK'] == '1') {
+    t.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);
+  }
   HttpOverrides.global = _Images(_images);
   await pumpApp(t, api, pushed ? _Pushed(home) : home, width: width, height: height, forYouSeed: forYouSeed);
 }
@@ -151,6 +156,11 @@ void main() {
   testWidgets('feed', (t) async {
     await _pump(t, _ShotApi(status: statusJson()), const HomeShell(initialTab: 1));
     await _shoot(t, 'feed');
+  }, skip: skip);
+
+  testWidgets('cloud', (t) async {
+    await _pump(t, _ShotApi(status: statusJson(quota: 16106127360, used: 3221225472)), const HomeShell(initialTab: 3));
+    await _shoot(t, 'cloud');
   }, skip: skip);
 
   testWidgets('channels', (t) async {
@@ -214,7 +224,7 @@ void main() {
           SizedBox(width: 120, height: 230, child: PosterTile(post: _fv(1))),
           const SizedBox(width: 12),
           Expanded(child: SizedBox(height: 200, child: ClipRRect(borderRadius: BorderRadius.circular(12),
-              child: MediaThumb(keyName: 'https://img.example/p4.png', premium: true, seconds: 8340)))),
+              child: MediaThumb(keyName: 'https://img.example/p4.png', premium: true)))),
         ]),
       ]),
     )), width: 390, height: 300);
